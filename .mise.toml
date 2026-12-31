@@ -88,6 +88,7 @@ description = "Validate and simulate every embedded scenario"
 run = '''
 go run ./cmd/utgard audit --all --strict --seed ci
 go run ./cmd/utgard simulate --seed ci --all --steps 10000
+go run ./cmd/utgard simulate --catalog --seed ci --all --steps 10000
 '''
 
 [tasks.bench]

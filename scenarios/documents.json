@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -32,10 +29,6 @@
               "docx",
               "odt"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",
@@ -56,16 +49,14 @@
         "related": [
           "esignature.envelopes",
           "hr.employees",
-          "messaging.conversations"
+          "messaging.conversations",
+          "knowledge.categories"
         ]
       },
       "documents": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -85,10 +76,6 @@
               "docx",
               "odt"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",
@@ -125,9 +112,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -145,10 +129,6 @@
               "docx",
               "odt"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",

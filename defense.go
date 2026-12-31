@@ -213,13 +213,18 @@ func (e *Engine) stateKey(kind, value string) string {
 	return fmt.Sprintf("utgard:%s:%x", kind, sha256.Sum256([]byte(e.base+"\x00"+value)))
 }
 
-func (e *Engine) issue(ctx context.Context, s state) string {
+func (e *Engine) issue(ctx context.Context, s state, id string) string {
 	token := enc.EncodeToString(sign(e.secret, "credential/"+s.ID))
 
 	sub, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 
-	if err := e.store.Save(sub, e.stateKey("token", token), s.ID+"/"+s.N, time.Until(time.Unix(s.Exp, 0))+7*24*time.Hour); err != nil {
+	origin := s.ID + "/" + s.N
+	if id != "" {
+		origin += "/" + e.ClientRef(id)
+	}
+
+	if err := e.store.Save(sub, e.stateKey("token", token), origin, time.Until(time.Unix(s.Exp, 0))+7*24*time.Hour); err != nil {
 		return ""
 	}
 
@@ -292,7 +297,8 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 
 			journey, scenario, found := strings.Cut(origin, "/")
 			if err == nil && found {
-				v := Event{Kind: "honeytoken_used", Timestamp: time.Now().UTC(), ClientID: id, Journey: journey, Scenario: scenario}
+				scenario, ref, _ := strings.Cut(scenario, "/")
+				v := Event{OriginRef: ref, Kind: "honeytoken_used", Timestamp: time.Now().UTC(), ClientID: id, Journey: journey, Scenario: scenario}
 				e.track(ctx, &v)
 				e.observe(ctx, v)
 				e.react(ctx, v)
@@ -338,4 +344,9 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 	e.finish(r, &out)
 
 	return out, true
+}
+
+// ClientRef returns an opaque reference for comparing credential origins.
+func (e *Engine) ClientRef(id string) string {
+	return enc.EncodeToString(sign(e.secret, "origin/"+e.base+"/"+id))
 }

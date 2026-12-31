@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -60,7 +57,8 @@
         "entity": "service",
         "related": [
           "deployments.environments",
-          "observability.dashboards"
+          "observability.dashboards",
+          "devices.devices"
         ],
         "dated": [
           "archived"
@@ -70,9 +68,6 @@
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -129,9 +124,6 @@
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

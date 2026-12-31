@@ -13,12 +13,15 @@ import (
 
 // Policy controls thresholds and fixed cooldowns.
 type Policy struct {
-	DiscoveryCooldown                                             time.Duration
-	Depth                                                         uint64
-	TrafficThreshold                                              int64
-	TrafficWindows                                                int
-	DepthCooldown, TrafficCooldown, BudgetWindow, FailureCooldown time.Duration
-	MaxPerMinute                                                  int64
+	DiscoveryCooldown time.Duration
+	Depth             uint64
+	TrafficThreshold  int64
+	TrafficWindows    int
+	DepthCooldown     time.Duration
+	TrafficCooldown   time.Duration
+	BudgetWindow      time.Duration
+	FailureCooldown   time.Duration
+	MaxPerMinute      int64
 }
 
 // DefaultPolicy returns conservative per-service defaults.
@@ -29,11 +32,14 @@ func DefaultPolicy() Policy {
 // Alert is a single notification or completed-window summary.
 type (
 	Alert struct {
-		Service, Environment, Kind, Reason string
-		Event                              hp.Event
-		Count                              int64
-		Window                             time.Duration
-		Time                               time.Time
+		Service     string
+		Environment string
+		Kind        string
+		Reason      string
+		Event       hp.Event
+		Count       int64
+		Window      time.Duration
+		Time        time.Time
 	}
 
 	// Notifier must respect cancellation and return a stable destination key.
@@ -44,28 +50,37 @@ type (
 
 	// Config selects storage, notification sinks and optional delivery metrics.
 	Config struct {
-		Service, Environment, Timezone string
-		Policy                         Policy
-		Store                          Store
-		Notifiers                      []Notifier
-		QueueSize                      int
-		Metric                         func(string, time.Duration)
+		Service     string
+		Environment string
+		Timezone    string
+		Policy      Policy
+		Store       Store
+		Notifiers   []Notifier
+		QueueSize   int
+		Metric      func(string, time.Duration)
 	}
 
 	// Engine is an asynchronous observer. Call Start once and Close during shutdown.
 	Engine struct {
-		cfg                                                     Config
-		prefix                                                  string
-		loc                                                     *time.Location
-		local                                                   Store
-		events                                                  chan hp.Event
-		queue                                                   chan Alert
-		stop, done                                              chan struct{}
-		once, closeOnce                                         sync.Once
-		cancel                                                  context.CancelFunc
-		fallbackUntil                                           time.Time
-		lastMinute, lastBudget                                  int64
-		matched, rate, concurrent, clientRate, clientConcurrent atomic.Int64
+		cfg              Config
+		prefix           string
+		loc              *time.Location
+		local            Store
+		events           chan hp.Event
+		queue            chan Alert
+		stop             chan struct{}
+		done             chan struct{}
+		once             sync.Once
+		closeOnce        sync.Once
+		cancel           context.CancelFunc
+		fallbackUntil    time.Time
+		lastMinute       int64
+		lastBudget       int64
+		matched          atomic.Int64
+		rate             atomic.Int64
+		concurrent       atomic.Int64
+		clientRate       atomic.Int64
+		clientConcurrent atomic.Int64
 	}
 )
 

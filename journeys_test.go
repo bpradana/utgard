@@ -1,8 +1,8 @@
 package utgard
 
 import (
-	"maps"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -16,7 +16,7 @@ func TestMessagingJourney(t *testing.T) {
 	}
 
 	refreshed := request(t, e, first.Links["next"])
-	if !maps.Equal(second.Fields, refreshed.Fields) {
+	if !reflect.DeepEqual(second.Fields, refreshed.Fields) {
 		t.Fatal("refresh changed the conversation")
 	}
 
@@ -49,7 +49,7 @@ func TestMuseumJourney(t *testing.T) {
 	venue := visit(second.Links["directory"], "venues", 0)
 	catalog := visit(venue.Links["catalog"], "collections", 0)
 
-	if !maps.Equal(object.Fields, again.Fields) || !maps.Equal(second.Fields, parent.Fields) || !maps.Equal(first.Fields, catalog.Fields) {
+	if !reflect.DeepEqual(object.Fields, again.Fields) || !reflect.DeepEqual(second.Fields, parent.Fields) || !reflect.DeepEqual(first.Fields, catalog.Fields) {
 		t.Fatal("revisiting a museum record changed its fields")
 	}
 }
@@ -69,7 +69,7 @@ func TestCommerceJourney(t *testing.T) {
 		current = related
 	}
 
-	if current.Scenario != first.Scenario || !maps.Equal(current.Fields, first.Fields) {
+	if current.Scenario != first.Scenario || !reflect.DeepEqual(current.Fields, first.Fields) {
 		t.Fatal("four related links should return to the first record")
 	}
 }

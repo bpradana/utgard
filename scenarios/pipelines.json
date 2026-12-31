@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -34,18 +31,6 @@
               "manual",
               "schedule"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "project_id": {
             "generator": "uuid",
@@ -65,20 +50,21 @@
         "entity": "build",
         "related": [
           "registry.packages",
-          "deployments.environments"
+          "deployments.environments",
+          "projects.projects"
         ],
         "dated": [
           "passed",
           "failed"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       },
       "stages": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -99,18 +85,6 @@
               "manual",
               "schedule"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "project_id": {
             "generator": "uuid",
@@ -139,15 +113,15 @@
         "dated": [
           "passed",
           "failed"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       },
       "artifacts": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -166,18 +140,6 @@
               "manual",
               "schedule"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "project_id": {
             "generator": "uuid",
@@ -205,7 +167,10 @@
         ],
         "dated": [
           "expired"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       }
     }
   }

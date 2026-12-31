@@ -33,18 +33,6 @@
               "journal"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
-          },
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
@@ -90,18 +78,6 @@
               "settlement",
               "journal"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "customer_id": {
             "generator": "uuid",
@@ -152,18 +128,6 @@
               "settlement",
               "journal"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "customer_id": {
             "generator": "uuid",

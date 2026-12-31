@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -33,16 +30,8 @@
               "drafts"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
           "employee_id": {
             "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
             "entity": "employee"
           },
           "address": {
@@ -67,9 +56,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -88,16 +74,8 @@
               "drafts"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
           "employee_id": {
             "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
             "entity": "employee"
           }
         },
@@ -125,9 +103,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -146,16 +121,8 @@
               "drafts"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
           "employee_id": {
             "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
             "entity": "employee"
           }
         },

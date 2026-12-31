@@ -37,17 +37,12 @@
               "sql.gz"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
+          "encrypted": {
+            "generator": "enum",
+            "values": [
+              "true"
+            ],
+            "type": "json"
           }
         },
         "relations": {},

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -76,7 +77,8 @@ func newRoot() *cobra.Command {
 	)
 
 	for _, spec := range []struct {
-		use, short string
+		use   string
+		short string
 	}{
 		{"audit", "Check identities, timelines and relationships"},
 		{"organization", "Show the resolved organization"},
@@ -119,11 +121,17 @@ func completion(c *cobra.Command, args []string) error {
 }
 
 type options struct {
-	strict                                    bool
-	profile, at                               string
-	scenario, continuation, preset, dir, seed string
-	steps                                     int
-	machine                                   bool
+	catalog      bool
+	strict       bool
+	profile      string
+	at           string
+	scenario     string
+	continuation string
+	preset       string
+	dir          string
+	seed         string
+	steps        int
+	machine      bool
 }
 
 func scenarioCommand(use, short string) *cobra.Command {
@@ -135,6 +143,10 @@ func scenarioCommand(use, short string) *cobra.Command {
 	}
 
 	f := c.Flags()
+	if c.Name() == "simulate" {
+		f.BoolVar(&o.catalog, "catalog", false, "create a temporary entry per scenario")
+	}
+
 	if c.Name() == "audit" {
 		f.BoolVar(&o.strict, "strict", false, "fail on warnings")
 	}
@@ -157,7 +169,7 @@ func scenarioCommand(use, short string) *cobra.Command {
 	}
 
 	if c.Name() == "simulate" || c.Name() == "benchmark" || c.Name() == "preview" {
-		f.IntVar(&o.steps, "steps", 100, "steps per scenario")
+		f.IntVar(&o.steps, "steps", 100, "steps per entry")
 	}
 
 	return c
@@ -236,7 +248,7 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 				c.Printf("%s %s %s.%s.%s %s\n", f.Severity, f.Code, f.Scenario, f.Resource, f.Field, f.Message)
 			}
 
-			c.Printf("%d scenarios, %d resources, %d findings\n", report.Scenarios, report.Resources, len(report.Findings))
+			c.Printf("%d scenarios, %d/%d resources reachable, %d findings\n", report.Scenarios, report.Reachable, report.Resources, len(report.Findings))
 		}
 
 		for _, f := range report.Findings {
@@ -256,25 +268,37 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 		srv := http.Server{Addr: "127.0.0.1:9080", Handler: e, ReadHeaderTimeout: 5 * time.Second}
 		return srv.ListenAndServe()
 	case "preview", "simulate", "benchmark":
-		return o.walk(c, opts, e.Scenarios())
+		return o.walk(c, opts, e)
 	}
 
 	return nil
 }
 
-// Bind a temporary entry per selected pack so walks can traverse the whole graph.
-func (o *options) walk(c *cobra.Command, opts []hp.Option, names []string) error {
+// Use deployment routes for simulation unless the caller requests a catalog walk.
+func (o *options) walk(c *cobra.Command, opts []hp.Option, engine *hp.Engine) error {
 	cmd := c.Name()
 
-	bindings := make(map[string]string, len(names))
-	for _, name := range names {
-		bindings[name] = name
+	names := engine.Scenarios()
+	if cmd == "simulate" && !o.catalog {
+		routes := engine.Routes()
+
+		names = routes[:len(routes)-1]
+		for i, path := range names {
+			names[i] = strings.TrimPrefix(path, "/api/")
+		}
+	} else {
+		bindings := make(map[string]string, len(names))
+		for _, name := range names {
+			bindings[name] = name
+		}
+
+		opts = append(opts, hp.WithRoutes(names...), hp.WithRouteScenarios(bindings))
 	}
 
 	budget := hp.DefaultBudget()
 	budget.Burst = len(names) * o.steps
 
-	a, err := hp.New(append(opts, hp.WithRoutes(names...), hp.WithRouteScenarios(bindings), hp.WithBudget(budget))...)
+	a, err := hp.New(append(opts, hp.WithBudget(budget))...)
 	if err != nil {
 		return err
 	}
@@ -302,11 +326,32 @@ func (o *options) walk(c *cobra.Command, opts []hp.Option, names []string) error
 				return err
 			}
 
+			if resp.ContentType == "application/vnd.oai.openapi+json" {
+				var doc struct {
+					Paths map[string]struct {
+						Get struct {
+							OperationID string
+						}
+					}
+				}
+				if err := json.Unmarshal(resp.Body, &doc); err != nil {
+					return err
+				}
+
+				r.Links = map[string]string{}
+				for path, op := range doc.Paths {
+					r.Links[op.Get.OperationID] = path
+				}
+			}
+
 			p = nextLink(r.Links, i)
+			if p == "" {
+				return fmt.Errorf("%s step %d: missing continuation", name, i)
+			}
 		}
 
 		if cmd != "preview" {
-			stats := map[string]any{"scenario": name, "steps": o.steps, "bytes": total, "elapsed": time.Since(start).String()}
+			stats := map[string]any{"entry": "/api/" + name, "steps": o.steps, "bytes": total, "elapsed": time.Since(start).String()}
 			if o.machine {
 				if err := json.NewEncoder(c.OutOrStdout()).Encode(stats); err != nil {
 					return err

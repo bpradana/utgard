@@ -5,6 +5,7 @@ import (
 	"container/list"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -16,30 +17,59 @@ type Signal string
 
 // Activity is a minimal investigation record. It excludes credentials and raw request data.
 type Activity struct {
-	Timestamp                                                                   time.Time
-	Kind, Route, Journey, Scenario, Resource, BudgetReason, Preference, Related string
-	Depth                                                                       uint64
-	Status                                                                      int
+	From         string
+	OriginRef    string
+	Selection    string
+	Timestamp    time.Time
+	Kind         string
+	Route        string
+	Journey      string
+	Scenario     string
+	Resource     string
+	BudgetReason string
+	Preference   string
+	Related      string
+	Depth        uint64
+	Status       int
 }
 
 // ClientSummary describes retained activity in the last fifteen minutes.
 type ClientSummary struct {
-	ClientID                                         string
-	FirstSeen, LastSeen                              time.Time
-	Requests, Journeys, MaximumDepth, HoneytokenUses uint64
-	DiscoveryRoutes, Scenarios, Resources            int
-	Signals                                          []Signal
+	Window           time.Duration
+	Transitions      uint64
+	HistoryTruncated bool
+	Incomplete       bool
+	Evidence         []Evidence
+	ClientID         string
+	FirstSeen        time.Time
+	LastSeen         time.Time
+	Requests         uint64
+	Journeys         uint64
+	MaximumDepth     uint64
+	HoneytokenUses   uint64
+	DiscoveryRoutes  int
+	Scenarios        int
+	Resources        int
+	Signals          []Signal
 }
 
 // Thresholds configures counts for behavior signals. Zero uses the default.
 type Thresholds struct {
-	Routes, Journeys, Scenarios, Sustained, Deep, Invalid, Budget int
+	Routes    int
+	Journeys  int
+	Scenarios int
+	Sustained int
+	Deep      int
+	Invalid   int
+	Budget    int
 }
 
 // HistoryLimits controls bounded retention.
 type HistoryLimits struct {
-	Clients, PerClient, Events int
-	Retention                  time.Duration
+	Clients   int
+	PerClient int
+	Events    int
+	Retention time.Duration
 }
 
 // InvestigationStore keeps bounded JSON activity streams under opaque client keys.
@@ -50,6 +80,8 @@ type InvestigationStore interface {
 }
 
 type investigation struct {
+	windows    windows
+	tracking   chan struct{}
 	history    InvestigationStore
 	local      journal
 	limits     HistoryLimits
@@ -78,6 +110,8 @@ func WithOnSignal(f func(context.Context, ClientSummary, Signal)) Option {
 
 func (e *Engine) initHistory() error {
 	e.now = time.Now
+	e.windows.clients = map[string]*window{}
+	e.tracking = make(chan struct{}, e.budget.MaxConcurrency)
 	e.local.byKey = map[string][]*list.Element{}
 
 	l, t := &e.limits, &e.thresholds
@@ -241,81 +275,10 @@ func (e *Engine) ClientHistory(ctx context.Context, id string, limit int) ([]Act
 // ClientSummary returns recent activity for an opaque host identity.
 func (e *Engine) ClientSummary(ctx context.Context, id string) (ClientSummary, error) {
 	rows, err := e.ClientHistory(ctx, id, 0)
-	return e.summary(id, rows, e.now()), err
-}
+	current, _, measureErr := e.measure(ctx, id, nil, len(rows))
+	current.Incomplete = current.Incomplete || err != nil
 
-func (e *Engine) summary(id string, rows []Activity, now time.Time) ClientSummary {
-	s := ClientSummary{ClientID: id}
-	routes, journeys, scenarios, resources := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
-	recent, starts := map[string]bool{}, map[string]bool{}
-	invalid, budget := 0, 0
-
-	for _, v := range rows {
-		age := now.Sub(v.Timestamp)
-		if age >= 15*time.Minute {
-			continue
-		}
-
-		if s.Requests == 0 {
-			s.FirstSeen = v.Timestamp
-		}
-
-		s.LastSeen = v.Timestamp
-
-		s.Requests++
-		if v.Kind == "honeytoken_used" {
-			s.HoneytokenUses++
-		}
-
-		if age < time.Minute {
-			if v.Kind == "invalid_reference" {
-				invalid++
-			}
-
-			if v.Kind == "rate_limited" {
-				budget++
-			}
-		}
-
-		if v.Status != 200 || v.Journey == "" {
-			continue
-		}
-
-		journeys[v.Journey] = true
-		scenarios[v.Scenario] = true
-		resources[v.Scenario+"/"+v.Resource] = true
-
-		s.MaximumDepth = max(s.MaximumDepth, v.Depth)
-		if v.Kind == "discovery" {
-			routes[v.Route] = true
-			if age < 5*time.Minute {
-				recent[v.Route] = true
-				starts[v.Journey] = true
-			}
-		}
-	}
-
-	s.Journeys = uint64(len(journeys))
-	s.DiscoveryRoutes = len(routes)
-	s.Scenarios = len(scenarios)
-	s.Resources = len(resources)
-	t := e.thresholds
-	add := func(ok bool, name Signal) {
-		if ok {
-			s.Signals = append(s.Signals, name)
-		}
-	}
-	add(len(routes) > 0, "first_touch")
-	add(len(recent) >= t.Routes, "broad_discovery")
-	add(len(starts) >= t.Journeys, "repeated_discovery")
-	add(len(scenarios) >= t.Scenarios, "cross_scenario")
-	add(s.MaximumDepth >= uint64(max(0, t.Sustained)), "sustained_exploration")
-	add(s.MaximumDepth >= uint64(max(0, t.Deep)), "deep_exploration")
-	add(s.HoneytokenUses > 0, "honeytoken_used")
-	add(invalid >= t.Invalid, "invalid_references")
-	add(budget >= t.Budget, "budget_pressure")
-
-	return s
+	return current, errors.Join(err, measureErr)
 }
 
 func (e *Engine) track(ctx context.Context, v *Event) {
@@ -323,18 +286,27 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 		return
 	}
 
-	a := Activity{Timestamp: e.now().UTC(), Kind: v.Kind, Route: v.Route, Journey: v.Journey, Scenario: v.Scenario, Resource: v.Resource, Depth: v.Depth, Status: v.Status, BudgetReason: v.BudgetReason, Preference: v.Preference, Related: v.Related}
-
-	rows, _ := e.activities(ctx, v.ClientID, &a)
-	if len(rows) == 0 {
+	select {
+	case e.tracking <- struct{}{}:
+		defer func() { <-e.tracking }()
+	default:
+		e.observe(ctx, Event{Kind: "history_dropped", Timestamp: e.now()})
 		return
 	}
 
-	current := e.summary(v.ClientID, rows, a.Timestamp)
+	a := Activity{
+		Timestamp: e.now().UTC(), Kind: v.Kind, Route: v.Route, Journey: v.Journey,
+		Scenario: v.Scenario, Resource: v.Resource, Depth: v.Depth, Status: v.Status,
+		From: v.From, OriginRef: v.OriginRef, Selection: v.Selection,
+		BudgetReason: v.BudgetReason, Preference: v.Preference, Related: v.Related,
+	}
 
-	before := e.summary(v.ClientID, rows[:len(rows)-1], a.Timestamp)
+	rows, err := e.activities(ctx, v.ClientID, &a)
+	current, before, _ := e.measure(ctx, v.ClientID, &a, len(rows))
+
+	current.Incomplete = current.Incomplete || err != nil
 	for _, sig := range current.Signals {
-		if slices.Contains(before.Signals, sig) {
+		if slices.Contains(before, sig) {
 			continue
 		}
 
@@ -356,12 +328,28 @@ func (e *Engine) preference(ctx context.Context, id string) string {
 		return ""
 	}
 
+	scores := map[string]float64{}
+	best := ""
+	now := e.now()
+
 	for i := len(rows) - 1; i >= 0; i-- {
 		a := rows[i]
-		if a.Status == 200 && a.Depth > 0 && e.now().Sub(a.Timestamp) < 15*time.Minute {
-			return a.Scenario
+
+		age := now.Sub(a.Timestamp)
+		if a.Status != 200 || a.Depth == 0 || age >= horizon {
+			continue
+		}
+
+		weight := 1 - age.Seconds()/horizon.Seconds()
+		if a.From != "" && a.From != a.Scenario {
+			weight *= 2
+		}
+
+		scores[a.Scenario] += weight
+		if scores[a.Scenario] > scores[best] {
+			best = a.Scenario
 		}
 	}
 
-	return ""
+	return best
 }

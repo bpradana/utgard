@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -33,16 +30,8 @@
               "channel"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
           "employee_id": {
             "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
             "entity": "employee"
           }
         },
@@ -56,7 +45,9 @@
         "related": [
           "hr.employees",
           "documents.folders",
-          "collaboration.workspaces"
+          "collaboration.workspaces",
+          "notifications.topics",
+          "email.inboxes"
         ],
         "dated": [
           "archived"
@@ -66,9 +57,6 @@
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -86,7 +74,8 @@
               "private",
               "group",
               "channel"
-            ]
+            ],
+            "entity": "messaging_conversations"
           },
           "sender": {
             "generator": "faker.name",
@@ -95,13 +84,13 @@
           "body": {
             "generator": "faker.sentence"
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
           "employee_id": {
             "generator": "uuid",
             "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
           }
         },
         "relations": {
@@ -122,15 +111,15 @@
         ],
         "dated": [
           "sent"
-        ]
+        ],
+        "groups": {
+          "messaging_conversations": 5
+        }
       },
       "attachments": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -148,18 +137,11 @@
               "private",
               "group",
               "channel"
-            ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
+            ],
+            "entity": "messaging_conversations"
           },
           "employee_id": {
             "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
             "entity": "employee"
           }
         },
@@ -181,7 +163,10 @@
         ],
         "dated": [
           "expired"
-        ]
+        ],
+        "groups": {
+          "messaging_conversations": 5
+        }
       }
     }
   }

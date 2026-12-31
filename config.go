@@ -29,23 +29,30 @@ func uuid(x uint64) string {
 type settings struct {
 	worldConfig
 	investigation
-	parallel                     int
-	prefix, namespace, domain    string
-	bindings, overrides, headers map[string]string
-	enabled, tokens              map[string]bool
-	keys                         []cipher.AEAD
-	customize                    func(Request, *Response)
-	resolve                      func(context.Context, Metadata) string
-	hit                          func(context.Context, Event) Decision
-	allowed                      func(string) bool
-	store                        StateStore
-	credentials                  []string
-	maxHeld, rps, burst          int
-	held                         chan struct{}
-	mu                           sync.Mutex
-	clients                      map[string]*bucket
-	sweep                        time.Time
-	wait                         func(context.Context, time.Duration) error
+	parallel    int
+	prefix      string
+	namespace   string
+	domain      string
+	bindings    map[string]string
+	overrides   map[string]string
+	headers     map[string]string
+	enabled     map[string]bool
+	tokens      map[string]bool
+	keys        []cipher.AEAD
+	customize   func(Request, *Response)
+	resolve     func(context.Context, Metadata) string
+	hit         func(context.Context, Event) Decision
+	allowed     func(string) bool
+	store       StateStore
+	credentials []string
+	maxHeld     int
+	rps         int
+	burst       int
+	held        chan struct{}
+	mu          sync.Mutex
+	clients     map[string]*bucket
+	sweep       time.Time
+	wait        func(context.Context, time.Duration) error
 }
 
 func defaults() settings {

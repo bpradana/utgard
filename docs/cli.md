@@ -46,13 +46,13 @@ utgard validate --json examples/custom
 utgard simulate --dir examples/custom --scenario library --steps 200 --seed ci --json
 ```
 
-The process exits nonzero on validation or generation errors. Each walk emits one summary per pack. With --json, read one JSON object per line. Steps range from 1 to 1,000,000 per scenario and default to 100. The elapsed value includes local link selection and JSON decoding. Use `mise run bench` for the Go benchmark and a separate load test for application latency.
+The process exits nonzero on validation or generation errors. Simulation starts at the configured discovery routes, including the OpenAPI entry. Each summary identifies its entry path. Use `simulate --catalog` for a separate walk from every selected pack through a temporary route. With --json, read one JSON object per line. Steps range from 1 to 1,000,000 per entry and default to 100. The elapsed value includes local link selection and JSON decoding. Use `mise run bench` for the Go benchmark and a separate load test for application latency.
 
 The CLI has its own defaults. The routes command cannot inspect your running application's options. Inspect engine.Routes() in the host for the actual reserved routes.
 
 
 ## Audit a graph
 
-Use `utgard audit --dir examples/custom --all --json` to check the selected graph. The audit samples eight pages per resource, checks deterministic fields, identity consistency, links, dates, email domains and renderer size limits. It also flags unreachable resources and generic status lists. A sample cannot prove consistency for every possible record.
+Use `utgard audit --dir examples/custom --all --json` to check the selected graph. The audit traverses generated links from actual discovery routes and reports the reachable resource count. It samples eight pages per resource, checks deterministic fields, identity consistency, links, dates, email domains and renderer size limits. It also flags unreachable resources and generic status lists. A sample cannot prove consistency for every possible record.
 
 The audit returns 0 on success, 1 for error findings or warnings under --strict, and 2 for invalid arguments or configuration. Use --at YYYY-MM-DD to choose a reference date and --organization to load a [profile](organization.md). Output goes to stdout. Diagnostics go to stderr.

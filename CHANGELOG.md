@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Scenario authoring
+
+- Keep the unreleased `utgard/v1` schema. Custom Go renderers now receive `map[string]any` fields. Use `groups` to define shared parent identities and `type` to emit structured values.
+- Audit configured routes and follow them with `simulate`. Use `simulate --catalog` to create temporary entry routes.
+- Read rolling evidence separately from retained activity. Compare a reused token’s `OriginRef` with `ClientRef` to correlate clients.
+
 ### Migration
 
 - Upgrade all replicas together. Legacy signed links return 404. Fresh discoveries issue encrypted links. Scenario revisions and generated UUIDs have changed.

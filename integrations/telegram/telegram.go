@@ -21,10 +21,11 @@ import (
 // Config contains secrets. Never log this structure.
 type (
 	Config struct {
-		BotToken, ChatID string
-		ThreadID         int
-		Timeout          time.Duration
-		MaxAttempts      int
+		BotToken    string
+		ChatID      string
+		ThreadID    int
+		Timeout     time.Duration
+		MaxAttempts int
 	}
 
 	// Client is an alerts.Notifier.

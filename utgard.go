@@ -22,7 +22,9 @@ import (
 type (
 	// Request carries only the method, path without query, and Accept header.
 	Request struct {
-		Method, Path, Accept string
+		Method string
+		Path   string
+		Accept string
 	}
 
 	// Response describes the status, headers and bounded body for an adapter to write.
@@ -36,16 +38,27 @@ type (
 
 // Event reports the outcome of a matched request without raw request data.
 type Event struct {
-	Route, Preference, Related        string
-	Signals                           []Signal
-	ClientID                          string
-	Kind, Journey, Scenario, Resource string
-	Timestamp                         time.Time
-	Method, UserAgent, BudgetReason   string
-	Depth                             uint64
-	Status, Bytes                     int
-	Duration                          time.Duration
-	Inflight                          int
+	From         string
+	OriginRef    string
+	Selection    string
+	Route        string
+	Preference   string
+	Related      string
+	Signals      []Signal
+	ClientID     string
+	Kind         string
+	Journey      string
+	Scenario     string
+	Resource     string
+	Timestamp    time.Time
+	Method       string
+	UserAgent    string
+	BudgetReason string
+	Depth        uint64
+	Status       int
+	Bytes        int
+	Duration     time.Duration
+	Inflight     int
 }
 
 type (
@@ -71,24 +84,31 @@ func Multi(obs ...Observer) Observer {
 type (
 	// Budget caps per-engine admission, concurrent generation and serialized response bytes.
 	Budget struct {
-		RequestsPerSecond, Burst, MaxConcurrency, MaxResponseBytes int
+		RequestsPerSecond int
+		Burst             int
+		MaxConcurrency    int
+		MaxResponseBytes  int
 	}
 
 	// Engine serves synthetic resources and is safe for concurrent requests after construction.
 	Engine struct {
 		settings
-		previewSeed                    string
-		secret, previous, base, preset string
-		names, routes                  []string
-		files                          fs.FS
-		catalog                        map[string]pack
-		generators                     map[string]Generator
-		renderers                      map[string]Renderer
-		ttl                            time.Duration
-		budget                         Budget
-		limiter                        *rate.Limiter
-		slots                          chan struct{}
-		observer                       Observer
+		previewSeed string
+		secret      string
+		previous    string
+		base        string
+		preset      string
+		names       []string
+		routes      []string
+		files       fs.FS
+		catalog     map[string]pack
+		generators  map[string]Generator
+		renderers   map[string]Renderer
+		ttl         time.Duration
+		budget      Budget
+		limiter     *rate.Limiter
+		slots       chan struct{}
+		observer    Observer
 	}
 )
 
@@ -251,11 +271,18 @@ func (e *Engine) Prefix() string { return e.prefix }
 func (e *Engine) Routes() []string { return append(slices.Clone(e.routes), e.Prefix()+"{ref}") }
 
 type state struct {
-	ID, N, R, V, Seed string
-	At                int64
-	Prefer            string `json:",omitempty"`
-	Exp               int64
-	Depth, Page       uint64
+	From   string `json:",omitempty"`
+	ID     string
+	N      string
+	R      string
+	V      string
+	Seed   string
+	Day    int64 `json:",omitempty"`
+	At     int64
+	Prefer string `json:",omitempty"`
+	Exp    int64
+	Depth  uint64
+	Page   uint64
 }
 
 func sign(k, s string) []byte {
@@ -313,8 +340,10 @@ func (e *Engine) Handle(ctx context.Context, r Request) (Response, bool) {
 
 // Metadata carries optional transport data without retaining request buffers.
 type Metadata struct {
-	UserAgent, ClientID, PeerIP string
-	Header                      func(string) string
+	UserAgent string
+	ClientID  string
+	PeerIP    string
+	Header    func(string) string
 }
 
 // HandleWithMetadata handles a request with a bounded, untrusted client label.
@@ -445,7 +474,11 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 	} else {
 		ev.Route = strings.Clone(strings.TrimPrefix(r.Path, e.base+"/"))
 		s.Prefer = e.preference(ctx, id)
+
 		s.At = e.reference.Unix()
+		if e.live {
+			s.At = time.Now().Unix()
+		}
 
 		var id [12]byte
 		if e.previewSeed == "" {
@@ -468,13 +501,14 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 	}
 
 	ev.Journey = s.ID
+	ev.From = s.From
 	ev.Depth = s.Depth
 	ev.Scenario = s.N
 	ev.Resource = s.R
 
 	rec := e.record(s, &ev)
 	if e.tokens[s.N] && s.R == e.catalog[s.N].Spec.Entry && r.Method == "GET" {
-		if token := e.issue(ctx, s); token != "" {
+		if token := e.issue(ctx, s, id); token != "" {
 			rec.Fields["api_key"] = token
 		}
 	}
@@ -518,26 +552,64 @@ func (e *Engine) record(s state, ev *Event) Record {
 
 	resource := e.catalog[s.N].Spec.Resources[s.R]
 
-	rec.Fields = e.fields(s)
+	rec.Fields = e.values(s)
+	if resource.Entity == "organization" || resource.Entity == "department" {
+		s.Day = 0
+	}
+
+	s.From = s.N
 	next := s
 	next.Page++
 	rec.Links["next"] = e.link(next)
+
+	if resource.Entity != "" && resource.Entity != "department" && resource.Entity != "organization" {
+		recent := s
+
+		recent.Day = time.Unix(s.At, 0).UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour).Unix()
+		if s.Day == 0 {
+			rec.Links["recent"] = e.link(recent)
+		} else {
+			recent.Day = s.Day - 86400
+			if recent.Day >= e.established.Unix() {
+				rec.Links["previous_day"] = e.link(recent)
+			}
+		}
+	}
 
 	for k, v := range resource.Relations {
 		child := s
 
 		child.R = v.Resource
-		if v.Cardinality == "one" {
+		child.Page = e.entityIndex(resource.Entity, e.catalog[s.N].Spec.Resources[v.Resource].Entity, s.Page)
+
+		if v.Cardinality == "one" && resource.Entity == "" {
 			child.Page = 0
 		}
 
 		rec.Links[k] = e.link(child)
 	}
 
-	if target, ok := e.related(s); ok && len(rec.Links) < 4 {
+	if target, ok := e.related(s); ok {
 		rec.Links["related"] = e.link(target)
 		ev.Preference = s.Prefer
 		ev.Related = target.N
+
+		ev.Selection = "declared"
+		if target.N == s.Prefer {
+			ev.Selection = "recent_interest"
+		}
+
+		for _, dst := range resource.Related {
+			n, k, _ := strings.Cut(dst, ".")
+			if !e.enabled[n] || n == target.N && k == target.R {
+				continue
+			}
+
+			other := s
+			other.N, other.R = n, k
+			other.Page = e.entityIndex(resource.Entity, e.catalog[n].Spec.Resources[k].Entity, s.Page)
+			rec.Links[n+"."+k] = e.link(other)
+		}
 	}
 
 	return rec

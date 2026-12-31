@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -63,9 +60,6 @@
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -118,9 +112,6 @@
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

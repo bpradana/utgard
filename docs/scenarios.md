@@ -145,20 +145,22 @@ The existing fields keep their values. Adding a relation changes the definition 
 
 ## 4. Predict the page numbers
 
-Each response represents **one record at one page number**. In this version, cardinality controls the destination page. Both options produce a single link.
+For resources without an entity, `many` carries the current page and `one` opens page zero. In the museum example, collection 1 links to object 1, then inspection 1. Its venue directory always opens at venue 0.
 
-| Start | Action | Destination | Why |
-|---|---|---|---|
-| collections 0 | next | collections 1 | Pagination increments the current page |
-| collections 1 | browse | objects 1 | many preserves the page |
-| objects 1 | history | inspections 1 | many preserves the page |
-| inspections 1 | item | objects 1 | many returns to the same numbered object |
-| collections 1 | directory | venues 0 | one resets to zero |
-| venues 0 | catalog | collections 0 | one returns to the entry page |
+For resources with an entity, a link preserves the entity index unless a group maps it to a parent or child. Define the number of children per parent on the child resource. The same rule applies to foreign keys, parent links and navigation in either direction.
 
-**Try changing one line.** Set inspections.item to `cardinality: one`. The return path from inspections 1 now goes to objects 0. If you start at collections 0, you cannot see this mistake. Always test a nonzero page. Restore `cardinality: many` before running the checks in step 5.
+```yaml
+messages:
+  entity: message
+  groups: {conversation: 5}
+  fields:
+    id: {generator: uuid}
+    conversation_id: {entity: conversation, generator: uuid}
+  relations:
+    parent: {resource: conversations, cardinality: one}
+```
 
-There is no stored parent pointer. If a visitor follows next on inspections 1 before returning, the page becomes 2. Following item with many then opens objects 2. If the design requires several inspections permanently belonging to a specific object, the current schema cannot model that relationship. Use a single inspection summary or model the archive as an independent collection.
+With `entity: conversation` on the target, messages 5 through 9 refer to conversation 1. Following the reverse link opens its first message, number 5.
 
 ## 5. Follow real links
 
@@ -186,7 +188,7 @@ utgard validate --scenario museum custom
 utgard simulate --dir custom --scenario museum --steps 100 --seed lesson --json
 ```
 
-A successful simulation prints a summary containing scenario, steps, bytes and elapsed time. A failure returns a nonzero exit code. Use a stable seed for repeatable data and avoid assertions on elapsed time.
+A successful simulation prints a summary containing entry path, steps, bytes and elapsed time. A failure returns a nonzero exit code. Use a stable seed for repeatable data and avoid assertions on elapsed time.
 
 The simulator prioritizes related every third step when available. Otherwise it alternates next with the first other link in sorted name order. In this example, browse sorts before directory and collection sorts before history. Even a long simulation can miss the venue and inspection branches. Use the browser walkthrough to check those branches after you edit a relationship.
 
@@ -203,7 +205,12 @@ A field's seed depends on the secret-derived route seed, scenario, resource, pag
 | timestamp | `recorded_at: {generator: timestamp}` | UTC time before the configured reference date |
 | enum | `condition: {generator: enum, values: [stable, fragile]}` | One of the supplied strings |
 
-All field values render as strings. Quote values like `"001"` to preserve their spelling. The enum generator ignores prefix. Include any required prefix in each choice. Repeated choices can produce repeated values. No generator guarantees a unique database key.
+Fields default to strings. Quote strings like `"001"` to preserve their spelling. Go renderers receive `Record.Fields` as `map[string]any`. Use `type: number` for invoice totals, quantities and unit prices. Use `type: json` with quoted JSON choices for native booleans, numbers, objects, arrays or null.
+
+```yaml
+enabled: {generator: enum, type: json, values: ['true', 'false']}
+limits: {generator: enum, type: json, values: ['{"attempts":3}']}
+```
 
 **Keep claims consistent with what the engine can generate.** Two independently seeded dates can appear in either order. Prefer one recorded_at field over a pair of started_at and completed_at timestamps. A random status and a random explanation can contradict each other. Use one enum with complete phrases when the two must agree. To refer to a collection from an object, use a collection link. To share the identifier, give both the collection resource and the collection_id field the same entity binding and UUID generator.
 
@@ -312,11 +319,11 @@ Loading a directory, selecting scenarios and exposing endpoints are independent 
 | Go option | What it controls |
 |---|---|
 | WithScenarioFS(os.DirFS(dir)) | Adds definitions to the catalog. All supported files are validated at startup |
-| WithScenarios("museum", "documents") | Enables these two packs in this order. Either may be selected at discovery |
+| WithScenarios("museum", "documents") | Selects museum as the first entry and enables documents |
 | WithBasePath("/api") | Sets the common HTTP prefix |
 | WithRoutes("catalog", "legacy") | Replaces the default discovery routes with /api/catalog and /api/legacy |
 
-The route name does not select the pack. To guarantee that a particular entry opens museum, use an engine with museum as its sole enabled pack. Separate engines need distinct continuation namespaces, which you can provide with distinct base paths.
+Use `WithRouteScenarios(map[string]string{"catalog": "museum"})` with `WithRoutes("catalog", "legacy")` to pin a discovery route. Unmapped entries use the first selected pack unless a standard binding applies. By default, config, backups, exports and debug select configuration, backups, exports and observability. An explicit scenario list restricts these defaults to the selected packs.
 
 Use relations for destinations inside the same pack. Use related for ordered, optional cross-pack destinations. See [shared entities](organization.md#share-entities-across-packs). Preview and simulation retain the selected graph.
 
@@ -380,7 +387,7 @@ To see a real failure, change `resource: inspections` to `resource: inspection` 
 | invalid field | Check the generator name, enum choices, prefix length and field identifier | Correct the declaration or register the generator before construction |
 | invalid relation | Check target, cardinality, name and reserved keys | Use a local resource key and one or many |
 | Validation passes but the new pack never appears | Check the explicit scenario list and preset | Select the pack directly for a focused test |
-| A return link opens the wrong record | Compare the page before and after the link | Use many to preserve a page, or one to reset it |
+| A return link opens the wrong record | Compare the page before and after the link | Check entity groups or use many to preserve the page for an unbound resource |
 | An encrypted link returns 404 after an edit | Check scenario revision, expiry and encryption keys | Obtain a fresh entry from the running instance |
 | A valid definition returns 503 | Review rendered size, link count and renderer errors | Reduce fields or values and test the largest representation before raising the budget |
 

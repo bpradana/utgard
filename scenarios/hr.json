@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -47,6 +44,10 @@
           },
           "job_title": {
             "generator": "faker.job_title"
+          },
+          "team_id": {
+            "generator": "uuid",
+            "entity": "organizations_teams"
           }
         },
         "relations": {
@@ -59,19 +60,21 @@
         "related": [
           "organizations.departments",
           "projects.projects",
-          "messaging.conversations"
+          "messaging.conversations",
+          "documents.folders"
         ],
         "dated": [
           "terminated"
-        ]
+        ],
+        "groups": {
+          "organizations_teams": 6,
+          "department": 6
+        }
       },
       "reviews": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -122,15 +125,16 @@
         ],
         "dated": [
           "completed"
-        ]
+        ],
+        "groups": {
+          "organizations_teams": 6,
+          "department": 6
+        }
       },
       "benefits": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -178,7 +182,11 @@
           "organizations.companies",
           "projects.projects",
           "messaging.conversations"
-        ]
+        ],
+        "groups": {
+          "organizations_teams": 6,
+          "department": 6
+        }
       }
     }
   }

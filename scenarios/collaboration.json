@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -32,10 +29,6 @@
               "normal",
               "high"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",
@@ -66,9 +59,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -86,10 +76,6 @@
               "normal",
               "high"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",
@@ -124,9 +110,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -144,10 +127,6 @@
               "normal",
               "high"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",

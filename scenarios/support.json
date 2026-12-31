@@ -33,10 +33,6 @@
               "low"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
           "employee_id": {
             "generator": "uuid",
             "entity": "employee"
@@ -89,10 +85,6 @@
               "normal",
               "low"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",
@@ -152,10 +144,6 @@
               "normal",
               "low"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
           },
           "employee_id": {
             "generator": "uuid",

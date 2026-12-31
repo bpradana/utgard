@@ -3,6 +3,7 @@ package utgard
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ type Finding struct {
 
 // AuditReport covers the selected graph.
 type AuditReport struct {
+	Reachable int       `json:"reachable"`
 	Scenarios int       `json:"scenarios"`
 	Resources int       `json:"resources"`
 	Findings  []Finding `json:"findings"`
@@ -30,28 +32,15 @@ var uuidPattern = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89a
 
 // Audit samples the compiled graph without invoking middleware, recording activity or issuing tokens.
 func (e *Engine) Audit() AuditReport {
-	report := AuditReport{Scenarios: len(e.names), Findings: []Finding{}}
+	report := AuditReport{Scenarios: len(e.enabled), Findings: []Finding{}}
 	shared := map[string]string{}
 	ids := map[string]string{}
 
-	for _, name := range e.names {
+	shapes := map[string]int{}
+
+	reachable := e.reachable()
+	for _, name := range slices.Sorted(maps.Keys(e.enabled)) {
 		spec := e.catalog[name].Spec
-		reachable := map[string]bool{}
-
-		var visit func(string)
-
-		visit = func(k string) {
-			if reachable[k] {
-				return
-			}
-
-			reachable[k] = true
-			for _, rel := range spec.Resources[k].Relations {
-				visit(rel.Resource)
-			}
-		}
-		visit(spec.Entry)
-
 		for _, k := range slices.Sorted(maps.Keys(spec.Resources)) {
 			report.Resources++
 			seen := map[string]bool{}
@@ -65,7 +54,16 @@ func (e *Engine) Audit() AuditReport {
 			}
 
 			r := spec.Resources[k]
-			if !reachable[k] {
+			shape := strings.Join(slices.Sorted(maps.Keys(r.Fields)), ",")
+
+			shapes[shape]++
+			if shapes[shape] == 10 {
+				issue("repeated_schema", "warning", "", "Ten resources share the same field names")
+			}
+
+			if reachable[name+"."+k] {
+				report.Reachable++
+			} else {
 				issue("unreachable", "warning", "", "Add a relation from the entry graph")
 			}
 
@@ -89,7 +87,7 @@ func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]s
 	s := state{N: name, R: k, Page: page, ID: "audit00000000000", Seed: "audit00000000000000000", At: e.reference.Unix(), Exp: 4102444800}
 
 	rec := e.record(s, &Event{})
-	if !maps.Equal(rec.Fields, e.fields(s)) {
+	if !reflect.DeepEqual(rec.Fields, e.values(s)) {
 		issue("unstable", "error", "", "Use deterministic generators")
 	}
 
@@ -97,8 +95,35 @@ func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]s
 	e.auditTimeline(rec, issue)
 
 	for _, rel := range slices.Sorted(maps.Keys(rec.Links)) {
-		if _, ok := e.decode(strings.TrimPrefix(rec.Links[rel], e.Prefix())); !ok {
+		dst, ok := e.decode(strings.TrimPrefix(rec.Links[rel], e.Prefix()))
+		if !ok {
 			issue("link", "error", rel, "Check target and encoded link length")
+			continue
+		}
+
+		if rel == "next" || rel == "recent" {
+			continue
+		}
+
+		entity := e.catalog[dst.N].Spec.Resources[dst.R].Entity
+		if entity == "" {
+			continue
+		}
+
+		for field, f := range r.Fields {
+			if f.Entity == entity && f.Generator == "uuid" && f.Prefix == "" {
+				target := e.fields(dst)
+				if id, exists := target["id"]; exists && rec.Fields[field] != id {
+					issue("foreign_key", "error", field, "Linked record has a different identity")
+				}
+			}
+		}
+
+		if r.Entity == "deployments_rollouts" && entity == "build" {
+			build := e.fields(dst)
+			if build["status"] != "passed" || build["passed_at"] > fmt.Sprint(rec.Fields["created_at"]) {
+				issue("build_order", "error", rel, "Deployment requires a prior successful build")
+			}
 		}
 	}
 
@@ -115,7 +140,7 @@ func (e *Engine) auditFields(s state, r Resource, rec Record, ids, shared map[st
 
 	for _, key := range slices.Sorted(maps.Keys(r.Fields)) {
 		f := r.Fields[key]
-		v := rec.Fields[key]
+		v := fmt.Sprint(rec.Fields[key])
 
 		entity := f.Entity
 		if entity == "" {
@@ -132,6 +157,10 @@ func (e *Engine) auditFields(s state, r Resource, rec Record, ids, shared map[st
 				identity = name + "/" + k + "/" + identity
 			}
 
+			if entity == "organization" {
+				identity = "organization"
+			}
+
 			if entity == "department" {
 				identity = fmt.Sprintf("department/%d", page%uint64(len(e.org.Departments)))
 			}
@@ -144,7 +173,7 @@ func (e *Engine) auditFields(s state, r Resource, rec Record, ids, shared map[st
 		}
 
 		if entity != "" && f.Generator != "enum" {
-			slot := fmt.Sprintf("%s/%d/%s", entity, page, f.Generator)
+			slot := fmt.Sprintf("%s/%d/%s", entity, e.entityIndex(r.Entity, entity, page), f.Generator)
 			if f.Generator == "timestamp" {
 				slot += "/" + key
 			}
@@ -172,21 +201,51 @@ func (e *Engine) auditFields(s state, r Resource, rec Record, ids, shared map[st
 
 func (e *Engine) auditTimeline(rec Record, issue reportIssue) {
 	status := rec.Fields["status"]
-	if status == "archived" && rec.Fields["archived_at"] == "" {
+	if status == "archived" && rec.Fields["archived_at"] == nil {
 		issue("missing_archive", "error", "archived_at", "Archived records require an archive date")
 	}
 
 	for _, key := range slices.Sorted(maps.Keys(rec.Fields)) {
-		v := rec.Fields[key]
-		if key == "created_at" || !strings.HasSuffix(key, "_at") || rec.Fields["created_at"] == "" {
+		v := fmt.Sprint(rec.Fields[key])
+		if key == "created_at" || !strings.HasSuffix(key, "_at") || rec.Fields["created_at"] == nil {
 			continue
 		}
 
-		created, err := time.Parse(time.RFC3339, rec.Fields["created_at"])
+		created, err := time.Parse(time.RFC3339, fmt.Sprint(rec.Fields["created_at"]))
 
 		at, parseErr := time.Parse(time.RFC3339, v)
 		if err != nil || parseErr != nil || at.Before(created) || at.After(e.reference) {
 			issue("timeline", "error", key, "Check lifecycle ordering")
 		}
 	}
+}
+
+// Traverse only links actually rendered from configured discovery routes.
+func (e *Engine) reachable() map[string]bool {
+	seen := map[string]bool{}
+
+	var queue []state
+	for _, n := range e.bindings {
+		queue = append(queue, state{N: n, R: e.catalog[n].Spec.Entry, At: e.reference.Unix()})
+	}
+
+	for len(queue) > 0 {
+		s := queue[0]
+		queue = queue[1:]
+
+		key := s.N + "." + s.R
+		if seen[key] {
+			continue
+		}
+
+		seen[key] = true
+
+		for _, link := range e.record(s, &Event{}).Links {
+			if dst, ok := e.decode(strings.TrimPrefix(link, e.Prefix())); ok {
+				queue = append(queue, dst)
+			}
+		}
+	}
+
+	return seen
 }

@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -32,18 +29,6 @@
               "ethernet",
               "lte"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           }
         },
         "relations": {
@@ -63,9 +48,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -83,18 +65,6 @@
               "ethernet",
               "lte"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           }
         },
         "relations": {
@@ -118,9 +88,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -138,18 +105,6 @@
               "ethernet",
               "lte"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           }
         },
         "relations": {

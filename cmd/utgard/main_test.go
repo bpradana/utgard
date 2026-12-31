@@ -8,7 +8,8 @@ import (
 
 func TestCLI(t *testing.T) {
 	for _, tt := range []struct {
-		args, want string
+		args string
+		want string
 	}{
 		{"audit --all --strict --seed ci", "0 findings"},
 		{"organization --seed demo --json", `"emailDomain":"example.invalid"`},
@@ -21,6 +22,8 @@ func TestCLI(t *testing.T) {
 		{"routes --continuation records --json", "/api/records/{ref}"},
 		{"validate ../../examples/custom --scenario library --json", `["library"]`},
 		{"simulate --scenario messaging --steps 2 --seed ci --json", `"steps":2`},
+		{"simulate --steps 3 --json", `"entry":"/api/v0/openapi.json"`},
+		{"simulate --catalog --scenario messaging --steps 3 --json", `"entry":"/api/messaging"`},
 		{"preview --scenario messaging --seed demo", `"conversations"`},
 		{"completion", "__start_utgard"},
 		{"completion zsh", "#compdef utgard"},

@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -35,18 +32,6 @@
           },
           "name": {
             "generator": "faker.app_name"
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "build_id": {
             "generator": "uuid",
@@ -71,15 +56,15 @@
         "dated": [
           "published",
           "retired"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       },
       "versions": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -98,18 +83,6 @@
               "npm",
               "binary"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "build_id": {
             "generator": "uuid",
@@ -137,15 +110,15 @@
         ],
         "dated": [
           "released"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       },
       "releases": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -164,18 +137,6 @@
               "npm",
               "binary"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "build_id": {
             "generator": "uuid",
@@ -207,7 +168,10 @@
         ],
         "dated": [
           "released"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       }
     }
   }

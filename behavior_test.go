@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -24,7 +24,7 @@ func TestSharedWorld(t *testing.T) {
 		s := state{N: pack, R: resource, Page: 11, At: e.reference.Unix()}
 
 		values := e.fields(s)
-		if !maps.Equal(values, replica.fields(s)) {
+		if !reflect.DeepEqual(values, replica.fields(s)) {
 			t.Fatal("rotation changed record")
 		}
 
@@ -37,7 +37,7 @@ func TestSharedWorld(t *testing.T) {
 		t.Fatal(hr, msg)
 	}
 
-	if hr["department_id"] != fields("organizations", "departments")["id"] || hr["contact"] != fields("email", "inboxes")["address"] {
+	if hr["department_id"] != e.fields(state{N: "organizations", R: "departments", Page: 1, At: e.reference.Unix()})["id"] || hr["contact"] != fields("email", "inboxes")["address"] {
 		t.Fatal("inconsistent identity")
 	}
 
@@ -49,7 +49,7 @@ func TestSharedWorld(t *testing.T) {
 		t.Fatal("invoicing")
 	}
 
-	if hr["created_at"] < "2027" || hr["created_at"] > "2030" {
+	if hr["created_at"] < "2022" || hr["created_at"] > "2030" {
 		t.Fatal(hr)
 	}
 
@@ -122,7 +122,7 @@ func TestBehaviorAndAdaptation(t *testing.T) {
 	get("one", get("one", "/api/debug").Links["next"])
 
 	fresh := get("one", "/api/admin")
-	if target(old) != "hr" || target(fresh) != "crm" || target(get("two", "/api/admin")) != "hr" || !maps.Equal(old.Fields, fresh.Fields) {
+	if target(old) != "hr" || target(fresh) != "crm" || target(get("two", "/api/admin")) != "hr" || !reflect.DeepEqual(old.Fields, fresh.Fields) {
 		t.Fatal("unstable or shared preference")
 	}
 

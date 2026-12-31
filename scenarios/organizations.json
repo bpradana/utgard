@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -36,13 +33,6 @@
           "name": {
             "generator": "organization.name"
           },
-          "office": {
-            "generator": "faker.city"
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
           "timezone": {
             "generator": "organization.timezone"
           },
@@ -53,6 +43,9 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "location": {
+            "generator": "location.name"
           }
         },
         "relations": {
@@ -61,7 +54,7 @@
             "cardinality": "many"
           }
         },
-        "entity": "company",
+        "entity": "organization",
         "related": [
           "hr.employees",
           "crm.leads",
@@ -73,9 +66,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -84,14 +74,6 @@
             "values": [
               "staffed",
               "vacant"
-            ]
-          },
-          "tier": {
-            "generator": "enum",
-            "values": [
-              "starter",
-              "growth",
-              "enterprise"
             ]
           },
           "organization_id": {
@@ -133,9 +115,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -144,14 +123,6 @@
             "values": [
               "active",
               "disbanded"
-            ]
-          },
-          "tier": {
-            "generator": "enum",
-            "values": [
-              "starter",
-              "growth",
-              "enterprise"
             ]
           },
           "organization_id": {
@@ -165,6 +136,13 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "department_id": {
+            "generator": "uuid",
+            "entity": "department"
+          },
+          "name": {
+            "generator": "team.name"
           }
         },
         "relations": {

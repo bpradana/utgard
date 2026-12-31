@@ -87,3 +87,29 @@ func (s Store) Append(ctx context.Context, key, record string, limit int, ttl ti
 func (s Store) History(ctx context.Context, key string, limit int) ([]string, error) {
 	return s.Client.LRange(ctx, key, -int64(limit), -1).Result()
 }
+
+// UpdateWindow retries a conflicting update without holding a Redis lock.
+func (s Store) UpdateWindow(ctx context.Context, key string, ttl time.Duration, update func([]byte) ([]byte, error)) error {
+	for range 4 {
+		err := s.Client.Watch(ctx, func(tx *redis.Tx) error {
+			data, err := tx.Get(ctx, key).Bytes()
+			if err != nil && !errors.Is(err, redis.Nil) {
+				return err
+			}
+
+			next, err := update(data)
+			if err != nil || next == nil {
+				return err
+			}
+
+			_, err = tx.TxPipelined(ctx, func(p redis.Pipeliner) error { p.Set(ctx, key, next, ttl); return nil })
+
+			return err
+		}, key)
+		if !errors.Is(err, redis.TxFailedErr) {
+			return err
+		}
+	}
+
+	return redis.TxFailedErr
+}

@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
-	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -35,7 +35,7 @@ func TestRouteStability(t *testing.T) {
 		first := request(t, a, "/api/"+path)
 
 		again := request(t, b, "/api/"+path)
-		if first.Scenario != want || !maps.Equal(first.Fields, again.Fields) || first.Links["next"] == again.Links["next"] {
+		if first.Scenario != want || !reflect.DeepEqual(first.Fields, again.Fields) || first.Links["next"] == again.Links["next"] {
 			t.Fatal(path)
 		}
 
@@ -103,11 +103,12 @@ func TestFlood(t *testing.T) {
 }
 
 func TestGuard(t *testing.T) {
-	var origin, used string
+	var origin, used, issuer string
 
 	e := engine(t, WithHoneytokens("configuration"), WithAllowlist(func(id string) bool { return id == "internal" }), WithClientID(func(_ context.Context, m Metadata) string { return m.Header("X-Test") }), WithOnHit(func(_ context.Context, v Event) Decision {
 		if v.Kind == "honeytoken_used" {
 			used = v.Journey
+			issuer = v.OriginRef
 		} else {
 			origin = v.Journey
 		}
@@ -134,14 +135,16 @@ func TestGuard(t *testing.T) {
 			t.Fatal("json")
 		}
 
-		return r.Fields["api_key"]
+		token, _ = r.Fields["api_key"].(string)
+
+		return token
 	}
 	key := call("one", "/api/config", "", 200)
 	call("one", "/real", "", 403)
 	call("two", "/real", "ordinary", 204)
 	call("two", "/real", key, 403)
 
-	if key == "" || origin == "" || origin != used {
+	if key == "" || origin == "" || origin != used || issuer != e.ClientRef("one") || issuer == e.ClientRef("two") {
 		t.Fatal("lost origin")
 	}
 
@@ -186,7 +189,7 @@ func TestStateLifetime(t *testing.T) {
 	store := e.store.(*memoryState)
 	expired := state{ID: "origin", N: "configuration", Exp: time.Now().Add(-time.Hour).Unix()}
 
-	token := e.issue(ctx, expired)
+	token := e.issue(ctx, expired, "")
 	if origin, err := store.Lookup(ctx, e.stateKey("token", token)); err != nil || origin != "origin/configuration" {
 		t.Fatal(origin, err)
 	}
@@ -236,7 +239,7 @@ func TestArchiveDates(t *testing.T) {
 	for range 100 {
 		r := request(t, e, path)
 		if r.Fields["status"] == "archived" {
-			if r.Fields["archived_at"] <= r.Fields["created_at"] {
+			if r.Fields["archived_at"].(string) <= r.Fields["created_at"].(string) {
 				t.Fatal(r.Fields)
 			}
 
@@ -270,7 +273,7 @@ func TestResponseDecisions(t *testing.T) {
 
 func TestCustomEnvelope(t *testing.T) {
 	e := engine(t, WithRenderer("application/json", func(r Record) ([]byte, error) {
-		return json.Marshal(map[string]string{"identifier": r.Fields["id"], "cursor": r.Links["next"]})
+		return json.Marshal(map[string]any{"identifier": r.Fields["id"], "cursor": r.Links["next"]})
 	}))
 	out, _ := e.Handle(t.Context(), Request{"GET", "/api/admin", ""})
 

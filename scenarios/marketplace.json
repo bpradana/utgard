@@ -33,18 +33,6 @@
               "stationery"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
-          },
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
@@ -97,18 +85,6 @@
           "color": {
             "generator": "faker.color"
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
-          },
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
@@ -149,18 +125,6 @@
               "cancelled"
             ]
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
-          },
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
@@ -173,7 +137,7 @@
           },
           "parent": {
             "resource": "products",
-            "cardinality": "many"
+            "cardinality": "one"
           }
         },
         "entity": "order",

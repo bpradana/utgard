@@ -24,6 +24,7 @@ var nameRE = regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$")
 
 // Field selects a generator, optional prefix and enum choices.
 type Field struct {
+	Type      string
 	Entity    string
 	Generator string
 	Prefix    string
@@ -33,11 +34,13 @@ type Field struct {
 type (
 	// Relation links to a resource in the same scenario with cardinality one or many.
 	Relation struct {
-		Resource, Cardinality string
+		Resource    string
+		Cardinality string
 	}
 
 	// Resource defines the fields and outgoing links of one node type.
 	Resource struct {
+		Groups    map[string]uint64
 		Dated     []string
 		Entity    string
 		Related   []string
@@ -51,7 +54,8 @@ type Scenario struct {
 	APIVersion string `yaml:"apiVersion"`
 	Kind       string
 	Metadata   struct {
-		Name, Description string
+		Name        string
+		Description string
 	}
 	Spec struct {
 		Entry     string
@@ -145,7 +149,25 @@ func (e *Engine) load(f fs.FS) error {
 					return fmt.Errorf("%s: invalid field %s.%s (%s)", p, k, key, v.Generator)
 				}
 
+				switch v.Type {
+				case "", "string":
+				case "number":
+					if !strings.HasPrefix(v.Generator, "invoice.") || v.Prefix != "" {
+						return fmt.Errorf("%s: number requires an invoice generator", key)
+					}
+				case "json":
+					if v.Generator != "enum" || v.Prefix != "" {
+						return fmt.Errorf("%s: json requires literal choices", key)
+					}
+				default:
+					return fmt.Errorf("%s: unknown field type", key)
+				}
+
 				for _, value := range v.Values {
+					if v.Type == "json" && json.Unmarshal([]byte(value), new(any)) != nil {
+						return fmt.Errorf("%s: invalid JSON choice", key)
+					}
+
 					if len(value) > 128 {
 						return fmt.Errorf("%s: oversized enum", p)
 					}
@@ -153,7 +175,7 @@ func (e *Engine) load(f fs.FS) error {
 			}
 
 			for key, v := range r.Relations {
-				if _, ok := s.Spec.Resources[v.Resource]; key == "next" || key == "related" || !ok || !nameRE.MatchString(key) || v.Cardinality != "one" && v.Cardinality != "many" {
+				if _, ok := s.Spec.Resources[v.Resource]; key == "previous_day" || key == "recent" || key == "next" || key == "related" || !ok || !nameRE.MatchString(key) || v.Cardinality != "one" && v.Cardinality != "many" {
 					return fmt.Errorf("%s: invalid relation %s.%s", p, k, key)
 				}
 			}

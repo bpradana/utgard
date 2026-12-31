@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -49,6 +46,10 @@
           "name": {
             "generator": "faker.app_name",
             "entity": "project"
+          },
+          "team_id": {
+            "generator": "uuid",
+            "entity": "organizations_teams"
           }
         },
         "relations": {
@@ -61,19 +62,20 @@
         "related": [
           "pipelines.builds",
           "hr.employees",
-          "collaboration.workspaces"
+          "collaboration.workspaces",
+          "organizations.companies"
         ],
         "dated": [
           "archived"
-        ]
+        ],
+        "groups": {
+          "organizations_teams": 3
+        }
       },
       "milestones": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -130,9 +132,6 @@
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

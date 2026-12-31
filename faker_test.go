@@ -52,7 +52,7 @@ spec:
 	a, b := engine(t, opts...), engine(t, opts...)
 
 	first := request(t, a, "/api/admin")
-	if !strings.HasPrefix(first.Fields["display"], "Member ") {
+	if !strings.HasPrefix(first.Fields["display"].(string), "Member ") {
 		t.Fatal(first)
 	}
 

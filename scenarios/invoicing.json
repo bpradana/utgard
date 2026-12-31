@@ -31,18 +31,6 @@
           "currency": {
             "generator": "organization.currency"
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
-          },
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
@@ -52,7 +40,8 @@
             "entity": "order"
           },
           "total": {
-            "generator": "invoice.total"
+            "generator": "invoice.total",
+            "type": "number"
           }
         },
         "relations": {
@@ -92,18 +81,6 @@
           "currency": {
             "generator": "organization.currency"
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
-          },
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
@@ -117,10 +94,12 @@
             "entity": "invoice"
           },
           "quantity": {
-            "generator": "invoice.quantity"
+            "generator": "invoice.quantity",
+            "type": "number"
           },
           "unit_price": {
-            "generator": "invoice.unit_price"
+            "generator": "invoice.unit_price",
+            "type": "number"
           }
         },
         "relations": {
@@ -130,7 +109,7 @@
           },
           "parent": {
             "resource": "invoices",
-            "cardinality": "many"
+            "cardinality": "one"
           }
         },
         "entity": "invoicing_items",
@@ -161,18 +140,6 @@
           "currency": {
             "generator": "organization.currency"
           },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
-          },
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
@@ -186,7 +153,8 @@
             "entity": "invoice"
           },
           "total": {
-            "generator": "invoice.total"
+            "generator": "invoice.total",
+            "type": "number"
           }
         },
         "relations": {
@@ -196,7 +164,7 @@
           },
           "parent": {
             "resource": "items",
-            "cardinality": "many"
+            "cardinality": "one"
           }
         },
         "entity": "invoicing_receipts",

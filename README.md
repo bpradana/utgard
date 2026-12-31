@@ -2,7 +2,17 @@
 
 **Early-warning deception for Go APIs.** Give automated clients fictional records to explore and see which links they follow. Utgard generates the data locally, without connecting to your application database.
 
-With the messaging scenario, a client requests `/api/admin` and receives a fictional conversation. Following `links.messages` opens its messages. Following `links.next` opens another conversation. Each encrypted link carries enough information to continue the journey across replicas that share a key.
+Wrap your Go handler once, after checking that the [reserved routes](docs/production.md) are available. Use a private random secret of at least 32 bytes.
+
+```go
+engine, err := utgard.New(utgard.WithSecret(secret), utgard.WithPreset("enterprise"))
+if err != nil {
+    return err
+}
+handler := engine.Middleware(app)
+```
+
+Use `engine.ClientSummary(ctx, clientID)` to investigate activity across journeys. [Configure a verified client identity](docs/production.md#client-identity-and-response-policy) before enabling active responses. The default configuration leaves real routes alone.
 
 [Try the CLI](#try-the-cli) · [Add to a Go service](#add-to-a-go-service) · [Create a scenario](#create-a-scenario) · [Monitor activity](#monitor-activity)
 
@@ -12,21 +22,14 @@ With the messaging scenario, a client requests `/api/admin` and receives a ficti
 utgard organization --preset enterprise --seed demo --json
 utgard audit --all --strict --seed ci
 utgard graph --preset commerce
+utgard simulate --preset commerce --steps 100
 ```
 
 [Customize an organization](docs/organization.md) to share identities across HR, messaging, projects and other packs. Client summaries connect separate journeys. Adaptive navigation and Redis persistence are opt-in. The CLI prints results to stdout.
 
 ## Try the CLI
 
-With Go 1.25 or later, install the latest published CLI.
-
-```sh
-go install github.com/bpradana/utgard/cmd/utgard@latest
-```
-
-Prefer a binary? After the first release, download the archive for your system from [GitHub Releases](https://github.com/bpradana/utgard/releases/latest).
-
-**Before the first release**, run `GOWORK=off go install ./cmd/utgard` from the repository root. If your shell cannot find the command, see [CLI troubleshooting](docs/troubleshooting.md#command-not-found).
+Use Go 1.25 or later. From a checkout, run `go run ./cmd/utgard --help` or install the CLI with `GOWORK=off go install ./cmd/utgard`. See [CLI troubleshooting](docs/troubleshooting.md#command-not-found) if your shell cannot find the command.
 
 Preview a conversation without starting a server.
 
@@ -39,7 +42,7 @@ The response includes generated fields and links. Here’s an abbreviated exampl
 ```json
 {
   "resource": "conversations",
-  "fields": { "status": "active", "visibility": "private" },
+  "fields": { "status": "open", "visibility": "private" },
   "links": {
     "messages": "/api/v0/resources/...",
     "next": "/api/v0/resources/..."

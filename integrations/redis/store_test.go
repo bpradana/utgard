@@ -102,3 +102,34 @@ func TestInvestigation(t *testing.T) {
 		t.Fatal("read extended TTL")
 	}
 }
+
+func TestSharedWindow(t *testing.T) {
+	srv := miniredis.RunT(t)
+
+	client := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer func() { _ = client.Close() }()
+
+	for _, store := range []Store{{Client: client}, {Client: client}} {
+		if err := store.UpdateWindow(t.Context(), "window", time.Minute, func(old []byte) ([]byte, error) { return append(old, 'x'), nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srv.FastForward(50 * time.Second)
+
+	if err := (Store{Client: client}).UpdateWindow(t.Context(), "window", time.Minute, func(old []byte) ([]byte, error) {
+		if string(old) != "xx" {
+			t.Fatal(string(old))
+		}
+
+		return nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv.FastForward(10 * time.Second)
+
+	if srv.Exists("window") {
+		t.Fatal("read extended the window")
+	}
+}

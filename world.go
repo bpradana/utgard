@@ -18,25 +18,36 @@ import (
 
 // Organization overrides the synthetic tenant. Use only fictional values and an owned domain.
 type Organization struct {
-	Name        string   `json:"name"`
-	EmailDomain string   `yaml:"emailDomain" json:"emailDomain"`
-	Currency    string   `json:"currency"`
-	Timezone    string   `json:"timezone"`
-	Departments []string `json:"departments"`
+	Established string         `json:"established"`
+	Name        string         `json:"name"`
+	EmailDomain string         `yaml:"emailDomain" json:"emailDomain"`
+	Currency    string         `json:"currency"`
+	Timezone    string         `json:"timezone"`
+	Teams       []string       `json:"teams"`
+	Locations   []string       `json:"locations"`
+	Workdays    []time.Weekday `json:"workdays"`
+	Departments []string       `json:"departments"`
 }
 
 type worldConfig struct {
-	org        Organization
-	worldSeed  string
-	reference  time.Time
-	customTime bool
-	orgErr     error
+	org         Organization
+	worldSeed   string
+	groups      map[string]map[string]uint64
+	reference   time.Time
+	customTime  bool
+	orgErr      error
+	zone        *time.Location
+	established time.Time
+	live        bool
 }
 
 // WithOrganization sets a partial tenant profile.
 func WithOrganization(o Organization) Option {
 	return func(e *Engine) {
 		e.org = o
+		e.org.Teams = slices.Clone(o.Teams)
+		e.org.Locations = slices.Clone(o.Locations)
+		e.org.Workdays = slices.Clone(o.Workdays)
 
 		e.org.Departments = slices.Clone(o.Departments)
 		if o.EmailDomain != "" {
@@ -96,12 +107,15 @@ func WithReferenceTime(t time.Time) Option { return func(e *Engine) { e.referenc
 // Organization returns a copy of the resolved profile.
 func (e *Engine) Organization() Organization {
 	o := e.org
+	o.Teams = slices.Clone(o.Teams)
+	o.Locations = slices.Clone(o.Locations)
+	o.Workdays = slices.Clone(o.Workdays)
 	o.Departments = slices.Clone(o.Departments)
 
 	return o
 }
 
-var worldGenerators = []string{"organization.name", "organization.currency", "organization.timezone", "department.name", "employee.email", "invoice.total", "invoice.quantity", "invoice.unit_price"}
+var worldGenerators = []string{"team.name", "location.name", "organization.name", "organization.currency", "organization.timezone", "department.name", "employee.email", "invoice.total", "invoice.quantity", "invoice.unit_price"}
 
 func (e *Engine) initWorld() error {
 	if e.orgErr != nil {
@@ -109,6 +123,8 @@ func (e *Engine) initWorld() error {
 	}
 
 	if e.reference.IsZero() {
+		e.live = e.previewSeed == ""
+
 		e.reference = time.Now().UTC().Truncate(24 * time.Hour)
 		if e.previewSeed != "" {
 			e.reference = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -132,8 +148,53 @@ func (e *Engine) initWorld() error {
 		o.Timezone = "UTC"
 	}
 
-	if _, err := time.LoadLocation(o.Timezone); err != nil {
+	zone, err := time.LoadLocation(o.Timezone)
+	if err != nil {
 		return err
+	}
+
+	e.zone = zone
+
+	if o.Established == "" {
+		o.Established = "2023-01-01"
+		if e.reference.Year() < 2026 {
+			o.Established = e.reference.AddDate(-3, 0, 0).Format(time.DateOnly)
+		}
+	}
+
+	e.established, err = time.ParseInLocation(time.DateOnly, o.Established, zone)
+	if err != nil || e.established.After(e.reference) {
+		return fmt.Errorf("invalid establishment date or date after reference")
+	}
+
+	if len(o.Teams) == 0 {
+		o.Teams = []string{"Operations", "Delivery", "Systems"}
+	}
+
+	if len(o.Locations) == 0 {
+		o.Locations = []string{"Harbor Point", "West Park"}
+	}
+
+	if len(o.Workdays) == 0 {
+		o.Workdays = []time.Weekday{1, 2, 3, 4, 5}
+	}
+
+	for _, day := range o.Workdays {
+		if day < 0 || day > 6 {
+			return fmt.Errorf("invalid working day")
+		}
+	}
+
+	for _, names := range [][]string{o.Teams, o.Locations} {
+		if len(names) > 128 {
+			return fmt.Errorf("too many profile entries")
+		}
+
+		for _, name := range names {
+			if strings.TrimSpace(name) == "" || len(name) > 128 {
+				return fmt.Errorf("invalid profile name")
+			}
+		}
 	}
 
 	if len(o.Currency) != 3 || strings.Trim(o.Currency, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" || len(o.Name) > 128 {
@@ -168,10 +229,27 @@ func (e *Engine) initWorld() error {
 		}
 	}
 
+	e.groups = map[string]map[string]uint64{}
 	for n, p := range e.catalog {
 		for k, r := range p.Spec.Resources {
-			if r.Entity != "" && !nameRE.MatchString(r.Entity) || len(r.Related) > 16 || len(r.Related) > 0 && len(r.Relations) >= 3 {
+			if r.Entity != "" && !nameRE.MatchString(r.Entity) || len(r.Related) > 16 {
 				return fmt.Errorf("%s.%s: invalid entity or relation count", n, k)
+			}
+
+			for parent, size := range r.Groups {
+				if size == 0 || size > 1000 || !nameRE.MatchString(parent) || r.Entity == "" || parent == r.Entity {
+					return fmt.Errorf("%s.%s: invalid entity group", n, k)
+				}
+
+				if e.groups[r.Entity] == nil {
+					e.groups[r.Entity] = map[string]uint64{}
+				}
+
+				if e.groups[parent][r.Entity] != 0 || e.groups[r.Entity][parent] != 0 && e.groups[r.Entity][parent] != size {
+					return fmt.Errorf("conflicting groups for %s", r.Entity)
+				}
+
+				e.groups[r.Entity][parent] = size
 			}
 
 			for _, f := range r.Fields {
@@ -223,18 +301,22 @@ func createdAt(at int64, x uint64) string {
 func (e *Engine) fields(s state) map[string]string {
 	r := e.catalog[s.N].Spec.Resources[s.R]
 
+	if r.Entity == "department" {
+		s.Page %= uint64(len(e.org.Departments))
+		s.Day = 0
+	}
+
+	if r.Entity == "organization" {
+		s.Page = 0
+		s.Day = 0
+	}
+
 	fields := make(map[string]string, len(r.Fields))
 	for k, f := range r.Fields {
 		fields[k] = f.Prefix + e.fieldValue(s, r.Entity, k, f)
 	}
 
-	if status := fields["status"]; slices.Contains(r.Dated, status) {
-		if t, err := time.Parse(time.RFC3339, fields["created_at"]); err == nil && t.Unix() < s.At {
-			age := s.At - t.Unix()
-			percentage := int64(10 + fieldSeed(e.worldSeed, r.Entity, s.Page, "elapsed")%81)
-			fields[status+"_at"] = time.Unix(t.Unix()+age*percentage/100, 0).UTC().Format(time.RFC3339)
-		}
-	}
+	e.lifecycle(s, r, fields)
 
 	return fields
 }
@@ -252,6 +334,7 @@ func (e *Engine) related(s state) (state, bool) {
 			result = s
 			result.N = n
 			result.R = r
+			result.Page = e.entityIndex(e.catalog[s.N].Spec.Resources[s.R].Entity, e.catalog[n].Spec.Resources[r].Entity, s.Page)
 		}
 
 		if n == s.Prefer {
@@ -268,7 +351,7 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 		entity = resourceEntity
 	}
 
-	seed, key, index := e.worldSeed, f.Generator, s.Page
+	seed, key, index := e.worldSeed, f.Generator, e.entityIndex(resourceEntity, entity, s.Page)
 	if entity == "" {
 		seed, entity, key = s.Seed, s.N+"/"+s.R, k
 	} else {
@@ -285,9 +368,17 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 		}
 	}
 
+	if s.Day != 0 && entity != "organization" && entity != "department" {
+		seed += "/" + strconv.FormatInt(s.Day, 10)
+	}
+
 	switch f.Generator {
 	case "enum":
 		return f.Values[fieldSeed(seed, entity, index, key)%uint64(len(f.Values))]
+	case "team.name":
+		return e.org.Teams[index%uint64(len(e.org.Teams))]
+	case "location.name":
+		return e.org.Locations[index%uint64(len(e.org.Locations))]
 	case "organization.name":
 		return e.org.Name
 	case "organization.currency":
@@ -297,16 +388,16 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 	case "department.name":
 		return e.org.Departments[index%uint64(len(e.org.Departments))]
 	case "employee.email":
-		id := fieldSeed(e.worldSeed, "employee", index, "uuid")
+		id := fieldSeed(seed, "employee", index, "uuid")
 		return fmt.Sprintf("member-%012x@%s", id>>16, e.org.EmailDomain)
 	case "invoice.total", "invoice.quantity", "invoice.unit_price":
-		price := 100 + fieldSeed(e.worldSeed, "invoice", index, "price")%9900
-		qty := 1 + fieldSeed(e.worldSeed, "invoice", index, "quantity")%20
+		price := 100 + fieldSeed(seed, "invoice", index, "price")%9900
+		qty := 1 + fieldSeed(seed, "invoice", index, "quantity")%20
 
 		return fmt.Sprint(map[string]uint64{"invoice.total": qty * price, "invoice.quantity": qty, "invoice.unit_price": price}[f.Generator])
 	case "timestamp":
 		if !e.customTime {
-			return createdAt(s.At, fieldSeed(seed, entity, index, key))
+			return e.creation(s, entity, index).Format(time.RFC3339)
 		}
 	}
 

@@ -12,9 +12,6 @@
           "id": {
             "generator": "uuid"
           },
-          "reference": {
-            "generator": "reference"
-          },
           "created_at": {
             "generator": "timestamp"
           },
@@ -32,18 +29,6 @@
               "preview",
               "production"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "build_id": {
             "generator": "uuid",
@@ -64,15 +49,15 @@
         "related": [
           "pipelines.builds",
           "observability.dashboards"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       },
       "rollouts": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -92,18 +77,6 @@
               "preview",
               "production"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "build_id": {
             "generator": "uuid",
@@ -132,15 +105,15 @@
         "dated": [
           "deployed",
           "failed"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       },
       "revisions": {
         "fields": {
           "id": {
             "generator": "uuid"
-          },
-          "reference": {
-            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -159,18 +132,6 @@
               "preview",
               "production"
             ]
-          },
-          "organization_id": {
-            "generator": "uuid",
-            "entity": "organization"
-          },
-          "employee_id": {
-            "generator": "uuid",
-            "entity": "employee"
-          },
-          "owner": {
-            "generator": "faker.name",
-            "entity": "employee"
           },
           "build_id": {
             "generator": "uuid",
@@ -202,7 +163,10 @@
         ],
         "dated": [
           "released"
-        ]
+        ],
+        "groups": {
+          "project": 8
+        }
       }
     }
   }

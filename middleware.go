@@ -21,7 +21,7 @@ type Record struct {
 	Scenario string            `json:"-"`
 	Resource string            `json:"resource"`
 	Page     uint64            `json:"-"`
-	Fields   map[string]string `json:"fields"`
+	Fields   map[string]any    `json:"fields"`
 	Links    map[string]string `json:"links"`
 }
 
@@ -34,8 +34,8 @@ func defaultRenderers() map[string]Renderer {
 		"text/plain":       func(r Record) ([]byte, error) { return json.MarshalIndent(r, "", "  ") },
 		"application/vnd.oai.openapi+json": func(r Record) ([]byte, error) {
 			paths := map[string]any{}
-			for _, u := range r.Links {
-				paths[u] = map[string]any{"get": map[string]any{"responses": map[string]any{"200": map[string]string{"description": r.Resource}}}}
+			for label, u := range r.Links {
+				paths[u] = map[string]any{"get": map[string]any{"operationId": label, "responses": map[string]any{"200": map[string]string{"description": r.Resource}}}}
 			}
 
 			return json.Marshal(map[string]any{"openapi": "3.0.3", "info": map[string]string{"title": "API", "version": "1.0"}, "paths": paths})
@@ -58,7 +58,7 @@ func defaultRenderers() map[string]Renderer {
 
 			w := csv.NewWriter(&b)
 
-			for _, m := range []map[string]string{r.Fields, r.Links} {
+			for _, m := range []map[string]string{textFields(r.Fields), r.Links} {
 				for _, k := range slices.Sorted(maps.Keys(m)) {
 					v := m[k]
 					if strings.ContainsAny(v[:min(1, len(v))], "=+-@\t\r\n") {
@@ -140,5 +140,5 @@ func renderXML(r Record) ([]byte, error) {
 		Links    []pair `xml:"links>link"`
 	}
 
-	return xml.Marshal(record{r.Resource, entries(r.Fields), entries(r.Links)})
+	return xml.Marshal(record{r.Resource, entries(textFields(r.Fields)), entries(r.Links)})
 }
