@@ -55,7 +55,9 @@ func New(c Config) hp.Observer {
 		attrs := []attribute.KeyValue{attribute.String("utgard.event", v.Kind), attribute.String("utgard.scenario", v.Scenario), attribute.String("utgard.resource", v.Resource), attribute.String("utgard.budget.reason", v.BudgetReason), attribute.String("http.request.method", method), attribute.Int("http.response.status_code", v.Status)}
 		_, span := t.Start(ctx, "utgard.request", trace.WithTimestamp(v.Timestamp), trace.WithAttributes(attrs...))
 		end := v.Timestamp.Add(v.Duration)
-		span.SetAttributes(attribute.String("utgard.journey.id", v.Journey), attribute.String("utgard.journey.depth", fmt.Sprint(v.Depth)))
+		span.SetAttributes(attribute.String("utgard.journey.id", v.Journey), attribute.String("utgard.journey.depth", fmt.Sprint(v.Depth)),
+			attribute.String("utgard.step", v.Step), attribute.String("utgard.parent", v.Parent), attribute.String("utgard.edge", v.Edge),
+			attribute.Bool("utgard.history.incomplete", v.Behavior.Incomplete), attribute.Bool("utgard.history.truncated", v.Behavior.HistoryTruncated))
 		span.AddEvent("utgard."+v.Kind, trace.WithTimestamp(end))
 		span.End(trace.WithTimestamp(end))
 

@@ -3,6 +3,7 @@ package alerts
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -335,9 +336,10 @@ func TestFirstExploration(t *testing.T) {
 	}
 
 	b, _ := New(cfg)
-	v := hp.Event{Kind: "exploration", Journey: "journey", ClientRef: "A", Depth: 1, Method: "HEAD", Status: 200, JourneyExpires: now.Add(2 * time.Hour)}
+	v := hp.Event{Kind: "exploration", Journey: "journey", ClientRef: "A", Depth: 10, Method: "HEAD", Status: 200, JourneyExpires: now.Add(2 * time.Hour)}
 	a.evaluate(t.Context(), v, now)
 	v.Method = "GET"
+	v.Depth = 1
 	v.Status = 404
 	a.evaluate(t.Context(), v, now)
 
@@ -467,5 +469,33 @@ func TestFollowCapacityIsolation(t *testing.T) {
 	m := e.cfg.Store.(*memory)
 	if len(m.follows.entries) != 1 || len(m.entries) != 0 {
 		t.Fatal("follow consumes critical alert capacity")
+	}
+}
+
+func TestFullFollowPoolPreservesCounterState(t *testing.T) {
+	e, err := New(Config{Notifiers: []Notifier{new(fake)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := t.Context()
+	key := e.prefix + "sent:critical"
+	e.add(ctx, key, 1, time.Minute)
+
+	m := e.cfg.Store.(*memory)
+	for i := range 65536 {
+		m.follows.entries[strconv.Itoa(i)] = counter{}
+	}
+
+	if n := e.add(ctx, e.prefix+"sent:follow:overflow", 1, time.Minute); n != 1 {
+		t.Fatal("missing first follow during overflow")
+	}
+
+	if len(e.local.(*memory).follows.entries) != 1 {
+		t.Fatal("missing fallback counter")
+	}
+
+	if n := e.add(ctx, key, 1, time.Minute); n != 2 {
+		t.Fatal("critical cooldown lost during follow overflow")
 	}
 }

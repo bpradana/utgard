@@ -89,6 +89,7 @@
           },
           "trigger": {
             "generator": "enum",
+            "entity": "build",
             "values": [
               "push",
               "manual",
@@ -153,6 +154,7 @@
           },
           "trigger": {
             "generator": "enum",
+            "entity": "build",
             "values": [
               "push",
               "manual",

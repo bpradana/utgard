@@ -62,7 +62,7 @@ func (e *Engine) Replay(id string, rows []Activity, at time.Time) Investigation 
 			w.add(a, a.Timestamp.Unix())
 		}
 
-		if a.Journey == "" {
+		if a.Journey == "" || a.Kind == "honeytoken_used" || a.Method == "HEAD" || a.Status != 200 {
 			continue
 		}
 

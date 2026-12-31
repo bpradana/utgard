@@ -28,6 +28,10 @@ var eventOffsets = map[string]struct {
 	"reconciliation_matches":    {"order", 120},
 	"pipelines_stages":          {"build", 1},
 	"pipelines_artifacts":       {"build", 25},
+	"registry_packages":         {"build", 27},
+	"registry_versions":         {"build", 29},
+	"registry_releases":         {"build", 32},
+	"deployments_environments":  {"build", 35},
 	"deployments_rollouts":      {"build", 40},
 	"deployments_revisions":     {"build", 60},
 	"analytics_dimensions":      {"analytics_datasets", 2},
@@ -40,6 +44,7 @@ var eventOffsets = map[string]struct {
 	"exports_files":             {"analytics_datasets", 35},
 	"collaboration_boards":      {"collaboration_workspaces", 10},
 	"collaboration_tasks":       {"collaboration_workspaces", 15},
+	"projects_issues":           {"projects_milestones", 10},
 	"support_tickets":           {"support_queues", 10},
 	"support_replies":           {"support_queues", 20},
 }
@@ -110,11 +115,12 @@ func (e *Engine) creation(s state, entity string, i uint64) time.Time {
 	offset += offset * time.Duration(x%25) / 100
 	// The historical baseline never moves when the observation clock advances.
 	days := int(x % 730)
-	if entity == "employee" {
+	if entity == "employee" || entity == "project" {
 		days = int(x % 45)
-		if i%6 == 0 {
-			days = 0
-		}
+	}
+
+	if entity == "organization" || entity == "department" || entity == "organizations_teams" || entity == "employee" && e.employeeRole(i) != "member" {
+		return e.opening
 	}
 
 	if group == "document" || group == "order" || group == "build" {
@@ -152,6 +158,20 @@ func (e *Engine) creation(s state, entity string, i uint64) time.Time {
 		at = at.AddDate(0, 0, 1)
 	}
 
+	// A project is persistent across dated views. Keep its children on a
+	// common clock, including when a short company history compresses dates.
+	switch group {
+	case "build", "projects_milestones", "collaboration_workspaces":
+		start := e.creation(s, "project", e.entityIndex(group, "project", i))
+		if group == "build" {
+			start = start.Add(time.Duration(2+i%37) * time.Minute)
+		}
+
+		if at.Before(start) {
+			at = start
+		}
+	}
+
 	return at.Add(offset).UTC()
 }
 
@@ -161,6 +181,31 @@ func (e *Engine) daySeed(s state) string {
 	}
 
 	return e.worldSeed + "/" + strconv.FormatInt(s.Day, 10)
+}
+
+// Tenure is fixed by the roster, independent of the observation clock.
+func (e *Engine) employeeTermination(i uint64, created time.Time) time.Time {
+	if e.employeeRole(i) != "member" {
+		return time.Time{}
+	}
+
+	x := fieldSeed(e.worldSeed, "employee", i, "status")
+
+	leaves := x%4 == 3
+	if rate := e.org.Workforce.TurnoverRate; rate != nil {
+		leaves = float64(x>>11)/(1<<53) < *rate
+	}
+
+	if !leaves {
+		return time.Time{}
+	}
+
+	end := created.In(e.zone).AddDate(0, 0, 30+int(fieldSeed(e.worldSeed, "employee", i, "tenure")%730))
+	for !e.workingDay(end) {
+		end = end.AddDate(0, 0, 1)
+	}
+
+	return end.UTC()
 }
 
 func (e *Engine) lifecycle(s state, r Resource, f map[string]string) {
@@ -198,7 +243,16 @@ func (e *Engine) lifecycle(s state, r Resource, f map[string]string) {
 	buildFailed := fieldSeed(seed, "build", s.Page, "outcome")%7 == 0
 
 	switch r.Entity {
-	case "messaging_messages":
+	case "organization", "organizations_teams", "project":
+		f["status"] = "active"
+	case "department":
+		f["status"] = "staffed"
+		if s.Page >= e.teamCount() {
+			f["status"] = "vacant"
+		}
+	case "support_tickets":
+		elapsed = time.Duration(30+x%120) * time.Minute
+	case "messaging_messages", "support_replies":
 		elapsed = time.Duration(1+x%15) * time.Minute
 	case "messaging_conversations":
 		elapsed = time.Duration(30+x%120) * time.Minute
@@ -207,9 +261,17 @@ func (e *Engine) lifecycle(s state, r Resource, f map[string]string) {
 	case "esignature_envelopes", "esignature_signers", "esignature_signatures":
 		f["status"] = "signed"
 
-		elapsed = time.Duration(5+x%65) * time.Minute
+		// The signer and the signature describe the same event. The
+		// envelope is closed only once that signature has been recorded.
+		signed := e.creation(s, "esignature_signatures", s.Page).Add(time.Duration(5+fieldSeed(seed, "esignature_signatures", s.Page, "elapsed")%65) * time.Minute)
+		if r.Entity == "esignature_envelopes" {
+			signed = signed.Add(time.Minute)
+		}
+
+		elapsed = signed.Sub(created)
 		if age < elapsed {
 			f["status"] = r.Fields["status"].Values[0]
+			elapsed = 0
 		}
 	case "build", "pipelines_stages":
 		f["status"] = "passed"
@@ -217,7 +279,34 @@ func (e *Engine) lifecycle(s state, r Resource, f map[string]string) {
 			f["status"] = "failed"
 		}
 
-		elapsed = time.Duration(3+x%14) * time.Minute
+		elapsed = time.Duration(3+fieldSeed(seed, "pipelines_stages", s.Page, "elapsed")%14) * time.Minute
+		if r.Entity == "build" {
+			elapsed += e.creation(s, "pipelines_stages", s.Page).Sub(created) + time.Minute
+		}
+
+		if age < elapsed {
+			f["status"] = "running"
+		}
+	case "registry_packages", "registry_versions", "registry_releases", "deployments_revisions":
+		elapsed = time.Minute
+
+		switch r.Entity {
+		case "registry_packages":
+			f["status"] = "published"
+			if buildFailed {
+				f["status"] = "retired"
+			}
+		case "registry_versions":
+			f["status"] = "released"
+			if buildFailed {
+				f["status"] = "draft"
+			}
+		default:
+			f["status"] = "released"
+			if buildFailed || r.Entity == "deployments_revisions" && fieldSeed(seed, "deployments_rollouts", s.Page, "elapsed")%9 == 0 {
+				f["status"] = "staged"
+			}
+		}
 	case "deployments_rollouts":
 		f["status"] = "deployed"
 		elapsed = 10 * time.Minute
@@ -256,12 +345,16 @@ func (e *Engine) lifecycle(s state, r Resource, f map[string]string) {
 			elapsed = time.Minute
 		}
 	case "employee":
+		end := e.employeeTermination(s.Page, created)
 		switch {
-		case s.Page%6 == 0:
+		case e.employeeRole(s.Page) != "member":
 			f["status"] = "employed"
 		case age < 7*24*time.Hour:
 			f["status"] = "onboarding"
-		case f["status"] == "onboarding":
+		case !end.IsZero() && end.Unix() <= s.At:
+			f["status"] = "terminated"
+			elapsed = end.Sub(created)
+		case f["status"] != "on_leave":
 			f["status"] = "employed"
 		}
 	case "backups_backups":

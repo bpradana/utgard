@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	hp "github.com/bpradana/utgard"
+	"github.com/bpradana/utgard/internal/vary"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -24,6 +25,10 @@ func New(e *hp.Engine) fiber.Handler {
 		}
 
 		for k, v := range out.Headers {
+			if strings.EqualFold(k, "Vary") {
+				v = vary.Merge(string(bytes.Join(c.Response().Header.PeekAll("Vary"), []byte(","))), v)
+			}
+
 			c.Set(k, v)
 		}
 

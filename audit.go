@@ -1,6 +1,7 @@
 package utgard
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -73,6 +74,9 @@ func (e *Engine) Audit() AuditReport {
 			}
 
 			pages := uint64(8)
+			if count := e.businessCount(r.Entity); count > 0 {
+				pages = min(pages, count)
+			}
 
 			switch r.Entity {
 			case "employee":
@@ -159,6 +163,13 @@ func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]s
 
 	for _, mime := range slices.Sorted(maps.Keys(e.renderers)) {
 		body, err := auditRender(e.renderers[mime], rec)
+		if err == nil && mime == "application/json" {
+			links, ok := renderedNavigation(body, rec)
+			if !ok || !maps.Equal(links, rec.Links) {
+				issue("rendered_links", "error", mime, "JSON response must preserve record identity and navigation")
+			}
+		}
+
 		if err != nil || len(body) > e.budget.MaxResponseBytes {
 			issue("response", "error", mime, "Check renderer and response budget")
 		}
@@ -207,7 +218,7 @@ func (e *Engine) auditFields(s state, r Resource, rec Record, ids, shared map[st
 		}
 
 		if entity != "" && f.Generator != "enum" {
-			slot := fmt.Sprintf("%s/%d/%s", entity, e.entityIndex(r.Entity, entity, page), f.Generator)
+			slot := fmt.Sprintf("%s/%d/%s", entity, e.recordIndex(s, r.Entity, entity), f.Generator)
 			if f.Generator == "timestamp" {
 				slot += "/" + key
 			}
@@ -280,7 +291,15 @@ func (e *Engine) reachable() map[string]bool {
 
 		seen[key] = true
 
-		for _, link := range e.record(s, &Event{}, e.link).Links {
+		rec := e.record(s, &Event{}, e.link)
+
+		body, err := auditRender(e.renderers["application/json"], rec)
+		if err != nil {
+			continue
+		}
+
+		links, _ := renderedNavigation(body, rec)
+		for _, link := range links {
 			if dst, ok := e.decode(strings.TrimPrefix(link, e.Prefix())); ok {
 				queue = append(queue, dst)
 			}
@@ -309,5 +328,49 @@ func auditRender(render Renderer, r Record) (body []byte, err error) {
 		}
 	}()
 
+	r.Fields = maps.Clone(r.Fields)
+	r.Links = maps.Clone(r.Links)
+
 	return render(r)
+}
+
+// A custom JSON envelope may rename fields or wrap links in arrays.
+// Only count declared destinations that survive serialization.
+func renderedNavigation(body []byte, rec Record) (map[string]string, bool) {
+	var root any
+	if json.Unmarshal(body, &root) != nil {
+		return nil, false
+	}
+
+	values := map[string]bool{}
+
+	var collect func(any)
+
+	collect = func(v any) {
+		switch val := v.(type) {
+		case string:
+			values[val] = true
+		case map[string]any:
+			for _, item := range val {
+				collect(item)
+			}
+		case []any:
+			for _, item := range val {
+				collect(item)
+			}
+		}
+	}
+	collect(root)
+
+	links := map[string]string{}
+
+	for key, url := range rec.Links {
+		if values[url] {
+			links[key] = url
+		}
+	}
+
+	id, isString := rec.Fields["id"].(string)
+
+	return links, !isString || values[id]
 }

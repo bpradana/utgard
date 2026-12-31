@@ -273,7 +273,7 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 	case v.Kind == "render_failed":
 		a := Alert{Kind: "failure", Severity: High, Guidance: "Check the renderer, response size and recent scenario changes.", Reason: fmt.Sprintf("HTTP %d", v.Status), Event: v}
 		e.enqueue(pending{a, fmt.Sprintf("error:%d:%s:%s", v.Status, v.Scenario, v.Resource), p.FailureCooldown})
-	case v.Depth >= p.Depth && v.Status == 200 && v.Journey != "":
+	case v.Depth >= p.Depth && v.Status == 200 && v.Journey != "" && (v.Method == "GET" || v.Method == ""):
 		notify("deep_exploration", "deep", "journey:"+v.Journey, p.DepthCooldown)
 	}
 
@@ -405,7 +405,11 @@ func (e *Engine) add(ctx context.Context, key string, n int64, ttl time.Duration
 			return result
 		}
 
-		e.fallbackUntil = time.Now().Add(5 * time.Second)
+		// A full memory pool can still read and increment existing counters.
+		// Only a backend outage should divert unrelated keys to local storage.
+		if !errors.Is(err, errStoreFull) {
+			e.fallbackUntil = time.Now().Add(5 * time.Second)
+		}
 	}
 
 	e.metric("degraded", 0)

@@ -48,6 +48,10 @@ func TestSplitForwardedHeaders(t *testing.T) {
 	}
 
 	app := fiber.New()
+	app.Use(func(c *fiber.Ctx) error {
+		c.Set("Vary", "Origin, Accept-Encoding")
+		return c.Next()
+	})
 	app.Use(New(e))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/admin", nil)
@@ -60,6 +64,10 @@ func TestSplitForwardedHeaders(t *testing.T) {
 	}
 
 	defer func() { _ = resp.Body.Close() }()
+
+	if value := resp.Header.Get("Vary"); value != "Origin, Accept-Encoding, Accept" {
+		t.Fatal(value)
+	}
 
 	select {
 	case v := <-got:

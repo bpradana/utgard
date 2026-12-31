@@ -121,30 +121,6 @@ func persistentEntity(entity string) bool {
 	return false
 }
 
-func employeeRole(index uint64) string {
-	if index == 0 {
-		return "director"
-	}
-
-	if index%6 == 0 {
-		return "lead"
-	}
-
-	return "member"
-}
-
-func (e *Engine) identityOf(entity string, i uint64) string {
-	return e.generators["uuid"](fieldSeed(e.worldSeed, entity, i, "uuid"))
-}
-
-func manager(i uint64) uint64 {
-	if i%6 == 0 {
-		return 0
-	}
-
-	return i - i%6
-}
-
 // Project the same memberships and business facts wherever an entity appears.
 func (e *Engine) businessFields(s state, entity string, out map[string]any) {
 	i := s.Page
@@ -154,24 +130,26 @@ func (e *Engine) businessFields(s state, entity string, out map[string]any) {
 	switch entity {
 	case "employee":
 		i %= staff
-		out["access_groups"] = []string{"staff", employeeRole(i)}
+		out["access_groups"] = []string{"staff", e.employeeRole(i)}
 
 		created := e.creation(s, entity, i)
-		if i%6 != 0 && out["status"] == "employed" {
+		if e.employeeRole(i) == "member" && out["status"] == "employed" {
 			transfer := created.AddDate(0, 6, int(i%30))
 			if i%3 == 1 && transfer.Unix() <= s.At && len(e.org.Locations) > 1 {
 				out["transferred_at"] = transfer.Format(time.RFC3339)
-				out["previous_office"] = e.org.Locations[(i/6+1)%uint64(len(e.org.Locations))]
+				out["previous_office"] = e.org.Locations[(e.teamOf(i)+1)%uint64(len(e.org.Locations))]
 			}
 
 			promotion := created.AddDate(1, 0, int(i%90))
-			if promotion.Unix() <= s.At {
+
+			rate := e.org.Workforce.PromotionRate
+			if promotion.Unix() <= s.At && (rate == nil || float64(fieldSeed(e.worldSeed, "employee", i, "promotion")%1000000) < *rate*1000000) {
 				out["promoted_at"] = promotion.Format(time.RFC3339)
 			}
 		}
 	case "organizations_teams":
 		members := []string{}
-		for j := i * 6; j < i*6+6 && j < staff; j++ {
+		for j := e.teamStart(i); j < e.teamStart(i+1) && j < staff; j++ {
 			members = append(members, employee(j))
 		}
 
@@ -180,17 +158,22 @@ func (e *Engine) businessFields(s state, entity string, out map[string]any) {
 		conversation := e.entityIndex(entity, "messaging_conversations", i)
 
 		members := []string{}
-		for j := range min(staff, 5) {
-			members = append(members, employee(conversation*5+j))
+		for j := range e.participantCount(conversation) {
+			members = append(members, employee(e.participant(conversation, j)))
 		}
 
 		out["participants"] = members
 	case "build":
 		out["committed_at"] = e.creation(s, entity, i).Add(-time.Duration(1+i%37) * time.Minute).Format(time.RFC3339)
 	case "project":
+		i = e.entityIndex(entity, entity, i)
 		out["repositories"] = []string{e.identityOf("repository", i*2), e.identityOf("repository", i*2+1)}
 	case "invoice":
 		item := e.values(state{N: "invoicing", R: "items", Page: i, Day: s.Day, At: s.At})
 		out["items"] = []any{map[string]any{"quantity": item["quantity"], "unit_price": item["unit_price"]}}
 	}
+}
+
+func (e *Engine) identityOf(entity string, i uint64) string {
+	return e.generators["uuid"](fieldSeed(e.worldSeed, entity, i, "uuid"))
 }

@@ -3,7 +3,9 @@ package redis
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -137,4 +139,79 @@ func (s Store) LoadOrStore(ctx context.Context, key, value string, ttl time.Dura
 	}
 
 	return "", errors.New("reference expired during lookup")
+}
+
+// AppendLimited rolls up adjacent denials without evicting a navigation record
+// for every request in a burst. Keep the history and its expiry atomic.
+func (s Store) AppendLimited(ctx context.Context, key, record string, limit int, ttl time.Duration) ([]string, error) {
+	if limit < 1 || ttl <= 0 {
+		return nil, errors.New("positive history limit and TTL required")
+	}
+
+	var next denial
+	if err := json.Unmarshal([]byte(record), &next); err != nil {
+		return nil, err
+	}
+
+	for range 4 {
+		var rows *redis.StringSliceCmd
+
+		err := s.Client.Watch(ctx, func(tx *redis.Tx) error {
+			last, err := tx.LIndex(ctx, key, -1).Bytes()
+			if err != nil && !errors.Is(err, redis.Nil) {
+				return err
+			}
+
+			var previous denial
+
+			merge := len(last) != 0 && json.Unmarshal(last, &previous) == nil &&
+				previous.Kind == "rate_limited" && previous.Method == next.Method &&
+				previous.BudgetReason == next.BudgetReason && previous.Timestamp.Unix() == next.Timestamp.Unix()
+
+			_, err = tx.TxPipelined(ctx, func(p redis.Pipeliner) error {
+				if merge {
+					var fields map[string]json.RawMessage
+					if err := json.Unmarshal(last, &fields); err != nil {
+						return err
+					}
+
+					fields["Count"] = strconv.AppendInt(nil, int64(max(1, previous.Count))+1, 10)
+
+					data, err := json.Marshal(fields)
+					if err != nil {
+						return err
+					}
+
+					p.LSet(ctx, key, -1, data)
+				} else {
+					p.RPush(ctx, key, record)
+				}
+
+				p.LTrim(ctx, key, -int64(limit), -1)
+				p.PExpire(ctx, key, ttl)
+				rows = p.LRange(ctx, key, 0, -1)
+
+				return nil
+			})
+
+			return err
+		}, key)
+		if err == nil {
+			return rows.Result()
+		}
+
+		if !errors.Is(err, redis.TxFailedErr) {
+			return nil, err
+		}
+	}
+
+	return nil, redis.TxFailedErr
+}
+
+type denial struct {
+	Timestamp    time.Time
+	Kind         string
+	Method       string
+	BudgetReason string
+	Count        int
 }

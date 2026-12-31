@@ -24,7 +24,7 @@ func (v Interest) at(now int64) Interest {
 	v.Offered *= factor
 	v.Visited *= factor
 	v.Followed *= factor
-	v.Last = now
+	v.Last = max(v.Last, now)
 
 	return v
 }

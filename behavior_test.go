@@ -33,7 +33,17 @@ func TestSharedWorld(t *testing.T) {
 	hr := fields("hr", "employees")
 
 	msg := fields("messaging", "messages")
-	if hr["id"] != msg["employee_id"] || hr["display_name"] != msg["sender"] || hr["division"] != "Engineering" || !strings.HasSuffix(hr["contact"], "@owned.test") {
+	// A message may be assigned to another participant when the original
+	// candidate was outside their employment period.
+	source := state{N: "messaging", R: "messages", Page: 11, At: e.reference.Unix()}
+
+	linked, ok := e.related(source)
+	if !ok || linked.N != "hr" {
+		t.Fatal("missing sender link")
+	}
+
+	sender := e.fields(linked)
+	if sender["id"] != msg["employee_id"] || sender["display_name"] != msg["sender"] || hr["division"] != "Engineering" || !strings.HasSuffix(hr["contact"], "@owned.test") {
 		t.Fatal(hr, msg)
 	}
 

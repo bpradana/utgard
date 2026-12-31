@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/bpradana/utgard/internal/vary"
 )
 
 // Record contains the synthetic fields and same-origin links passed to renderers.
@@ -94,6 +96,10 @@ func (e *Engine) Serve(w http.ResponseWriter, r *http.Request) bool {
 	}
 
 	for k, v := range out.Headers {
+		if strings.EqualFold(k, "Vary") {
+			v = vary.Merge(strings.Join(w.Header().Values(k), ","), v)
+		}
+
 		w.Header().Set(k, v)
 	}
 
@@ -122,7 +128,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Slog sends every matched event to the supplied logger. Apply sampling at the sink.
 func Slog(l *slog.Logger) Observer {
-	return ObserverFunc(func(c context.Context, v Event) { l.InfoContext(c, "utgard", "event", v) })
+	return ObserverFunc(func(c context.Context, v Event) {
+		v.ClientID, v.UserAgent = "", ""
+		l.InfoContext(c, "utgard", "event", v)
+	})
 }
 
 func renderXML(r Record) ([]byte, error) {

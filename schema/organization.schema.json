@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Utgard organization",
+  "description": "One fictional company shared by all enabled scenarios. Omit settings to use profile defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "profile": { "$ref": "#/$defs/profile" },
+    "name": { "type": "string", "maxLength": 128 },
+    "emailDomain": {
+      "type": "string",
+      "default": "example.invalid",
+      "maxLength": 253,
+      "pattern": "^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}$"
+    },
+    "employees": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "timezone": { "type": "string", "minLength": 1 },
+    "established": { "$ref": "#/$defs/date" },
+    "holidays": {
+      "type": "array",
+      "maxItems": 366,
+      "items": { "$ref": "#/$defs/date" }
+    },
+    "workdays": {
+      "type": "array",
+      "default": [1, 2, 3, 4, 5],
+      "items": { "type": "integer", "minimum": 0, "maximum": 6 }
+    },
+    "startHour": { "type": "integer", "minimum": 0, "maximum": 23 },
+    "endHour": { "type": "integer", "minimum": 1, "maximum": 24 },
+    "departments": { "$ref": "#/$defs/names", "maxItems": 128 },
+    "teams": { "$ref": "#/$defs/names", "maxItems": 128 },
+    "locations": { "$ref": "#/$defs/names", "maxItems": 128 },
+    "workforce": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "teamSize": {
+          "type": "object",
+          "required": ["min", "max"],
+          "additionalProperties": false,
+          "default": { "min": 6, "max": 6 },
+          "properties": {
+            "min": { "$ref": "#/$defs/teamSize" },
+            "max": { "$ref": "#/$defs/teamSize" }
+          }
+        },
+        "managementLevels": { "type": "integer", "minimum": 1, "maximum": 8, "default": 2 },
+        "turnoverRate": { "$ref": "#/$defs/rate" },
+        "promotionRate": { "$ref": "#/$defs/rate" }
+      }
+    },
+    "business": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "customers": { "$ref": "#/$defs/count" },
+        "suppliers": { "$ref": "#/$defs/count" },
+        "activeProjects": { "$ref": "#/$defs/count" }
+      }
+    },
+    "communications": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "participantCount": {
+          "type": "object",
+          "required": ["min", "max"],
+          "additionalProperties": false,
+          "default": { "min": 5, "max": 5 },
+          "properties": {
+            "min": { "$ref": "#/$defs/participantCount" },
+            "max": { "$ref": "#/$defs/participantCount" }
+          }
+        },
+        "vocabulary": { "$ref": "#/$defs/profile" },
+        "topics": { "$ref": "#/$defs/names" }
+      }
+    }
+  },
+  "$defs": {
+    "profile": { "enum": ["enterprise", "platform", "commerce", "logistics", "financial-services"] },
+    "date": { "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "names": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S", "maxLength": 128 }
+    },
+    "teamSize": { "type": "integer", "minimum": 1, "maximum": 64 },
+    "participantCount": { "type": "integer", "minimum": 2, "maximum": 32 },
+    "rate": { "type": "number", "minimum": 0, "maximum": 1 },
+    "count": { "type": "integer", "minimum": 0, "maximum": 1000000, "default": 0 }
+  }
+}

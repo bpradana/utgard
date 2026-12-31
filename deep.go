@@ -29,9 +29,31 @@ func (e *Engine) DeepAudit() AuditReport {
 				report.Findings = append(report.Findings, Finding{Seed: e.previewSeed, Code: code, Severity: "error", Scenario: name, Resource: key, Field: field, Message: msg})
 			}
 
-			for i := range uint64(32) {
+			pages := uint64(32)
+			if count := e.businessCount(r.Entity); count > 0 {
+				pages = min(pages, count)
+			}
+
+			for i := range pages {
 				s := state{N: name, R: key, Page: i, At: e.reference.Unix(), Seed: "audit"}
 				first := e.values(s)
+
+				if i < 4 {
+					older := s
+
+					for range 2 {
+						var ok bool
+
+						older, ok = e.older(older)
+						if !ok {
+							break
+						}
+
+						if !e.validBusiness(older, r.Entity, e.values(older)) {
+							check("dated_"+r.Entity, "", "Related business facts disagree on an earlier business day")
+						}
+					}
+				}
 
 				statuses[fmt.Sprint(first["status"])] = true
 				if title, ok := first["title"].(string); ok {
@@ -85,16 +107,20 @@ func (e *Engine) validBusiness(s state, entity string, v map[string]any) bool {
 	}
 	i := s.Page
 
+	if !e.validWorkflow(s, entity, v) {
+		return false
+	}
+
 	switch entity {
 	case "employee":
 		if i >= uint64(max(1, e.org.Employees)) {
 			return true
 		}
 
-		team := lookup("organizations", "teams", i/6)
+		team := lookup("organizations", "teams", e.teamOf(i))
 
 		members, _ := team["members"].([]string)
-		if team["id"] != v["team_id"] || team["department_id"] != v["department_id"] || !slices.Contains(members, fmt.Sprint(v["id"])) {
+		if team["status"] != "active" || !orderedTimes(team["created_at"], v["created_at"]) || team["id"] != v["team_id"] || team["department_id"] != v["department_id"] || !slices.Contains(members, fmt.Sprint(v["id"])) {
 			return false
 		}
 
@@ -102,13 +128,18 @@ func (e *Engine) validBusiness(s state, entity string, v map[string]any) bool {
 			return v["manager_id"] == ""
 		}
 
-		boss := lookup("hr", "employees", manager(i))
+		boss := lookup("hr", "employees", e.manager(i))
 
 		return boss["id"] == v["manager_id"] && boss["role"] != "member" && boss["status"] == "employed"
 	case "devices_devices":
 		employee := lookup("hr", "employees", i)
 		return employee["office"] == v["office"] && employee["id"] == v["employee_id"]
-	case "messaging_conversations", "email_threads":
+	case "messaging_conversations":
+		inbox := lookup("email", "inboxes", i)
+		people, _ := v["participants"].([]string)
+
+		return inbox["conversation_id"] == v["id"] && inbox["employee_id"] == v["employee_id"] && slices.Contains(people, fmt.Sprint(inbox["employee_id"]))
+	case "email_threads":
 		people, _ := v["participants"].([]string)
 		return slices.Contains(people, fmt.Sprint(v["employee_id"]))
 	case "collaboration_boards", "collaboration_tasks":
@@ -152,6 +183,11 @@ func (e *Engine) validBusiness(s state, entity string, v map[string]any) bool {
 
 		return validDeployment(textFields(build), v) && project["id"] == v["project_id"] && build["commit_id"] == v["commit_id"] && slices.Contains(repos, fmt.Sprint(v["repository_id"]))
 	case "messaging_messages":
+		sender := lookup("hr", "employees", e.recordIndex(s, entity, "employee"))
+		if sender["id"] != v["employee_id"] || sender["display_name"] != v["sender"] || fmt.Sprint(sender["created_at"]) > fmt.Sprint(v["created_at"]) || sender["terminated_at"] != nil && v["sent_at"] != nil && fmt.Sprint(v["sent_at"]) >= fmt.Sprint(sender["terminated_at"]) {
+			return false
+		}
+
 		conversation := lookup("messaging", "conversations", i/5)
 		people, _ := conversation["participants"].([]string)
 
@@ -166,7 +202,7 @@ func (e *Engine) validBusiness(s state, entity string, v map[string]any) bool {
 	case "esignature_signatures":
 		document := lookup("documents", "documents", i)
 		if i%uint64(max(1, e.org.Employees)) != 0 {
-			approver := lookup("hr", "employees", manager(i%uint64(max(1, e.org.Employees))))
+			approver := lookup("hr", "employees", e.manager(i%uint64(max(1, e.org.Employees))))
 			if approver["id"] != v["approver_id"] || approver["status"] != "employed" || fmt.Sprint(approver["created_at"]) > fmt.Sprint(v["created_at"]) {
 				return false
 			}

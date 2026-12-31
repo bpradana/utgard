@@ -18,6 +18,6 @@ func Logging(logger zerolog.Logger) utgard.Option {
 
 Pass `Logging(logger)` to `utgard.New`. Enable Debug locally, then open a decoy. Look for `event=discovery` and a journey ID. If it is missing, check the global and logger levels.
 
-Discovery, expired links and invalid references use Debug. Deep exploration, admission limits and token use log warnings. Rendering and state failures use Error. Remaining events use Info. The adapter includes client IDs and omits user agents. Review log retention accordingly.
+Discovery, expired links and invalid references use Debug. Deep exploration, admission limits and token use log warnings. Rendering and state failures use Error. Remaining events use Info. Use `client_ref` in place of the former `client_id` field. The adapter omits host IDs and user agents. Follow `step`, `parent` and `edge` within a journey and check `incomplete` and `history_truncated` before drawing conclusions. Review log retention accordingly.
 
 [Combine with other observers](../observability.md)

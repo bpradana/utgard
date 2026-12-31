@@ -153,3 +153,27 @@ type benchmarkSink struct{}
 
 func (benchmarkSink) Destination() string                      { return "local" }
 func (benchmarkSink) Send(context.Context, alerts.Alert) error { return nil }
+
+func BenchmarkConcurrentInvestigation(b *testing.B) {
+	e := benchmarkMessaging(b, 64)
+
+	ctx := b.Context()
+	for range 64 {
+		resp, ok := e.HandleWithMetadata(ctx, hp.Request{Method: "GET", Path: "/api/admin"}, hp.Metadata{ClientID: "visitor"})
+		if !ok || resp.Status != 200 {
+			b.Fatal(resp.Status)
+		}
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			report, err := e.Investigate(ctx, "visitor")
+			if err != nil || len(report.Activity) != 64 {
+				b.Error("incomplete investigation", err)
+				return
+			}
+		}
+	})
+}

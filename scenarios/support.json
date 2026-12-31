@@ -137,6 +137,9 @@
       },
       "replies": {
         "fields": {
+          "body": {
+            "generator": "business.text"
+          },
           "id": {
             "generator": "uuid"
           },

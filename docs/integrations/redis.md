@@ -39,3 +39,5 @@ The first token issuer wins. Lists are trimmed per client with expiry refreshed 
 Use a dedicated deployment namespace or isolated database. State keys depend on base path and identity or token. Service and environment scope alert counters, with quotas shared by destination.
 
 Verify by starting a journey on one replica and reading the same identity's summary on another. If it is missing, check identity resolution and `history_failed`. Local fallback does not merge records on recovery. [Plan for outages](../operations/multiple-replicas.md).
+
+The history store combines adjacent rate limits for the same method and budget reason within one UTC second. It reads the last row with `LINDEX` under `WATCH`, merges the count in Go, then uses `LSET` or `RPUSH` in a transaction with trim, expiry and snapshot commands. Allow these list and transaction operations on the history key prefix. The store requires no server-side scripting privileges. Four conflicting attempts trigger the existing local fallback and incomplete measurement indicator.

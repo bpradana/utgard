@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+var errStoreFull = errors.New("alert store full")
+
 // Store implements atomic fixed-expiration counters. A zero delta reads the value.
 type (
 	Store interface {
@@ -54,7 +56,7 @@ func (m *memory) Add(_ context.Context, key string, n int64, ttl time.Duration) 
 		}
 
 		if len(m.entries) >= 65536 {
-			return 0, errors.New("alert store full")
+			return 0, errStoreFull
 		}
 
 		c = counter{until: now.Add(ttl)}

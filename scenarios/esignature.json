@@ -81,6 +81,7 @@
           },
           "workflow": {
             "generator": "enum",
+            "entity": "esignature_envelopes",
             "values": [
               "parallel",
               "sequential"
@@ -139,6 +140,7 @@
           },
           "workflow": {
             "generator": "enum",
+            "entity": "esignature_envelopes",
             "values": [
               "parallel",
               "sequential"

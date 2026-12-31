@@ -10,7 +10,7 @@ Start with a single request. Add `utgard.WithObserver(utgard.Slog(slog.Default()
 | `Signals` | Which measurements just crossed a threshold? |
 | `BudgetReason` | Which capacity limit rejected the request? |
 
-Slog writes the entire event at Info, including client ID and a shortened user agent. Consider a custom `ObserverFunc` that selects fewer fields. Keep raw URLs and authorization headers out of surrounding access logs.
+Slog writes events at Info with the host client ID and user agent cleared. Use `ClientRef` to correlate requests. A custom `ObserverFunc` still receives the original event. Keep raw URLs and authorization headers out of surrounding access logs.
 
 ## Choose where events go
 

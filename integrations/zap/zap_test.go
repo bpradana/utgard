@@ -10,7 +10,11 @@ import (
 
 func TestLog(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
-	New(zap.New(core)).Observe(t.Context(), hp.Event{Kind: "deep_exploration"})
+	New(zap.New(core)).Observe(t.Context(), hp.Event{Kind: "deep_exploration", ClientID: "private", ClientRef: "opaque"})
+
+	if fields := logs.All()[0].ContextMap(); fields["client_ref"] != "opaque" || fields["client_id"] != nil {
+		t.Fatal(fields)
+	}
 
 	if logs.Len() != 1 || logs.All()[0].Level != zap.WarnLevel || logs.All()[0].ContextMap()["event"] != "deep_exploration" {
 		t.Fatal("log fields")

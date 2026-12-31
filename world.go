@@ -18,20 +18,23 @@ import (
 
 // Organization overrides the synthetic tenant. Use only fictional values and an owned domain.
 type Organization struct {
-	Profile     string         `json:"profile"`
-	Employees   int            `json:"employees"`
-	Holidays    []string       `json:"holidays"`
-	StartHour   int            `json:"startHour" yaml:"startHour"`
-	EndHour     int            `json:"endHour" yaml:"endHour"`
-	Established string         `json:"established"`
-	Name        string         `json:"name"`
-	EmailDomain string         `yaml:"emailDomain" json:"emailDomain"`
-	Currency    string         `json:"currency"`
-	Timezone    string         `json:"timezone"`
-	Teams       []string       `json:"teams"`
-	Locations   []string       `json:"locations"`
-	Workdays    []time.Weekday `json:"workdays"`
-	Departments []string       `json:"departments"`
+	Workforce      Workforce      `json:"workforce"`
+	Business       Business       `json:"business"`
+	Communications Communications `json:"communications"`
+	Profile        string         `json:"profile"`
+	Employees      int            `json:"employees"`
+	Holidays       []string       `json:"holidays"`
+	StartHour      int            `json:"startHour" yaml:"startHour"`
+	EndHour        int            `json:"endHour" yaml:"endHour"`
+	Established    string         `json:"established"`
+	Name           string         `json:"name"`
+	EmailDomain    string         `yaml:"emailDomain" json:"emailDomain"`
+	Currency       string         `json:"currency"`
+	Timezone       string         `json:"timezone"`
+	Teams          []string       `json:"teams"`
+	Locations      []string       `json:"locations"`
+	Workdays       []time.Weekday `json:"workdays"`
+	Departments    []string       `json:"departments"`
 }
 
 type worldConfig struct {
@@ -45,6 +48,7 @@ type worldConfig struct {
 	orgErr      error
 	zone        *time.Location
 	established time.Time
+	opening     time.Time
 	live        bool
 }
 
@@ -52,6 +56,7 @@ type worldConfig struct {
 func WithOrganization(o Organization) Option {
 	return func(e *Engine) {
 		e.org = o
+		e.org.cloneSettings()
 		e.org.Holidays = slices.Clone(o.Holidays)
 		e.org.Teams = slices.Clone(o.Teams)
 		e.org.Locations = slices.Clone(o.Locations)
@@ -118,6 +123,7 @@ func WithReferenceTime(t time.Time) Option { return func(e *Engine) { e.referenc
 // Organization returns a copy of the resolved profile.
 func (e *Engine) Organization() Organization {
 	o := e.org
+	o.cloneSettings()
 	o.Holidays = slices.Clone(o.Holidays)
 	o.Teams = slices.Clone(o.Teams)
 	o.Locations = slices.Clone(o.Locations)
@@ -207,6 +213,7 @@ func (e *Engine) initWorld() error {
 		first = first.AddDate(0, 0, 1)
 	}
 
+	e.opening = time.Date(first.Year(), first.Month(), first.Day(), o.StartHour, 0, 0, 0, e.zone).UTC()
 	if time.Date(first.Year(), first.Month(), first.Day(), o.EndHour, 0, 0, 0, e.zone).Add(3 * time.Hour).After(e.reference) {
 		return fmt.Errorf("calendar needs a completed workday before the reference time")
 	}
@@ -253,6 +260,10 @@ func (e *Engine) initWorld() error {
 		if strings.TrimSpace(d) == "" || len(d) > 128 {
 			return fmt.Errorf("invalid department")
 		}
+	}
+
+	if err := o.resolveSettings(); err != nil {
+		return err
 	}
 
 	e.groups = map[string]map[string]uint64{}
@@ -355,7 +366,7 @@ func (e *Engine) related(s state) (state, bool) {
 			result = s
 			result.N = n
 			result.R = r
-			result.Page = e.entityIndex(e.catalog[s.N].Spec.Resources[s.R].Entity, e.catalog[n].Spec.Resources[r].Entity, s.Page)
+			result.Page = e.recordIndex(s, e.catalog[s.N].Spec.Resources[s.R].Entity, e.catalog[n].Spec.Resources[r].Entity)
 		}
 
 		if n == s.Prefer {
@@ -372,7 +383,7 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 		entity = resourceEntity
 	}
 
-	seed, key, index := e.worldSeed, f.Generator, e.entityIndex(resourceEntity, entity, s.Page)
+	seed, key, index := e.worldSeed, f.Generator, e.recordIndex(s, resourceEntity, entity)
 	if entity == "" {
 		seed, entity, key = s.Seed, s.N+"/"+s.R, k
 	} else {
@@ -397,14 +408,14 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 	case "enum":
 		return f.Values[fieldSeed(seed, entity, index, key)%uint64(len(f.Values))]
 	case "office.name":
-		return e.org.Locations[(index/6)%uint64(len(e.org.Locations))]
+		return e.org.Locations[e.teamOf(index)%uint64(len(e.org.Locations))]
 	case "business.unit":
 		return e.org.Name + " " + e.org.Locations[index%uint64(len(e.org.Locations))]
 	case "business.partner":
 		return e.org.Profile + " " + e.generators["faker.company"](fieldSeed(seed, entity, index, "partner"))
 	case "employee.title":
-		department := e.org.Departments[(index/6)%uint64(len(e.org.Departments))]
-		switch employeeRole(index) {
+		department := e.org.Departments[e.teamOf(index)%uint64(len(e.org.Departments))]
+		switch e.employeeRole(index) {
 		case "director":
 			return "Director of " + department
 		case "lead":
@@ -413,15 +424,23 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 			return department + " " + []string{"Analyst", "Specialist", "Coordinator", "Associate"}[index%4]
 		}
 	case "business.text":
+		if entity == "messaging_messages" {
+			return e.message(seed, index)
+		}
+
+		if entity == "support_replies" {
+			return "We are checking your request (" + businessText("support_tickets", fieldSeed(seed, "support_tickets", index, key)) + ")."
+		}
+
 		return businessText(entity, fieldSeed(seed, entity, index, key))
 	case "employee.role":
-		return employeeRole(index)
+		return e.employeeRole(index)
 	case "employee.manager":
 		if index == 0 {
 			return ""
 		}
 
-		return e.identityOf("employee", manager(index))
+		return e.identityOf("employee", e.manager(index))
 	case "team.name":
 		return e.org.Teams[index%uint64(len(e.org.Teams))]
 	case "location.name":

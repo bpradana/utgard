@@ -12,9 +12,9 @@ import (
 
 func TestLog(t *testing.T) {
 	var buf bytes.Buffer
-	New(zerolog.New(&buf)).Observe(t.Context(), hp.Event{Kind: "render_failed", UserAgent: "private"})
+	New(zerolog.New(&buf)).Observe(t.Context(), hp.Event{Kind: "render_failed", UserAgent: "private", ClientID: "private", ClientRef: "opaque"})
 
-	if strings.Contains(buf.String(), "private") || !strings.Contains(buf.String(), `"level":"error"`) {
+	if !strings.Contains(buf.String(), "opaque") || strings.Contains(buf.String(), "private") || !strings.Contains(buf.String(), `"level":"error"`) {
 		t.Fatal(buf.String())
 	}
 }

@@ -1,6 +1,7 @@
 package utgard
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -88,7 +89,7 @@ func (w *window) sample(signal Signal, a Activity, now int64) {
 	records := w.Examples[signal]
 	for i, r := range records {
 		if r.Journey == a.Journey {
-			if r.Depth <= a.Depth {
+			if r.Depth < a.Depth || r.Depth == a.Depth && now > r.Second {
 				records[i] = example{a.Journey, now, a.Depth}
 			}
 
@@ -104,13 +105,26 @@ func (w *window) sample(signal Signal, a Activity, now int64) {
 }
 
 func (w *window) add(a Activity, now int64) {
-	if len(w.Intervals) == 0 || w.Intervals[len(w.Intervals)-1].Second < now {
+	// Transactions for simultaneous requests can complete out of order.
+	pos := len(w.Intervals) - 1
+	switch {
+	case pos < 0 || w.Intervals[pos].Second < now:
 		w.Intervals = append(w.Intervals, interval{Second: now})
+		pos++
+	case w.Intervals[pos].Second > now:
+		var found bool
+
+		pos, found = slices.BinarySearchFunc(w.Intervals, now, func(b interval, t int64) int { return cmp.Compare(b.Second, t) })
+		if !found {
+			w.Intervals = slices.Insert(w.Intervals, pos, interval{Second: now})
+		}
 	}
 
-	b := &w.Intervals[len(w.Intervals)-1]
+	b := &w.Intervals[pos]
 
-	b.Requests++
+	if a.Kind != "honeytoken_used" {
+		b.Requests += uint64(max(1, a.occurrences()))
+	}
 
 	if a.CrossClient {
 		w.sample("cross_client_credential", a, now)
@@ -126,7 +140,7 @@ func (w *window) add(a Activity, now int64) {
 
 		w.sample("honeytoken_used", a, now)
 	case "rate_limited":
-		b.Limited++
+		b.Limited += uint64(max(1, a.occurrences()))
 	case "invalid_reference":
 		b.Invalid++
 	}
@@ -136,24 +150,41 @@ func (w *window) add(a Activity, now int64) {
 		return
 	}
 
-	if a.From != "" && a.From != a.Scenario {
-		b.Transitions++
-	}
-
-	b.Depth = max(b.Depth, a.Depth)
-
 	if w.Seen == nil {
 		w.Seen = map[string]int64{}
 	}
 
 	remember := func(key string) {
 		if _, ok := w.Seen[key]; !ok && len(w.Seen) >= 512 {
-			w.Overflow = now
+			w.Overflow = max(w.Overflow, now)
 			return
 		}
 
-		w.Seen[key] = now
+		w.Seen[key] = max(now, w.Seen[key])
 	}
+
+	if a.Kind == "discovery" || attempt {
+		w.sample("first_touch", a, now)
+		w.sample("broad_discovery", a, now)
+		w.sample("repeated_discovery", a, now)
+		remember("d" + a.Route)
+
+		b.Discoveries++
+
+		if attempt {
+			return
+		}
+	}
+
+	if a.Method == "HEAD" {
+		return
+	}
+
+	if a.From != "" && a.From != a.Scenario {
+		b.Transitions++
+	}
+
+	b.Depth = max(b.Depth, a.Depth)
 
 	if a.Edge == "next" && a.EntityRef != "" && len(w.Seen) < 512 && w.Seen["e"+a.EntityRef] == 0 {
 		b.Pages++
@@ -169,19 +200,6 @@ func (w *window) add(a Activity, now int64) {
 		}
 
 		remember("e" + a.EntityRef)
-	}
-
-	if a.Kind == "discovery" || attempt {
-		w.sample("first_touch", a, now)
-		w.sample("broad_discovery", a, now)
-		w.sample("repeated_discovery", a, now)
-		remember("d" + a.Route)
-
-		b.Discoveries++
-
-		if attempt {
-			return
-		}
 	}
 
 	if a.Depth > 0 {
@@ -212,7 +230,7 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 	)
 
 	for _, b := range w.Intervals {
-		if s.Requests == 0 {
+		if s.FirstSeen.IsZero() {
 			s.FirstSeen = time.Unix(b.Second, 0).UTC()
 		}
 
@@ -327,6 +345,10 @@ func (e *Engine) measure(ctx context.Context, id string, a *Activity, retained i
 	)
 
 	now := e.now().Unix()
+	if a != nil {
+		now = a.Timestamp.Unix()
+	}
+
 	apply := func(w *window) {
 		w.prune(now)
 
@@ -349,16 +371,22 @@ func (e *Engine) measure(ctx context.Context, id string, a *Activity, retained i
 		current = w.summarize(id, e.thresholds, now)
 		if a != nil {
 			w.Active = slices.Clone(current.Signals)
-			w.Measured = now
+			w.Measured = max(w.Measured, now)
 		}
 
-		current.HistoryTruncated = current.Requests > uint64(max(retained, 0))
+		total := current.Requests + current.HoneytokenUses
+		current.HistoryTruncated = total > uint64(max(retained, 0))
+		current.Incomplete = current.Incomplete || total < uint64(max(retained, 0))
 	}
 	key := e.stateKey("window", id)
 
 	var err error
 
 	if store, ok := e.history.(WindowStore); ok {
+		var overflow int64
+
+		e.windows.apply(key, e.limits.Clients, false, func(local *window) { overflow = local.Overflow })
+
 		sub, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 		defer cancel()
 
@@ -370,6 +398,7 @@ func (e *Engine) measure(ctx context.Context, id string, a *Activity, retained i
 				}
 			}
 
+			w.Overflow = max(w.Overflow, overflow)
 			apply(&w)
 
 			if a == nil {
@@ -379,14 +408,19 @@ func (e *Engine) measure(ctx context.Context, id string, a *Activity, retained i
 			return json.Marshal(w)
 		})
 		if err == nil {
-			e.windows.apply(key, e.limits.Clients, false, func(local *window) { current.Incomplete = current.Incomplete || local.Overflow > now-900 })
 			return current, previous, nil
 		}
 
 		e.observe(ctx, Event{Kind: "history_failed", Timestamp: e.now()})
 	}
 
-	e.windows.apply(key, e.limits.Clients, a != nil, apply)
+	e.windows.apply(key, e.limits.Clients, a != nil, func(w *window) {
+		if err != nil && a != nil {
+			w.Overflow = max(w.Overflow, now)
+		}
+
+		apply(w)
+	})
 
 	current.Incomplete = current.Incomplete || err != nil
 

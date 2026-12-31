@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Configure one shared [organization](docs/organization.md) with variable team sizes, career events, business record counts and conversation topics. Check the [coverage matrix](docs/scenarios/testing.md) before rollout.
+- Zap and Zerolog now emit `client_ref` in place of `client_id`. Slog clears the host identifier and user agent. Update log queries and dashboards before upgrading.
+- Credential observations no longer inflate request totals. HEAD requests add no delivered pages. Review [investigation counts and gaps](docs/investigations.md) when comparing historical measurements.
+
 - Run `utgard serve --scenario messaging --observe` to [observe two local visitors](docs/getting-started.md#observe-two-clients) with JSON events and console notifications.
 - The alerts worker now sends `first_exploration` at Warning on the first successful GET continuation per client and journey. Review explicit signal lists before upgrading. Keep deep exploration as a separate milestone.
 - Check for a missing `next` link at the end of finite collections.

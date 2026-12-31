@@ -656,7 +656,17 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 
 	finished = true
 
-	if out.Status != 200 || !bytes.Contains(out.Body, []byte(token)) || e.issue(ctx, s, id) != "" {
+	if !bytes.Contains(out.Body, []byte(token)) {
+		return
+	}
+
+	if out.Status != 200 {
+		// A status-only override must not expose an unregistered credential.
+		out.Body = nil
+		return
+	}
+
+	if e.issue(ctx, s, id) != "" {
 		return
 	}
 
@@ -736,6 +746,10 @@ func (e *Engine) record(s state, ev *Event, link func(state) string) Record {
 	}
 
 	for k, v := range resource.Relations {
+		if resource.Entity == "department" && k == "teams" && rec.Fields["status"] == "vacant" {
+			continue
+		}
+
 		child := s
 
 		child.Edge = k
@@ -771,7 +785,7 @@ func (e *Engine) record(s state, ev *Event, link func(state) string) Record {
 			ev.Offered = append(ev.Offered, n)
 			other := s
 			other.N, other.R = n, k
-			other.Page = e.entityIndex(resource.Entity, e.catalog[n].Spec.Resources[k].Entity, s.Page)
+			other.Page = e.recordIndex(s, resource.Entity, e.catalog[n].Spec.Resources[k].Entity)
 			other.Edge = n + "." + k
 			rec.Links[other.Edge] = link(other)
 		}

@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../schema/organization.schema.json
+profile: enterprise
+name: Northbridge Operations
+emailDomain: northbridge.example.invalid
+employees: 850
+currency: USD
+timezone: America/New_York
+established: "2018-04-16"
+workdays: [1, 2, 3, 4, 5]
+startHour: 8
+endHour: 17
+holidays: ["2025-12-25", "2026-01-01"]
+locations: [Harbor Point, West Park, Central Plaza]
+departments: [Engineering, Finance, Operations, People, Procurement]
+teams: [Systems, Payroll, Dispatch, Staffing, Purchasing]
+workforce:
+  teamSize: {min: 4, max: 12}
+  managementLevels: 3
+  turnoverRate: 0.08
+  promotionRate: 0.12
+business:
+  customers: 240
+  suppliers: 36
+  activeProjects: 48
+communications:
+  participantCount: {min: 2, max: 8}
+  vocabulary: enterprise
+  topics: [staffing plan, quarterly forecast, purchasing schedule]

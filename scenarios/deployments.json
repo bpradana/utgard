@@ -82,6 +82,7 @@
           },
           "environment": {
             "generator": "enum",
+            "entity": "deployments_environments",
             "values": [
               "staging",
               "preview",
@@ -146,6 +147,7 @@
           },
           "environment": {
             "generator": "enum",
+            "entity": "deployments_environments",
             "values": [
               "staging",
               "preview",
