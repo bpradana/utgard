@@ -3,7 +3,7 @@ module github.com/bpradana/utgard/integrations/zerolog
 go 1.26.0
 
 require (
-	github.com/bpradana/utgard v0.1.0
+	github.com/bpradana/utgard v0.2.0
 	github.com/rs/zerolog v1.34.0
 )
 

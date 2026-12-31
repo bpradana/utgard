@@ -1,6 +1,6 @@
 # Add Utgard to Gin
 
-Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/adapters/gin@v0.1.0`. Save this as `main.go`.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/adapters/gin@v0.2.0`. Save this as `main.go`.
 
 ```go
 package main

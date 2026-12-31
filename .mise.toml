@@ -12,7 +12,7 @@ description = "Initialize the ignored development workspace"
 run = '''
 if [ ! -e go.work ]; then
   go work init . adapters/* $(dirname integrations/*/go.mod)
-  go work edit -replace github.com/bpradana/utgard@v0.1.0=.
+  go work edit -replace github.com/bpradana/utgard@v0.2.0=.
 fi
 test "$(go env GOWORK)" = "$(pwd -P)/go.work" || { echo "Enable the repository workspace (unset GOWORK)"; exit 1; }
 '''

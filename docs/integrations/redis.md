@@ -1,6 +1,6 @@
 # Share state with Redis
 
-Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/redis@v0.1.0`. Reuse a host-owned go-redis client.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/redis@v0.2.0`. Reuse a host-owned go-redis client.
 
 ```go
 package monitoring

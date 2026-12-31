@@ -7,7 +7,7 @@ Send decoy events to your existing structured Zap logger.
 Use Go 1.26 or later. Run this in your application's module.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/zap@v0.1.0
+go get github.com/bpradana/utgard/integrations/zap@v0.2.0
 ```
 
 ## Example

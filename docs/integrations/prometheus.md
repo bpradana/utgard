@@ -1,6 +1,6 @@
 # Count visits with Prometheus
 
-Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/prometheus@v0.1.0`. This helper creates a dedicated registry so you can serve metrics on an internal listener.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/prometheus@v0.2.0`. This helper creates a dedicated registry so you can serve metrics on an internal listener.
 
 ```go
 package monitoring

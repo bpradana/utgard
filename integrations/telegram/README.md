@@ -7,7 +7,7 @@ Send grouped Utgard alerts to an authorized Telegram chat through the alerts wor
 Use Go 1.26 or later. Run this in your application's module.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/telegram@v0.1.0
+go get github.com/bpradana/utgard/integrations/telegram@v0.2.0
 ```
 
 ## Example

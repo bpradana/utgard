@@ -7,7 +7,7 @@ Share journey links, honeytokens, decisions, alert quotas and investigations bet
 Use Go 1.26 or later. Run this in your application's module.
 
 ```sh
-go get github.com/bpradana/utgard@v0.1.0 github.com/bpradana/utgard/integrations/redis@v0.1.0
+go get github.com/bpradana/utgard@v0.2.0 github.com/bpradana/utgard/integrations/redis@v0.2.0
 ```
 
 ## Example

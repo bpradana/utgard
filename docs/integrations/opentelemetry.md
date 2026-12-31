@@ -1,6 +1,6 @@
 # Trace a decoy request
 
-Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/otel@v0.1.0`. Supply the providers your service already exports through.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/otel@v0.2.0`. Supply the providers your service already exports through.
 
 ```go
 package monitoring

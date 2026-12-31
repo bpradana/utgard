@@ -3,7 +3,7 @@ module github.com/bpradana/utgard/integrations/zap
 go 1.26.0
 
 require (
-	github.com/bpradana/utgard v0.1.0
+	github.com/bpradana/utgard v0.2.0
 	go.uber.org/zap v1.28.0
 )
 

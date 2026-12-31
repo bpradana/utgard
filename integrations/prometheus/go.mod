@@ -6,7 +6,7 @@ require github.com/prometheus/client_golang v1.22.0
 
 require (
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/bpradana/utgard v0.1.0
+	github.com/bpradana/utgard v0.2.0
 	github.com/brianvoe/gofakeit/v7 v7.20.8 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/kr/text v0.2.0 // indirect

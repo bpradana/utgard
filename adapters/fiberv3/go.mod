@@ -6,7 +6,7 @@ require github.com/gofiber/fiber/v3 v3.5.0
 
 require (
 	github.com/andybalholm/brotli v1.2.7 // indirect
-	github.com/bpradana/utgard v0.1.0
+	github.com/bpradana/utgard v0.2.0
 	github.com/brianvoe/gofakeit/v7 v7.20.8 // indirect
 	github.com/gofiber/schema v1.8.3 // indirect
 	github.com/gofiber/utils/v2 v2.4.1 // indirect

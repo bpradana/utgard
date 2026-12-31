@@ -19,7 +19,7 @@ Without mise, use these commands in a fresh checkout. If you already have a work
 
 ```sh
 go work init . adapters/* integrations/*
-go work edit -replace github.com/bpradana/utgard@v0.1.0=.
+go work edit -replace github.com/bpradana/utgard@v0.2.0=.
 go test -race ./... ./adapters/* ./integrations/*
 go vet ./... ./adapters/* ./integrations/*
 ```

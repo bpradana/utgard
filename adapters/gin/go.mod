@@ -5,7 +5,7 @@ go 1.26.0
 require github.com/gin-gonic/gin v1.13.0
 
 require (
-	github.com/bpradana/utgard v0.1.0
+	github.com/bpradana/utgard v0.2.0
 	github.com/brianvoe/gofakeit/v7 v7.20.8 // indirect
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect

@@ -11,7 +11,7 @@ go get github.com/bpradana/utgard@v0.2.0
 go install github.com/bpradana/utgard/cmd/utgard@v0.2.0
 ```
 
-Each optional module has its own version. For example, run `go get github.com/bpradana/utgard/adapters/gin@v0.1.0` to use Gin. See the [integration guide](integration.md) to start serving requests.
+Each optional module has its own version. For example, run `go get github.com/bpradana/utgard/adapters/gin@v0.2.0` to use Gin. See the [integration guide](integration.md) to start serving requests.
 
 ## Develop from a local checkout
 
@@ -37,7 +37,7 @@ For net/http, you're ready to [run the example](integration.md).
 An adapter or integration has its own go.mod. Its dependency on the core tag must resolve to your checkout. From **app**, set this once per workspace:
 
 ```sh
-go work edit -replace "github.com/bpradana/utgard@v0.1.0=$(cd ../utgard && pwd)"
+go work edit -replace "github.com/bpradana/utgard@v0.2.0=$(cd ../utgard && pwd)"
 go work use ../utgard/adapters/gin
 ```
 

@@ -6,7 +6,7 @@ Run `GOWORK=off go run ./cmd/utgard version` from the checkout. If that works, c
 
 ## The example won't start
 
-- **Module lookup fails for v0.1.0.** Check `go env GOWORK`, `go list -m` and the [local replacement](installation.md). Optional modules require Go 1.26.
+- **Module lookup fails for v0.2.0.** Check `go env GOWORK`, `go list -m` and the [local replacement](installation.md). Optional modules require Go 1.26.
 - **Invalid encryption key.** The application must pass the secret explicitly. Check its byte length without printing the value.
 - **Address already in use.** Stop the previous demo. The CLI uses 9080, net/http uses 8080 and the framework examples use 8081.
 - **Unknown field or duplicate scenario.** Point `--dir` at a dedicated scenario directory. Check `metadata.name` against the [built-ins](scenarios/built-in-scenarios.md).

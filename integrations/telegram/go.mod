@@ -2,7 +2,7 @@ module github.com/bpradana/utgard/integrations/telegram
 
 go 1.26.0
 
-require github.com/bpradana/utgard v0.1.0
+require github.com/bpradana/utgard v0.2.0
 
 require (
 	github.com/brianvoe/gofakeit/v7 v7.20.8 // indirect

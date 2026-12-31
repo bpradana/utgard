@@ -7,7 +7,7 @@ Attach decoy spans and measurements to your existing telemetry pipeline.
 Use Go 1.26 or later. Run this in your application's module.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/otel@v0.1.0
+go get github.com/bpradana/utgard/integrations/otel@v0.2.0
 ```
 
 ## Example
