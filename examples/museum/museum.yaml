@@ -1,0 +1,36 @@
+apiVersion: utgard/v1
+kind: Scenario
+metadata:
+  name: museum
+  description: Fictional collection catalog
+spec:
+  entry: collections
+  resources:
+    collections:
+      fields:
+        code: {generator: reference, prefix: "COL-"}
+        theme: {generator: enum, values: [textiles, ceramics, prints]}
+      relations:
+        browse: {resource: objects, cardinality: many}
+        directory: {resource: venues, cardinality: one}
+
+    objects:
+      fields:
+        accession: {generator: reference, prefix: "OBJ-"}
+        condition: {generator: enum, values: [stable, fragile, unknown]}
+      relations:
+        collection: {resource: collections, cardinality: many}
+        history: {resource: inspections, cardinality: many}
+
+    inspections:
+      fields:
+        id: {generator: uuid}
+        recorded_at: {generator: timestamp}
+      relations:
+        item: {resource: objects, cardinality: many}
+
+    venues:
+      fields:
+        location: {generator: city}
+      relations:
+        catalog: {resource: collections, cardinality: one}

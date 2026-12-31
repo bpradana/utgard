@@ -1,5 +1,7 @@
 # Deploy Utgard in an application
 
+Before the first deployment, [check the routes](#check-route-ownership), [set limits](#configure-limits) and [plan key rotation](#rotate-signing-keys-across-replicas). Test in staging with the same gateway rules you use in production.
+
 Use an engine inside your HTTP service for deployment. The CLI server binds to loopback and starts with a new key every time. It is intended for local previews. See [integration](integration.md) for a runnable host and [security](../SECURITY.md) for trust boundaries.
 
 ## Check route ownership

@@ -13,6 +13,12 @@
 | Alerts rise after rotation | Compare expired and invalid_reference events | Verify that all replicas accept the same previous secret during the transition |
 | Metrics are missing | Check observer wiring, registration errors and the registry used by the scrape endpoint | Use one registered observer for that registry and generate a local discovery event |
 
+## Command not found
+
+If your shell cannot find `utgard` after `go install`, run `go env GOBIN`. Add the printed directory to your shell’s PATH. If the result is empty, run `go env GOPATH` and use the `bin` folder inside the first directory shown. For example, a GOPATH of `/home/sam/go` gives `/home/sam/go/bin`.
+
+Open a new terminal and run `utgard version`. If you used `mise run build`, the binary lives in the checkout. Run `./bin/utgard version` there, or use `mise run install-cli` to install it.
+
 ## Rollback
 
 Remove the adapter or disable it in the embedding service, then redeploy. Check an existing authenticated request and confirm discovery paths have reverted to their former behavior. No session tables or database migrations need cleanup. Keep raw links and secrets out of incident reports.

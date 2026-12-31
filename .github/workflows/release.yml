@@ -1,0 +1,247 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - 'adapters/*/v*'
+      - 'integrations/*/v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag such as v0.1.0 or adapters/fiberv3/v0.1.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      module: ${{ steps.tag.outputs.module }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Validate the requested tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${TAG##*/}"
+          module=.
+          if [[ "$TAG" == */* ]]; then
+            module="${TAG%/*}"
+            [[ "$module" =~ ^(adapters|integrations)/[a-z][a-z0-9_-]*$ ]] || exit 1
+          fi
+          if [[ ! "$version" =~ ^v[01]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$ ]]; then
+            echo "Invalid version. These Go module paths support v0 and v1." >&2
+            exit 1
+          fi
+          if [[ "$version" == *-* && "${version#*-}" =~ (^|\.)0[0-9]+(\.|$) ]]; then
+            echo "Numeric prerelease identifiers cannot have leading zeros." >&2
+            exit 1
+          fi
+          printf 'tag=%s\nversion=%s\nmodule=%s\n' "$TAG" "$version" "$module" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+      - name: Check the tagged module
+        id: commit
+        env:
+          MODULE: ${{ steps.tag.outputs.module }}
+        run: |
+          path=github.com/bpradana/utgard
+          if [[ "$MODULE" != . ]]; then path="$path/$MODULE"; fi
+          grep -Fx "module $path" "$MODULE/go.mod"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: jdx/mise-action@v3
+      - name: Test and lint without local replacements
+        working-directory: ${{ steps.tag.outputs.module }}
+        env:
+          GOWORK: 'off'
+        run: |
+          # A nested module can share the first core release commit.
+          # Fetch that tag before readonly checks if its sum was not available yet.
+          if grep -q 'github.com/bpradana/utgard v' go.mod; then
+            go mod download github.com/bpradana/utgard
+          fi
+          go mod verify
+          go test -mod=readonly -race ./...
+          golangci-lint run ./...
+      - name: Check all adapters, integrations and scenarios
+        if: steps.tag.outputs.module == '.'
+        run: mise run check --quality
+
+  package:
+    needs: verify
+    if: needs.verify.outputs.module == '.'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [linux, darwin, windows]
+        arch: [amd64, arm64]
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      NAME: utgard_${{ needs.verify.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+      - uses: anchore/sbom-action/download-syft@43a17d6e7add2b5535efe4dcae9952337c479a93 # v0.20.11
+        with:
+          syft-version: v1.36.0
+      - name: Prepare the release directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist" "$RUNNER_TEMP/$NAME"
+          cp -R README.md SECURITY.md CHANGELOG.md docs examples schema "$RUNNER_TEMP/$NAME/"
+          if test -f LICENSE; then cp LICENSE "$RUNNER_TEMP/$NAME/"; fi
+      - name: Build the CLI
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+          GOWORK: 'off'
+          CGO_ENABLED: '0'
+        run: >-
+          go build -mod=readonly -trimpath
+          -ldflags="-s -w -X main.releaseVersion=$VERSION"
+          -o "$RUNNER_TEMP/$NAME/" ./cmd/utgard
+      - name: Generate the SPDX bill of materials
+        run: >-
+          syft scan "dir:$RUNNER_TEMP/$NAME" --source-name utgard --source-version "$VERSION"
+          -o "spdx-json=$RUNNER_TEMP/dist/$NAME.spdx.json"
+      - name: Archive Linux and macOS binaries
+        if: matrix.os != 'windows'
+        working-directory: ${{ runner.temp }}
+        run: tar -czf "dist/$NAME.tar.gz" "$NAME"
+      - name: Archive Windows binaries
+        if: matrix.os == 'windows'
+        working-directory: ${{ runner.temp }}
+        run: zip -qr "dist/$NAME.zip" "$NAME"
+      - name: Smoke-test the Linux archive
+        if: matrix.os == 'linux' && matrix.arch == 'amd64'
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir unpacked
+          tar -C unpacked -xzf "dist/$NAME.tar.gz"
+          test "$(unpacked/$NAME/utgard version)" = "utgard $VERSION"
+          "unpacked/$NAME/utgard" preview --scenario messaging --seed release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [verify, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+      - name: Check the tag and skip existing releases
+        id: status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$(git rev-parse HEAD)"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.status.outputs.exists != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/dist
+      - name: Write checksums
+        if: steps.status.outputs.exists != 'true'
+        working-directory: ${{ runner.temp }}/dist
+        run: sha256sum -- *.tar.gz *.zip *.spdx.json > SHA256SUMS
+      - name: Sign the checksum manifest
+        if: steps.status.outputs.exists != 'true'
+        id: provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: ${{ runner.temp }}/dist/SHA256SUMS
+      - name: Publish the GitHub release
+        if: steps.status.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          dist="$RUNNER_TEMP/dist"
+          notes="$RUNNER_TEMP/release-notes.md"
+
+          cp "$PROVENANCE" "$dist/SHA256SUMS.sigstore.jsonl"
+
+          awk -v heading="## $VERSION" '
+            /^## / { if (section) exit; section = $0 == heading; next }
+            section { print }
+          ' CHANGELOG.md > "$notes"
+
+          if [[ -s "$notes" ]]; then
+            notes_args=(--notes-file "$notes")
+          else
+            notes_args=(--generate-notes)
+          fi
+
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags=(--prerelease --latest=false); fi
+          gh release create "$VERSION" "${flags[@]}" "$dist"/* --verify-tag --title "$VERSION" "${notes_args[@]}"
+
+  publish-module:
+    needs: verify
+    if: needs.verify.outputs.module != '.'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish notes for this module only
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          MODULE: ${{ needs.verify.outputs.module }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "The release already exists. Leaving it unchanged."
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          flags=(--latest=false)
+          match=(--match "$MODULE/v*")
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease)
+          else
+            match+=(--exclude "$MODULE/v*-*")
+          fi
+          previous=$(git describe --tags --abbrev=0 "${match[@]}" HEAD^ 2>/dev/null || true)
+          range=HEAD
+          if [[ -n "$previous" ]]; then range="$previous..HEAD"; fi
+          printf '### Install\n\n    go get github.com/bpradana/utgard/%s@%s\n\n### Changes\n\n' "$MODULE" "$VERSION" > "$notes"
+          git log --no-merges --format='    %h %s' "$range" -- "$MODULE/" >> "$notes"
+          gh release create "$TAG" --verify-tag --title "$MODULE $VERSION" "${flags[@]}" --notes-file "$notes"

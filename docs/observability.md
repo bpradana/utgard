@@ -2,37 +2,35 @@
 
 ## Wire a registry
 
-The optional Prometheus integration is a separate module requiring Go 1.26 or later. Start in your application directory after [setting up the consumer workspace](integration.md#local-development). For an unpublished checkout, run all three commands even if you originally chose net/http alone. The integration requires a versioned core dependency, so the workspace must resolve that version locally.
+Use this setup to count requests even when your logger samples events. You need Go 1.26 and a Prometheus registry served by your application.
 
-```sh
-root=$(cd ../utgard && pwd -P)
-go work use . "$root" "$root/integrations/prometheus"
-go work edit -replace "github.com/bpradana/utgard@v0.1.0=$root"
-```
+- **Local checkout** — Follow [local development](integration.md#local-development), including the core version replacement. Run `go work use ../utgard/integrations/prometheus` from the application directory.
+- **Published release** — Run `go get github.com/bpradana/utgard/integrations/prometheus` from your Go module.
 
-For a published release, install the matching integration tag instead. The module path is `github.com/bpradana/utgard/integrations/prometheus`. Use a single observer per registry, then pass it to the engine. The host owns the protected metrics endpoint.
+Pass the same registry that your metrics endpoint exposes. Create the observer once at startup. Registering it twice with the same registry returns an error.
 
 ```go
-// Use these imports in the application.
-// utmetrics "github.com/bpradana/utgard/integrations/prometheus"
-// "github.com/prometheus/client_golang/prometheus"
-// "github.com/bpradana/utgard"
-// In a startup function returning error, with secret and logger supplied:
-registry := prometheus.NewRegistry()
-observer, err := utmetrics.New(registry)
-if err != nil {
-    return err
-}
-engine, err := utgard.New(
-    utgard.WithSecret(secret),
-    utgard.WithObserver(utgard.Multi(observer, utgard.Slog(logger))),
+package monitor
+
+import (
+    "github.com/bpradana/utgard"
+    utmetrics "github.com/bpradana/utgard/integrations/prometheus"
+    "github.com/prometheus/client_golang/prometheus"
 )
-if err != nil {
-    return err
+
+func NewEngine(secret string, registry *prometheus.Registry) (*utgard.Engine, error) {
+    observer, err := utmetrics.New(registry)
+    if err != nil {
+        return nil, err
+    }
+    return utgard.New(
+        utgard.WithSecret(secret),
+        utgard.WithObserver(observer),
+    )
 }
 ```
 
-Use an existing application registry if it already serves metrics. Registering the same collectors twice returns an error. The logger here is a *slog.Logger. WithObserver replaces an earlier observer. Multi runs sinks sequentially. Apply sampling or rate limits to logs and keep callbacks short, including on rejected requests.
+Mount the engine and request `/api/admin` once. Look for `utgard_requests_total` on your protected metrics endpoint. If you also want logs, replace `observer` in `WithObserver` with `utgard.Multi(observer, utgard.Slog(slog.Default()))` and import `log/slog`. Each observer runs in sequence on the request path.
 
 ## Interpret events
 
@@ -47,7 +45,7 @@ Use an existing application registry if it already serves metrics. Registering t
 | rate_limited | Rate or concurrency capacity exhausted |
 | render_failed | Encoding failure, oversized response or recovered panic |
 
-Keep journey IDs in restricted logs only. They correlate links, not people. Avoid recording raw links, query strings, cookies or request bodies in surrounding instrumentation.
+Restrict access to logs and traces containing journey IDs. A shared link can represent multiple people. Avoid recording raw links, query strings, cookies or request bodies in surrounding instrumentation.
 
 ## Prometheus queries
 

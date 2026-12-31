@@ -1,5 +1,7 @@
 # Request lifecycle
 
+Suppose a client opens `/api/admin` and then follows `links.next`. The first request starts a journey. On the second request, Utgard reads the signed link to decide which record to generate. Both requests pass through the same resource limits.
+
 ```mermaid
 flowchart TD
   A[Adapter] --> B{Decoy GET or HEAD?}
@@ -18,7 +20,7 @@ flowchart TD
 
 ## Construction
 
-New applies options in order and validates key length, paths, resource budgets and TTL. It reads built-in files plus any custom filesystem and checks links before accepting the selected scenario list. Later options for the same setting replace earlier ones. Build one engine per independently budgeted service and reuse it across requests.
+`utgard.New` applies options in order and validates key length, paths, resource budgets and TTL. It reads built-in files plus any custom filesystem and checks links before accepting the selected scenario list. Later options for the same setting replace earlier ones. Build one engine per independently budgeted service and reuse it across requests.
 
 ## Journeys
 
@@ -26,7 +28,7 @@ Discovery selects an enabled scenario and creates a random journey ID. The engin
 
 A continuation contains signed state including the scenario revision, resource, page, depth and expiry. The signature protects integrity. The state is readable and replayable, so it must contain no secrets. No session database is required. Depth counts transitions along a link chain. A repeated link retains its depth. Branches can share a journey ID.
 
-Replicas need the same keys, route prefix, scenario definitions, selection order and generators. Expiration is measured from discovery. It does not slide on subsequent visits. Keep clocks synchronized. Changing the selected packs or a scenario definition can invalidate links before their TTL.
+Replicas need the same keys, route prefix, scenario definitions, selection order and generators. Expiration is measured from discovery. Following another link does not extend the deadline. Keep clocks synchronized. Changing the selected packs or a scenario definition can invalidate links before their TTL.
 
 ## Renderers
 

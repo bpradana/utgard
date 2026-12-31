@@ -1,82 +1,141 @@
 # Utgard
 
-Utgard is a Go HTTP honeypot. It serves fictional records on routes you reserve and passes unrelated requests to your application. Following a signed link opens another record in the same journey, even on another replica. The engine needs no visitor database or remote data service.
+**A Go honeypot for HTTP APIs.** Give automated clients fictional records to explore and see which links they follow. Utgard generates the data locally, without connecting to your application database.
 
-A journey is a chain of requests, not a verified identity. Keep your existing authentication, rate limits and gateway protections.
+For example, a client requests `/api/admin` and receives a fictional conversation. Following `links.messages` opens its messages. Following `links.next` opens another conversation. Each signed link carries enough information to continue the journey across replicas that share a key.
 
-## Install the CLI
+[Try the CLI](#try-the-cli) · [Add to a Go service](#add-to-a-go-service) · [Create a scenario](#create-a-scenario) · [Monitor activity](#monitor-activity)
 
-With Go 1.25 or later, install the command from GitHub once the module is published. Pin a published tag in place of `@latest` for reproducible builds.
+## Try the CLI
+
+With Go 1.25 or later, install the latest published CLI.
 
 ```sh
 go install github.com/bpradana/utgard/cmd/utgard@latest
-bindir=$(go env GOBIN)
-export PATH="${bindir:-$(go env GOPATH)/bin}:$PATH"
-utgard version
-utgard preview --scenario messaging --seed demo
 ```
 
-Before publication, run `GOWORK=off go install ./cmd/utgard` from the checkout or use `mise run install-cli`. Go places the binary in GOBIN or, by default, GOPATH/bin. The repository root provides the library. Installing the command does not configure a server.
+Prefer a binary? After the first release, download the archive for your system from [GitHub Releases](https://github.com/bpradana/utgard/releases/latest).
 
-## Try it in one minute
+**Before the first release**, run `GOWORK=off go install ./cmd/utgard` from the repository root. If your shell cannot find the command, see [CLI troubleshooting](docs/troubleshooting.md#command-not-found).
 
-Start in the Utgard checkout with Go 1.25 or later. These commands run the core without a multi-module workspace. You do not need a Git hook, signing key or running application. If your Go command is a mise shim, review .mise.toml and run `mise trust` first.
+Preview a conversation without starting a server.
 
 ```sh
-GOWORK=off go run ./cmd/utgard preview --scenario messaging --seed demo
-GOWORK=off go run ./cmd/utgard serve --scenario messaging
+utgard preview --scenario messaging
 ```
 
-Leave the server running. In another terminal, request a local record.
+The response includes generated fields and links. Here’s an abbreviated example.
+
+```json
+{
+  "scenario": "messaging",
+  "resource": "conversations",
+  "page": 0,
+  "fields": { "status": "active", "visibility": "private" },
+  "links": {
+    "messages": "/api/v0/resources/...",
+    "next": "/api/v0/resources/..."
+  }
+}
+```
+
+To follow a link, start a local server.
 
 ```sh
-curl -fsS http://127.0.0.1:9080/api/admin
+utgard serve --scenario messaging
 ```
 
-Expect a JSON object with scenario `messaging`, resource `conversations`, page `0` and a `links.next` path. Use paths from this server, since the preview command uses a different key. Stop the server with Ctrl-C before starting a new preview. The [first journey guide](docs/getting-started.md) shows how to follow a link and check the boundary.
+Open [the local demo](http://127.0.0.1:9080/api/admin) in your browser. Click **messages** to read a conversation, or **next** to see another one. Each server starts with a fresh signing key, so links from `preview` or an earlier run will fail. Stop the server with Ctrl-C.
 
-## Choose your next step
+Explore other built-in scenarios with `utgard list` or follow the [first journey walkthrough](docs/getting-started.md).
 
-- **Monitor and alert.** [Connect logs, traces, metrics and Telegram](docs/integrations/README.md).
+## Add to a Go service
 
-- **Add Utgard to a service.** Start with the [application integration guide](docs/integration.md). It covers local workspaces, versioned modules and a complete Fiber v3 example. Standard Go HTTP is built in. Fiber v2 and v3, Gin, Echo and Chi have separate adapters.
-- **Create your own data.** Start with the [museum workshop](docs/scenarios.md). You can work entirely in YAML or JSON.
-- **Develop Utgard itself.** Follow [Contributing](CONTRIBUTING.md) for mise, the multi-module workspace, optional Git hooks and CI checks. The workspace uses Go 1.26.10.
-
-## Generate sample fields
-
-Use [24 Faker generators](docs/scenarios.md#add-realistic-sample-data-with-faker) in YAML or JSON. Run `go run ./cmd/utgard generators --json` to list every available generator.
-
-```yaml
-fields:
-  display_name: {generator: faker.name}
-  contact: {generator: faker.email}
-  organization: {generator: faker.company}
-```
-
-## Author a scenario
+The CLI is optional. Embed the library to serve decoys alongside your existing routes. After publication, run this in your application module.
 
 ```sh
-mkdir -p custom
-go build -o ./bin/utgard ./cmd/utgard
-(cd custom && ../bin/utgard init logistics)
-./bin/utgard validate custom
-./bin/utgard preview --dir custom --scenario logistics
-./bin/utgard graph --dir custom --scenario logistics
+go get github.com/bpradana/utgard
 ```
 
-Use [the editor schema](schema/scenario.schema.json) for JSON and YAML, then load the directory with `utgard.WithScenarioFS(os.DirFS("custom"))` and `utgard.WithScenarios("logistics")`. Only supply trusted directories. Files are compiled at startup. See [configuration and operation](docs/production.md) and [security](SECURITY.md).
+For an unpublished checkout, follow the [local workspace instructions](docs/integration.md#local-development).
 
-## Documentation
+This `net/http` example wraps your existing handler and logs interactions with `log/slog`. Pass a dedicated secret generated from at least 32 random bytes.
 
-| Goal | Guide |
+```go
+package server
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/bpradana/utgard"
+)
+
+func WithDecoys(app http.Handler, secret string) (http.Handler, error) {
+	engine, err := utgard.New(
+		utgard.WithSecret(secret),
+		utgard.WithRoutes("legacy"),
+		utgard.WithScenarios("messaging"),
+		utgard.WithObserver(utgard.Slog(slog.Default())),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return engine.Middleware(app), nil
+}
+```
+
+Use the returned handler as your HTTP server’s handler. Check that your application can reserve both paths before enabling it.
+
+| Request in this example | Handler |
 |---|---|
-| Run a local journey and follow a link | [Getting started](docs/getting-started.md) |
-| Mount one of six HTTP integrations | [Integration guide](docs/integration.md) |
-| Understand signed state and response formats | [Architecture](docs/architecture.md) |
-| Design and validate a custom domain | [Scenario authoring](docs/scenarios.md) and [library example](examples/custom/library.yaml) |
-| Explore commands, flags and reproducible output | [CLI reference](docs/cli.md) |
-| Configure keys, budgets and deployments | [Production guide](docs/production.md) |
-| Interpret metrics and alerts | [Observability](docs/observability.md) |
-| Diagnose an issue or roll back | [Troubleshooting](docs/troubleshooting.md) |
-| Run checks or release a module | [Contributing](CONTRIBUTING.md) |
+| `GET /api/legacy` | Utgard starts a journey |
+| `GET /api/v0/resources/…` | Utgard verifies the link and returns the next record or an error |
+| `GET /api/admin` | Your application, because `WithRoutes("legacy")` replaces the default entry paths |
+| `POST /api/legacy` and other unmatched requests | Your application |
+
+Utgard also handles `HEAD` on its reserved paths. Keep authentication and rate limits on your application routes. See the [runnable Go example](examples/nethttp/main.go) and [framework guide](docs/integration.md) for Fiber v2, Fiber v3, Gin, Echo and Chi. The adapters require Go 1.26 or later.
+
+## Create a scenario
+
+A scenario defines the first resource, its generated fields and the links to other resources. Start in an empty directory and create a logistics scenario.
+
+```sh
+utgard init logistics
+```
+
+Open `logistics.json`. The first resource is `warehouses`. Give each warehouse an operator. Insert this line immediately after the opening brace of `spec.resources.warehouses.fields`, before the existing `id` field.
+
+```text
+"operator": { "generator": "faker.company" },
+```
+
+Save the file, then validate and preview it from the same directory.
+
+```sh
+utgard validate .
+utgard preview --dir . --scenario logistics
+```
+
+Look for `fields.operator` in the output. Validation reads every supported scenario file in the directory. The preview selects one by name. To use it in your service, add `utgard.WithScenarioFS(os.DirFS("path/to/scenarios"))` and replace the scenario selection with `utgard.WithScenarios("logistics")`.
+
+Run `utgard generators` for available field types. The [scenario workshop](docs/scenarios.md) covers YAML, Faker, relationships and custom Go generators. See the [library scenario](examples/custom/library.yaml) for a complete two-resource example.
+
+## Monitor activity
+
+A discovery request shows that someone found a decoy. A continuation shows that a client followed a signed link. Links can be shared, so a journey alone cannot identify a visitor or establish intent.
+
+- [OpenTelemetry, Zap and Zerolog](docs/integrations/README.md) record traces, metrics and structured events.
+- [Prometheus](docs/observability.md) tracks requests, rejections and generation latency.
+- [Telegram notifications](docs/integrations/README.md#notification-policy) cover deep exploration, sustained traffic, budget exhaustion and engine failures. Use Redis to share cooldowns across replicas.
+
+## Reference
+
+| Task | Guide |
+|---|---|
+| Explore commands and flags | [CLI reference](docs/cli.md) |
+| Understand signed links and response formats | [Architecture](docs/architecture.md) |
+| Configure editor validation | [Scenario schema](schema/scenario.schema.json) |
+| Check route ownership, set budgets and rotate keys | [Production guide](docs/production.md) · [Security](SECURITY.md) |
+| Diagnose failures or roll back | [Troubleshooting](docs/troubleshooting.md) |
+| Set up mise, run checks or publish modules | [Contributing](CONTRIBUTING.md) |

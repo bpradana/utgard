@@ -9,7 +9,7 @@ Choose one starting point. The **Utgard checkout** contains the library and the 
 | Depend on a published tag | [Published modules](#published-modules) |
 | Copy a complete host program | [Fiber v3 walkthrough](#fiber-v3-walkthrough) |
 
-The core declares Go 1.25. If you use mise in a new checkout, review .mise.toml and run `mise trust` there before invoking its shims. The adapters and Prometheus integration require Go 1.26 or later. Commands assume a POSIX shell. Use a dedicated cryptographically random key from a secret manager in production. Only these examples use OpenSSL to generate a temporary key.
+The core declares Go 1.25. If you use mise in a new checkout, review .mise.toml and run `mise trust` there before invoking its shims. The adapters and optional integrations require Go 1.26 or later. Commands assume a POSIX shell. Use a dedicated cryptographically random key from a secret manager in production. Only these examples use OpenSSL to generate a temporary key.
 
 ## Bundled net/http example
 
@@ -23,24 +23,27 @@ In another terminal, expect 204 from `curl -i http://127.0.0.1:8080/health` and 
 
 ## Local development
 
-**Working directory: your application root.** For the Fiber walkthrough, start with sibling directories named app and utgard. If app is empty, initialize it once with `go mod init example.com/reader`. Use `go env GOWORK` to check for an existing workspace.
+Use this setup when the Utgard code is on your machine. Run these commands in your application directory, with the Utgard checkout next to it at `../utgard`. Your application needs a `go.mod`. For a new demo, create one with `go mod init example.com/reader`.
 
-If no workspace is active, run these commands in app:
+1. Run `go env GOWORK`. If it prints `off`, run `unset GOWORK` and check again.
+2. If there is no workspace, run `go work init . ../utgard`. If one already exists, run `go work use . ../utgard`.
+3. For standard Go HTTP alone, you’re ready to use the library. For an adapter or optional integration, also pin its core dependency to your local checkout.
+
+If `go.work` is in the application directory, use this command.
 
 ```sh
-go work init . ../utgard ../utgard/adapters/fiberv3
 go work edit -replace github.com/bpradana/utgard@v0.1.0=../utgard
 ```
 
-If a workspace already exists, use these commands instead. Absolute paths work even when go.work is in a parent directory, since relative replacement paths resolve from the workspace file.
+If `go.work` is in a parent directory, use the absolute path to Utgard in place of `../utgard` in the replacement. Go resolves replacements relative to `go.work`.
+
+For the Fiber v3 walkthrough, add the adapter.
 
 ```sh
-root=$(cd ../utgard && pwd -P)
-go work use . "$root" "$root/adapters/fiberv3"
-go work edit -replace "github.com/bpradana/utgard@v0.1.0=$root"
+go work use ../utgard/adapters/fiberv3
 ```
 
-If GOWORK is off, unset it before using either workspace recipe. For net/http alone omit the adapter and the version replacement. For other frameworks substitute the directory in the adapter table below. Keep local paths out of committed module files. A workspace lets you develop against unpublished modules but does not make them available on a clean CI worker.
+For another framework, use its directory from [the adapter table](#choose-a-mounting-style). Keep local paths out of committed module files. A clean CI worker needs the same checkout or published dependencies.
 
 ## Published modules
 
@@ -138,7 +141,7 @@ This reserves /api/legacy, /api/legacy/catalog and the /api/v0/resources/ namesp
 | Fiber v2 | app.Use(fiberv2.New(engine)) | [Fiber v2](../adapters/fiberv2/adapter_test.go) |
 | Fiber v3 | app.Use(fiberv3.New(engine)) | [Fiber v3](../adapters/fiberv3/adapter_test.go) |
 
-The five module suffixes are chi, echo, gin, fiberv2 and fiberv3, in table order after net/http. Each adapter is a separate module. Import it from github.com/bpradana/utgard/adapters followed by the lower-case folder name. Alias imports that share the host framework's name. For example, use `ginadapter "github.com/bpradana/utgard/adapters/gin"`.
+Each adapter is a separate module. The links in the table show the exact imports. Alias imports that share the host framework's name. For example, use `ginadapter "github.com/bpradana/utgard/adapters/gin"`.
 
 Middleware calls the next handler for unrelated paths and methods. Place it before application authentication and body capture. If the framework installs access logging by default, exclude the reserved routes there too. Alternatively use the adapter's Register function to mount individual routes. Pass the root router to avoid applying the prefix twice. Direct registration inherits the framework's routing and method-mismatch behavior. Middleware already attached to that router may log the signed paths or return 401 before a decoy runs. Keep the decoy registrations outside authenticated groups and exclude them from access logs. Test both GET and HEAD through the configured router.
 

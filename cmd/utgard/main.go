@@ -19,6 +19,9 @@ import (
 	hp "github.com/bpradana/utgard"
 )
 
+// releaseVersion is set by the binary release build. Go install supplies module metadata.
+var releaseVersion string
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -32,9 +35,13 @@ func run(args []string) error {
 	if len(args) == 1 {
 		switch args[0] {
 		case "version", "--version":
-			version := "(devel)"
-			if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+			version := releaseVersion
+			if info, ok := debug.ReadBuildInfo(); version == "" && ok {
 				version = info.Main.Version
+			}
+
+			if version == "" {
+				version = "(devel)"
 			}
 
 			fmt.Println("utgard", version)

@@ -1,25 +1,35 @@
 # Connect observers and notifications
 
-Start with a working [HTTP integration](../integration.md). Each optional Go integration is a separate module requiring Go 1.26. From an application's existing workspace with an adjacent Utgard checkout, add just the modules you need.
-
-```sh
-root=$(cd ../utgard && pwd -P)
-go work use "$root" "$root/integrations/zap" "$root/integrations/otel" "$root/integrations/telegram" "$root/integrations/redis"
-go work edit -replace "github.com/bpradana/utgard@v0.1.0=$root"
-```
-
-After publication, use `go get github.com/bpradana/utgard/integrations/zap@latest` and repeat for each selected module. Release maintainers tag the core first, then each module separately, for example `integrations/zap/v0.1.0`. The CLI ships with the core.
+An observer receives an event each time Utgard handles a request. For example, when a client follows its first link, the event is `exploration` at depth 1. You can log that event, count it, or send it to a notification worker.
 
 ## Choose signals
 
-| Integration | Start here | Priority |
-|---|---|---|
-| OpenTelemetry | Use application SDK providers to export spans, security events and metrics | P0 |
-| Zap | Pass a configured *zap.Logger for structured logs | P0 |
-| Zerolog | Pass a zerolog.Logger for low-allocation JSON logs | P1 |
-| Telegram | Connect the asynchronous worker below | P1 |
+| I want to… | Use |
+|---|---|
+| See events in my existing Go logs | `utgard.Slog(slog.Default())` from the [Go example](../../README.md#add-to-a-go-service) |
+| Keep my existing structured logger | Zap or Zerolog |
+| Trace generation time and export metrics | OpenTelemetry |
+| Count requests and rejections in Prometheus | [Prometheus setup](../observability.md) |
+| Receive a message when a journey goes deep | [Telegram notification policy](#notification-policy) |
+| Share alert cooldowns across replicas | Redis |
 
-### Wire a service
+## Install the modules
+
+Start with a working [HTTP integration](../integration.md). Each optional integration is a separate Go module requiring Go 1.26. The example below uses Zap, OpenTelemetry and Telegram.
+
+For a **local checkout**, follow [local development](../integration.md#local-development), including the core version replacement. From your application directory, add the three modules to your workspace.
+
+```sh
+go work use ../utgard/integrations/zap
+go work use ../utgard/integrations/otel
+go work use ../utgard/integrations/telegram
+```
+
+For a **published release**, run `go get github.com/bpradana/utgard/integrations/zap` and repeat with `otel` and `telegram`. Add `redis` only if you want shared counters.
+
+## Wire a service
+
+Set `BOT_TOKEN` and `CHAT_ID` for a test chat before starting the worker. The example sends real messages when a threshold is reached.
 
 This helper accepts an existing logger and uses the application's global OpenTelemetry providers. Initialize those providers first or pass explicit `TracerProvider` and `MeterProvider` fields. Without configured SDK providers the corresponding signals can be silent.
 
@@ -56,24 +66,59 @@ func Open(secret string, logger *zap.Logger) (*utgard.Engine, *alerts.Engine, er
 }
 ```
 
-Mount the returned engine with your adapter. After stopping HTTP, call `worker.Close(ctx)` with a shutdown deadline, then flush the providers. To run without Telegram omit the worker and sink. Observers run synchronously on each matched request. Keep custom observers fast. The worker only counts and enqueues on that path. Use a protected [Prometheus registry](../observability.md) for independent traffic counts.
+Mount the returned engine with your HTTP adapter. During shutdown, stop the HTTP server first, call `worker.Close(ctx)` with a deadline, then flush your telemetry providers. For logs and traces alone, omit the Telegram client and worker.
 
-For Zerolog, add `../utgard/integrations/zerolog` to the workspace, import `utzero "github.com/bpradana/utgard/integrations/zerolog"` and replace `utzap.New(logger)` with `utzero.New(z)` where `z` is a configured `github.com/rs/zerolog.Logger`. Choose one logger to avoid duplicate records. Both loggers write discovery and invalid or expired references at debug, exploration at info, deep exploration and rate limits at warn, and rendering failures at error.
+## Check the logs
 
-Look for `utgard.request` spans and events such as `utgard.exploration`. Supply the parent context through your middleware. Metrics include `utgard.requests`, `utgard.continuations`, `utgard.rejections`, `utgard.duration` (seconds) and `utgard.response.size` (bytes). Journey IDs appear in logs and spans only among these signals. Keep journey and depth out of metric dimensions. To run a separate exporter, call `utotel.NewMeterProvider(ctx, "grpc", "localhost:4317", true, nil, res)` with a resource, check the error, supply the result in Config and call its Shutdown on exit. Use TLS off localhost.
+Follow the first link in a decoy response. Look for `event=exploration` and `depth=1`. Both loggers use the following levels.
+
+| Level | Events |
+|---|---|
+| Debug | Discovery, invalid references and expired links |
+| Info | Exploration and sustained exploration |
+| Warn | Deep exploration and rate limits |
+| Error | Rendering failures |
+
+**Using Zerolog?** Add the `zerolog` module, import `utzero "github.com/bpradana/utgard/integrations/zerolog"` and replace `utzap.New(logger)` with `utzero.New(z)`. Pass your existing `zerolog.Logger` as `z`. Choose one logger to avoid duplicates.
+
+Observers run in sequence on the request path. Keep callbacks short. The notification worker queues delivery in the background.
+
+## Check OpenTelemetry
+
+Look for an `utgard.request` span containing an event such as `utgard.exploration`. Pass the parent context through your middleware to connect the span to the incoming trace.
+
+- Count traffic with `utgard.requests`, `utgard.continuations` and `utgard.rejections`.
+- Measure generation time with `utgard.duration` in seconds and response size with `utgard.response.size` in bytes.
+- Use logs or traces to inspect individual journeys. Keep journey IDs and depth out of metric labels.
+
+If the application needs its own exporter, call `utotel.NewMeterProvider(ctx, "grpc", "localhost:4317", true, nil, res)` with a resource. Check the error and pass the result as `MeterProvider` in `utotel.Config`. Call `Shutdown` on exit. The example uses plaintext on loopback. Use TLS for remote collectors.
 
 ## Notification policy
 
-Default settings use memory and UTC. Override individual fields on `alerts.DefaultPolicy()`. Each process has its own counters unless you set `Store: utredis.Store{Client: client}` with an existing go-redis v9 client and import `utredis "github.com/bpradana/utgard/integrations/redis"`. Replicas need the same service, environment, signing key, policy, clock and Redis database. Redis needs script execution and GET, INCRBY and PEXPIRE on `utgard:alerts:*`. Expiration starts with the first increment.
+The example sets the depth threshold to 12. The table shows the defaults you get from `alerts.DefaultPolicy()`. The `deep_exploration` event always starts at depth 10, even if you change when Telegram sends a message.
 
 | Signal | Default decision |
 |---|---|
 | Discovery or first continuation | No individual alert |
-| Successful journey at Depth 10 or higher | One per journey per DepthCooldown (30 minutes) |
-| TrafficThreshold 60 matched requests in each of TrafficWindows 3 completed minutes | One summary per TrafficCooldown (15 minutes) |
+| Successful request at depth 10 or higher | One per journey per DepthCooldown (30 minutes) |
+| At least 60 matched requests in each of three consecutive minutes | One summary per TrafficCooldown (15 minutes) |
 | Rate or concurrency rejection | One count per reason per completed BudgetWindow (5 minutes) |
 | Rendering failure | Immediately, then silence the same scenario, resource and status for FailureCooldown (10 minutes) |
 
-Traffic includes rejected requests. Fixed windows use Unix time and counters are batched every 250 ms, so requests near boundaries can shift buckets. The engine event name `deep_exploration` always starts at 10 even when notification depth changes. Delivery is best effort. Each destination allows MaxPerMinute (10) notifications per calendar minute. QueueSize defaults to 256 per queue. Cooldowns apply before delivery, so drops and failed sends can suppress repeats. The fallback on store errors uses local memory for five seconds. During outages replicas may miss counts or duplicate alerts.
+The traffic rule includes rejected requests. Counts of 60, 59 and 90 in three minutes stay silent because the second minute fell short. Counters are batched every 250 ms, so requests near a minute boundary can fall in an adjacent window.
 
-Provide a concurrency-safe `Metric func(string, time.Duration)` to track delivered, failed, degraded, suppressed, event_drop and notification_drop. Delivery durations include retries. Telegram accepts ThreadID, Timeout (5 seconds per attempt) and MaxAttempts (3, at most 5). Use a secret manager for tokens. Keep HTTP client URL logging off because the Bot API URL contains the token. A deep alert includes the first product/version token of the untrusted User-Agent when recognized. Use a restricted chat. A journey is a link chain and cannot authenticate a visitor.
+## Share cooldowns across replicas
+
+The default store uses local memory and timestamps use UTC. With two replicas, each can send the same alert. To coordinate them, add the `redis` module and import `utredis "github.com/bpradana/utgard/integrations/redis"`.
+
+Set `Store: utredis.Store{Client: client}` in `alerts.Config` using your go-redis v9 client. Use the same service, environment, signing key, policy and Redis database on every replica. Keep their clocks synchronized.
+
+Redis needs script execution plus `GET`, `INCRBY` and `PEXPIRE` on `utgard:alerts:*`. Expiration starts at the first increment. On a store error, the worker uses local memory for five seconds. Counts may split and messages may repeat during an outage.
+
+## Diagnose missing alerts
+
+- **Suppression.** The destination limit defaults to 10 messages per minute. Cooldowns begin before delivery. A failed send or a full queue can suppress a repeat.
+- **Backlog.** Each queue holds 256 items by default. Provide a concurrency-safe `Metric func(string, time.Duration)` to track `event_drop`, `notification_drop`, `suppressed`, `degraded`, `delivered` and `failed`. Delivery time includes retries.
+- **Delivery.** Telegram defaults to three attempts with five seconds per attempt. Set `MaxAttempts` up to five and use `ThreadID` to target a topic.
+
+Store the bot token in a secret manager. Disable request URL logging on the Telegram client because the URL contains the token. Use a restricted chat. The product and version in a deep alert come from a client-supplied user agent and can be forged.

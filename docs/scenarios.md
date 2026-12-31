@@ -16,12 +16,11 @@ This guide builds a fictional museum catalog. By the end you can follow a collec
 
 ## Run the library example
 
-From the Utgard repository root, build the CLI. The shell exercises use Go, curl and jq. If you use mise, `mise run build` also produces the same binary.
+[Install the CLI](../README.md#try-the-cli). Run this example from the Utgard checkout.
 
 ```sh
-go build -o bin/utgard ./cmd/utgard
-bin/utgard validate --scenario library examples/custom
-bin/utgard preview --dir examples/custom --scenario library --seed demo
+utgard validate --scenario library examples/custom
+utgard preview --dir examples/custom --scenario library --seed demo
 ```
 
 Open [library.yaml](../examples/custom/library.yaml) beside the output. The response contains `resource: branches` because the entry is `branches`. The link called `holdings` goes to `books`. The name of the link tells the reader what to do. Its target tells the engine which resource to render.
@@ -52,14 +51,7 @@ A field is appropriate for a short value such as an accession code. Use a relati
 
 ## 2. Start with one resource
 
-Create a scratch directory outside the repository. Keep this terminal open so the variable remains available.
-
-```sh
-packs=$(mktemp -d)
-printf 'Scenario directory: %s\n' "$packs"
-```
-
-Save the following as `museum.yaml` inside that directory.
+Create a folder called `custom` in your working directory. Save the following as `custom/museum.yaml`. Run the commands below from the folder that contains `custom`.
 
 ```yaml
 apiVersion: utgard/v1
@@ -76,16 +68,15 @@ spec:
 ```
 
 ```sh
-bin/utgard validate --scenario museum "$packs"
-bin/utgard preview --dir "$packs" --scenario museum --seed lesson |
-  jq '{scenario, resource, page, fields, links: (.links | keys)}'
+utgard validate --scenario museum custom
+utgard preview --dir custom --scenario museum --seed lesson
 ```
 
 Validation should print `[museum]`. The first record has a code and theme, starts on page zero, and exposes only `next`. Utgard adds pagination even when a resource has no declared relations.
 
 The filename is for people. The CLI selects the pack by `metadata.name`. The `spec.entry` value must match a key inside `spec.resources`. A resource called collections does not create an HTTP endpoint called /collections. The application chooses the discovery routes independently.
 
-**Starting from JSON?** Run `(cd "$packs" && "$OLDPWD/bin/utgard" init gallery)` from the repository root. This creates gallery.json with warehouse resources and a new scenario name. Rename the resources, entry and relation targets together. Keep only one definition of each scenario name across all files.
+**Prefer JSON?** Run `utgard init gallery` in an empty directory. It creates `gallery.json` with sample warehouse data. When you rename a resource, update the entry and any links that point to it.
 
 ## 3. Add the other resources
 
@@ -133,12 +124,11 @@ spec:
 Read the `objects.history` relation as “when the client follows history from an object, render inspections at the same page.” The target is a resource name in this pack. Links to other selected packs are handled separately.
 
 ```sh
-bin/utgard graph --dir "$packs" --scenario museum
-bin/utgard preview --dir "$packs" --scenario museum --seed lesson |
-  jq '{scenario, resource, page, fields, links: (.links | keys)}'
+utgard graph --dir custom --scenario museum
+utgard preview --dir custom --scenario museum --seed lesson
 ```
 
-The graph should have all six declared arrows, including the return paths. The seeded preview on this version produces the following projection. The jq filter replaces signed URLs with link names to make the output easy to compare.
+The graph should have all six declared arrows, including the return paths. Look for these fields in the preview. The signed paths are shortened here.
 
 ```json
 {
@@ -149,7 +139,7 @@ The graph should have all six declared arrows, including the return paths. The s
     "code": "COL-c3a4b237d30d",
     "theme": "ceramics"
   },
-  "links": ["browse", "directory", "next"]
+  "links": { "browse": "...", "directory": "...", "next": "..." }
 }
 ```
 
@@ -174,62 +164,33 @@ There is no stored parent pointer. If a visitor follows next on inspections 1 be
 
 ## 5. Follow real links
 
-Start the local listener in the terminal where you defined packs.
+Start the museum demo from the directory containing `custom`. If you skipped the earlier steps, use the [finished museum example](../examples/museum/museum.yaml) and replace `custom` with `examples/museum`.
 
 ```sh
-bin/utgard serve --dir "$packs" --scenario museum
+utgard serve --dir custom --scenario museum
 ```
 
-In another terminal run the following block. It uses one entry response for both branches. A second call to /api/admin would start a different journey.
+Open [the museum](http://127.0.0.1:9080/api/admin) in your browser. Note the first collection’s code, then click **next** once. Keep this second collection open and try both paths.
 
-```sh
-(
-set -eu
-origin=http://127.0.0.1:9080
-follow() {
-  link=$(printf '%s\n' "$1" | jq -er --arg key "$2" '.links[$key] | strings') || return 1
-  case "$link" in
-    /api/v0/resources/?*) curl -fsS "$origin$link" ;;
-    *) echo "Missing or invalid link: $2" >&2; return 1 ;;
-  esac
-}
-first=$(curl -fsS "$origin/api/admin")
-second=$(follow "$first" next)
-item=$(follow "$second" browse)
-report=$(follow "$item" history)
-again=$(follow "$report" item)
-venue=$(follow "$second" directory)
-parent=$(follow "$item" collection)
-catalog=$(follow "$venue" catalog)
+| Click | What to look for |
+|---|---|
+| **browse** → **history** → **item** | Note the object’s `accession` code before clicking **history**. The same object should appear when you return. |
+| **directory** → **catalog** | The venue links back to the first collection. Compare its code with the one you saw when you opened the museum. |
 
-printf '%s\n' "$first" "$second" "$item" "$report" "$again" "$venue" "$parent" "$catalog" |
-  jq -se '
-    length == 8 and
-    all(.[]; .scenario == "museum" and (.fields | type == "object" and length > 0)) and
-    (map([.resource, .page]) == [
-      ["collections",0], ["collections",1], ["objects",1], ["inspections",1],
-      ["objects",1], ["venues",0], ["collections",1], ["collections",0]
-    ]) and
-    (.[2].fields == .[4].fields) and
-    (.[1].fields == .[6].fields) and
-    (.[0].fields == .[7].fields)'
-)
-```
+Use the browser’s Back button to return to the second collection between paths. Opening `/api/admin` again starts a new journey with different data.
 
-Expect `true` and a zero exit status. The check verifies all six named relationships, page numbers and revisited fields. The signed URLs can differ because the navigation depth changes. If it fails, print one response inside the block with `printf '%s\n' "$report" | jq .` to inspect the destination.
-
-Stop the server with Ctrl-C. Restart after editing the file. The local server generates a new signing key each time, so obtain a new entry response before repeating the test.
+Stop the server with Ctrl-C. Restart after editing the file and open a fresh journey.
 
 ## 6. Exercise the scenario in CI
 
 ```sh
-bin/utgard validate --scenario museum "$packs"
-bin/utgard simulate --dir "$packs" --scenario museum --steps 100 --seed lesson --json
+utgard validate --scenario museum custom
+utgard simulate --dir custom --scenario museum --steps 100 --seed lesson --json
 ```
 
 A successful simulation prints a summary containing scenario, steps, bytes and elapsed time. A failure returns a nonzero exit code. Use a stable seed for repeatable data and avoid assertions on elapsed time.
 
-The simulator alternates next with the first other link in sorted name order when available. In this example, browse sorts before directory and collection sorts before history. Even a long simulation can miss the venue and inspection branches. Keep the explicit checks above for the paths that matter.
+The simulator alternates next with the first other link in sorted name order when available. In this example, browse sorts before directory and collection sorts before history. Even a long simulation can miss the venue and inspection branches. Use the browser walkthrough to check those branches after you edit a relationship.
 
 ## Choose fields that stay consistent
 
@@ -253,11 +214,11 @@ All field values render as strings. Quote values like `"001"` to preserve their 
 Utgard includes a curated set of [gofakeit](https://github.com/brianvoe/gofakeit) generators. Use the same field syntax as uuid or enum. No additional Go registration is needed.
 
 ```sh
-bin/utgard generators --json
-bin/utgard preview --scenario hr --seed demo | jq '.fields'
+utgard generators --json
+utgard preview --scenario hr --seed demo
 ```
 
-For a complete exercise, save the following as directory.yaml in a dedicated scenario directory. Use a new pack name such as staff_directory because hr already exists in the built-in catalog.
+For a complete exercise, save the following as directory.yaml in `custom/`. Use a new scenario name such as staff_directory because hr already exists in the built-in catalog.
 
 ```yaml
 apiVersion: utgard/v1
@@ -281,12 +242,12 @@ spec:
         office: {generator: faker.city}
 ```
 
-Run the following commands from the repository root, substituting the actual directory path.
+If you saved `custom/directory.yaml`, run these commands from its parent project directory.
 
 ```sh
-bin/utgard validate --scenario staff_directory ./custom
-bin/utgard preview --dir ./custom --scenario staff_directory --seed demo
-bin/utgard simulate --dir ./custom --scenario staff_directory --steps 100 --seed demo
+utgard validate --scenario staff_directory ./custom
+utgard preview --dir ./custom --scenario staff_directory --seed demo
+utgard simulate --dir ./custom --scenario staff_directory --steps 100 --seed demo
 ```
 
 Changing pages generates a new employee. Within one journey, every employer link resolves to companies page zero, so those employees share a stable organization. To see a different company on each page, change employer to many.
@@ -344,7 +305,7 @@ func NewCatalog(secret, dir string) (*utgard.Engine, error) {
 
 The aisle is A through F and the number is 000 through 999. For example, seed 1042 maps to B-042. The callback receives one number. It cannot inspect sibling fields or the preceding resource. Keep it deterministic, bounded and safe for concurrent requests. Avoid clocks, global counters, network calls and reads from production data.
 
-The stock CLI cannot discover functions in your application. Expect it to reject shelf_code. Test the modified pack by constructing NewCatalog in a Go test, requesting the entry, following browse and checking the shelf field against `^[A-F]-[0-9]{3}$`. Revisit the same link to verify stability. Continue using the stock CLI for the original museum pack.
+The CLI cannot run functions defined in your application. Expect it to reject shelf_code. Test the modified pack by constructing NewCatalog in a Go test, requesting the entry, following browse and checking the shelf field against `^[A-F]-[0-9]{3}$`. Revisit the same link to verify stability. Keep the original museum file for CLI tests.
 
 ## Combine packs and control discovery
 
@@ -371,7 +332,7 @@ The CLI preview and simulation construct a separate engine for each selected sce
 | platform | infrastructure, projects, pipelines, registry, deployments, observability |
 | all | Every loaded pack, sorted by name |
 
-The core defaults to minimal. The CLI defaults to all. A nonempty explicit scenario list takes precedence. Use `bin/utgard list --dir "$packs" --json` to inspect the combined catalog.
+Go applications start with `minimal`. The CLI starts with `all`. A nonempty explicit scenario list takes precedence. Use `utgard list --dir custom --json` to inspect the combined catalog.
 
 ## Test cross-pack navigation
 
@@ -380,30 +341,19 @@ The CLI accepts one scenario name or a preset. It cannot select two arbitrary na
 To verify the behavior using only the CLI, stop any existing preview. Start the commerce preset, which has four packs and no custom files.
 
 ```sh
-bin/utgard serve --preset commerce
+utgard serve --preset commerce
 ```
 
-In a second terminal, follow the signed link and check the destination against the preset order. The starting pack is chosen at discovery, so the assertion handles all four possibilities.
+Open [the commerce demo](http://127.0.0.1:9080/api/admin). Click **related** to move to the next scenario. The starting point varies, but the order stays the same.
 
-```sh
-(
-set -eu
-origin=http://127.0.0.1:9080
-start=$(curl -fsS "$origin/api/admin")
-link=$(printf '%s\n' "$start" | jq -er '.links.related | strings')
-case "$link" in
-  /api/v0/resources/?*) target=$(curl -fsS "$origin$link") ;;
-  *) exit 1 ;;
-esac
-printf '%s\n' "$start" "$target" |
-  jq -se '
-    {marketplace:"inventory", inventory:"fulfillment", fulfillment:"billing", billing:"marketplace"} as $next |
-    length == 2 and ($next[.[0].scenario] != null) and
-    .[1].scenario == $next[.[0].scenario] and .[1].page == 0'
-)
-```
+| Current heading | After clicking **related** |
+|---|---|
+| shops (Marketplace) | depots (Inventory) |
+| depots (Inventory) | orders (Fulfillment) |
+| orders (Fulfillment) | subscriptions (Billing) |
+| subscriptions (Billing) | shops (Marketplace) |
 
-Expect `true`. Stop this preview with Ctrl-C before running another listener.
+Click **related** four times. You should be back at the original heading with the same fields. Stop the server with Ctrl-C.
 
 ## Authoring reference
 
