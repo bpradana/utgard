@@ -3,6 +3,7 @@ package utgard
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 )
@@ -44,6 +45,8 @@ type example struct {
 }
 
 type window struct {
+	Active    []Signal
+	Measured  int64
 	Examples  map[Signal][]example
 	Interests map[string]Interest
 	Intervals []interval
@@ -152,7 +155,7 @@ func (w *window) add(a Activity, now int64) {
 		w.Seen[key] = now
 	}
 
-	if a.Edge == "next" && w.Seen["e"+a.EntityRef] == 0 {
+	if a.Edge == "next" && a.EntityRef != "" && len(w.Seen) < 512 && w.Seen["e"+a.EntityRef] == 0 {
 		b.Pages++
 
 		w.sample("systematic_enumeration", a, now)
@@ -328,11 +331,27 @@ func (e *Engine) measure(ctx context.Context, id string, a *Activity, retained i
 		w.prune(now)
 
 		if a != nil {
-			previous = w.summarize(id, e.thresholds, now).Signals
+			previous = w.Active
+			if w.Measured != now {
+				// Expired signals can cross again. A signal activated by expiry alone
+				// (such as focused exploration) still needs to be reported on this visit.
+				active := w.summarize(id, e.thresholds, now).Signals
+				if w.Measured == 0 {
+					previous = active
+				} else {
+					previous = slices.DeleteFunc(active, func(sig Signal) bool { return !slices.Contains(w.Active, sig) })
+				}
+			}
+
 			w.add(*a, now)
 		}
 
 		current = w.summarize(id, e.thresholds, now)
+		if a != nil {
+			w.Active = slices.Clone(current.Signals)
+			w.Measured = now
+		}
+
 		current.HistoryTruncated = current.Requests > uint64(max(retained, 0))
 	}
 	key := e.stateKey("window", id)
@@ -360,6 +379,7 @@ func (e *Engine) measure(ctx context.Context, id string, a *Activity, retained i
 			return json.Marshal(w)
 		})
 		if err == nil {
+			e.windows.apply(key, e.limits.Clients, false, func(local *window) { current.Incomplete = current.Incomplete || local.Overflow > now-900 })
 			return current, previous, nil
 		}
 

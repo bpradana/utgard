@@ -43,7 +43,7 @@
             "entity": "department"
           },
           "job_title": {
-            "generator": "faker.job_title"
+            "generator": "employee.title"
           },
           "team_id": {
             "generator": "uuid",

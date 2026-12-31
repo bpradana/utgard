@@ -13,6 +13,6 @@ Compare the invoice ID and creation date. Historical facts should stay stable. A
 
 The calendar chooses base times in the company's timezone and emits UTC timestamps. Sunday is 0 and Saturday is 6. The end hour is exclusive. Use up to 366 holiday dates. Related activities can finish outside business hours. An order precedes its invoice, and a failed build blocks its rollout.
 
-`WithReferenceTime` freezes synthetic time. `WithClock` supplies the observation clock. Link expiration still uses real time. Seeded previews default to January 1, 2026 UTC. Choose an establishment date before your earliest observation and leave room for history.
+`WithReferenceTime` freezes synthetic time. `WithClock` supplies the observation clock. Link expiration still uses real time. Seeded previews default to January 1, 2026 UTC. Allow at least one complete local workday plus three hours between establishment and observation. For young organizations, pin the reference time across replicas and restarts. Generated history is limited to the available dates and can shift as that range grows.
 
 [Configure a calendar](profiles.md) · [Check chronology](../scenarios/testing.md)

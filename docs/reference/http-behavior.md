@@ -16,7 +16,7 @@ Default headers include `Cache-Control: no-store` and `X-Content-Type-Options: n
 
 ## Response formats
 
-The first comma-separated Accept value is trimmed and matched exactly. An unknown type, wildcard or type with unmatched parameters falls back to JSON. A path ending in `/openapi.json` forces OpenAPI.
+Accept negotiation combines repeated fields, ignores media type case and supports parameters, quality weights and wildcards. The most specific range determines each format’s weight. Ties favor request order, then JSON. Missing or unsupported choices and headers over 8 KiB or 32 ranges fall back to JSON. Default responses include `Vary: Accept`. A path ending in `/openapi.json` forces OpenAPI.
 
 | Media type | Body |
 |---|---|

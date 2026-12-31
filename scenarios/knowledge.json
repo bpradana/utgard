@@ -76,7 +76,7 @@
             ]
           },
           "title": {
-            "generator": "faker.sentence"
+            "generator": "business.text"
           },
           "document_id": {
             "generator": "uuid",

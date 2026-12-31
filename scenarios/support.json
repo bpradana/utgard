@@ -103,7 +103,7 @@
             "entity": "employee"
           },
           "title": {
-            "generator": "faker.sentence"
+            "generator": "business.text"
           },
           "customer_id": {
             "generator": "uuid",

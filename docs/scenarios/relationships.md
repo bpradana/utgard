@@ -18,6 +18,6 @@ For entity-backed resources Utgard uses the entity mapping, even for a `one` rel
 
 `relations` names local resources. `related` lists qualified destinations such as `hr.employees`. All destinations must exist in the catalog. Only enabled destinations appear. The first eligible destination normally gets the `related` link. Others appear under qualified names. [Adaptation](../guides/adaptive-behavior.md) can change which one comes first.
 
-Utgard supplies `next`. Time-based entities can offer `recent` and `previous_day`. Leave these labels and `related` out of local relations.
+Utgard supplies `next` while another record is available. A finite employee or team list can end without it. Time-based entities can offer `recent` and `previous_day`. Leave these labels and `related` out of local relations.
 
 [Check your graph](testing.md)

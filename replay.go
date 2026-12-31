@@ -26,7 +26,7 @@ type Investigation struct {
 func (e *Engine) Investigate(ctx context.Context, id string) (Investigation, error) {
 	rows, err := e.ClientHistory(ctx, id, 0)
 	report := e.Replay(id, rows, e.now())
-	summary, _, measureErr := e.measure(ctx, id, nil, len(rows))
+	summary, _, measureErr := e.measure(ctx, id, nil, recentCount(rows, e.now()))
 	report.Summary = summary
 
 	report.Summary.Incomplete = summary.Incomplete || err != nil
@@ -57,7 +57,8 @@ func (e *Engine) Replay(id string, rows []Activity, at time.Time) Investigation 
 		a.Offered = slices.Clone(a.Offered)
 
 		result.Activity = append(result.Activity, a)
-		if at.Sub(a.Timestamp) < horizon {
+		if at.Sub(a.Timestamp) < 2*horizon {
+			w.prune(a.Timestamp.Unix())
 			w.add(a, a.Timestamp.Unix())
 		}
 
@@ -86,6 +87,7 @@ func (e *Engine) Replay(id string, rows []Activity, at time.Time) Investigation 
 		j.Steps = append(j.Steps, a)
 	}
 
+	w.prune(at.Unix())
 	result.Summary = w.summarize(id, e.thresholds, at.Unix())
 
 	return result

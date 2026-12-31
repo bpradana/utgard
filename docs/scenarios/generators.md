@@ -8,10 +8,12 @@ A generator turns a seed into a value. Run `utgard generators --json` for the cu
 | Basic sample values | `city`, `company`, `timestamp` |
 | People | `faker.name`, `faker.job_title`, `faker.username`, `faker.email` |
 | Places and products | `faker.city`, `faker.country`, `faker.product_name`, `faker.color` |
-| Text and files | `faker.sentence`, `faker.book_title`, `faker.mime_type` |
+| Text and files | `business.text`, `faker.sentence`, `faker.book_title`, `faker.mime_type` |
 | Organization | `organization.name`, `organization.currency`, `organization.timezone`, `business.unit`, `business.partner` |
-| Staff | `employee.email`, `employee.manager`, `employee.role`, `department.name`, `team.name`, `office.name`, `location.name` |
+| Staff | `employee.email`, `employee.manager`, `employee.role`, `employee.title`, `department.name`, `team.name`, `office.name`, `location.name` |
 | Amounts | `invoice.quantity`, `invoice.unit_price`, `invoice.total` |
+
+`employee.title` combines a staff member’s department and role. Use it with the `employee` entity. `business.text` generates short messages, issue titles, ticket summaries or article titles for the corresponding built-in entities and task titles for other entities.
 
 ## Choose the output type
 

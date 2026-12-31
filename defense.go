@@ -124,12 +124,16 @@ func (e *Engine) stateKey(kind, value string) string {
 	return fmt.Sprintf("utgard:%s:%x", kind, sha256.Sum256([]byte(e.base+"\x00"+value)))
 }
 
+func (e *Engine) credential(s state, id string) string {
+	return enc.EncodeToString(sign(e.secret, "credential/"+e.ClientRef(id)+"/"+s.Entry+"/"+s.N))
+}
+
 func (e *Engine) issue(ctx context.Context, s state, id string) string {
 	if id == "" {
 		return ""
 	}
 
-	token := enc.EncodeToString(sign(e.secret, "credential/"+e.ClientRef(id)+"/"+s.Entry+"/"+s.N))
+	token := e.credential(s, id)
 
 	sub, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
@@ -225,7 +229,10 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 			defer func() { <-e.held }()
 			// Jitter is for scheduling only.
 			if e.wait(ctx, 2*time.Second+time.Duration(rand.Int64N(int64(2*time.Second)))) != nil { //nolint:gosec // Scheduling jitter carries no secrets.
-				return e.response(408), true
+				out = e.response(408)
+				e.finish(r, &out)
+
+				return out, true
 			}
 		default:
 		}

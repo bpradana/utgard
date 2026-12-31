@@ -72,7 +72,16 @@ func (e *Engine) Audit() AuditReport {
 				issue("generic_status", "warning", "status", "Choose states specific to the resource")
 			}
 
-			for page := range uint64(8) {
+			pages := uint64(8)
+
+			switch r.Entity {
+			case "employee":
+				pages = min(pages, uint64(max(1, e.org.Employees)))
+			case "organizations_teams":
+				pages = min(pages, e.teamCount())
+			}
+
+			for page := range pages {
 				e.auditPage(name, k, page, ids, shared, issue)
 			}
 		}
@@ -86,6 +95,12 @@ type reportIssue func(code, severity, field, description string)
 func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]string, issue reportIssue) {
 	r := e.catalog[name].Spec.Resources[k]
 	s := state{N: name, R: k, Page: page, ID: "audit00000000000", Seed: "audit00000000000000000", At: e.reference.Unix(), Exp: 4102444800}
+
+	for path := range e.bindings {
+		if route := strings.TrimPrefix(path, e.base+"/"); len(route) > len(s.Entry) {
+			s.Entry = route
+		}
+	}
 
 	rec := e.record(s, &Event{}, e.link)
 	if !reflect.DeepEqual(rec.Fields, e.values(s)) {
@@ -132,8 +147,18 @@ func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]s
 		}
 	}
 
+	if !e.stateless {
+		for rel, url := range rec.Links {
+			rec.Links[rel] = e.Prefix() + enc.EncodeToString(sign(e.secret, url))
+		}
+	}
+
+	if e.tokens[name] && k == e.catalog[name].Spec.Entry {
+		rec.Fields["api_key"] = strings.Repeat("A", 22)
+	}
+
 	for _, mime := range slices.Sorted(maps.Keys(e.renderers)) {
-		body, err := e.renderers[mime](rec)
+		body, err := auditRender(e.renderers[mime], rec)
 		if err != nil || len(body) > e.budget.MaxResponseBytes {
 			issue("response", "error", mime, "Check renderer and response budget")
 		}
@@ -275,4 +300,14 @@ func validDeployment(build map[string]string, rollout map[string]any) bool {
 	}
 
 	return build["status"] == "passed" && build["passed_at"] != "" && build["passed_at"] <= fmt.Sprint(rollout["created_at"]) && rollout["status"] != "blocked"
+}
+
+func auditRender(render Renderer, r Record) (body []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			err = fmt.Errorf("renderer panicked")
+		}
+	}()
+
+	return render(r)
 }

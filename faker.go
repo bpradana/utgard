@@ -33,7 +33,7 @@ var fakerFields = map[string]func(*gofakeit.Faker) string{
 	"faker.file_extension":   (*gofakeit.Faker).FileExtension,
 	"faker.mime_type":        (*gofakeit.Faker).FileMimeType,
 	"faker.word":             (*gofakeit.Faker).Word,
-	"faker.sentence":         func(f *gofakeit.Faker) string { return f.LoremIpsumSentence(8) },
+	"faker.sentence":         func(f *gofakeit.Faker) string { return businessText("messaging_messages", f.Uint64()) },
 }
 
 func registerFaker(generators map[string]Generator) {
@@ -43,5 +43,30 @@ func registerFaker(generators map[string]Generator) {
 			// No global RNG or shared generator state across requests.
 			return generate(gofakeit.NewFaker(rand.NewPCG(seed, seed), false))
 		}
+	}
+}
+
+// Combine a resource-specific task with a subject from the same domain.
+func businessText(entity string, seed uint64) string {
+	pick := func(options ...string) string {
+		n := uint64(len(options))
+		result := options[seed%n]
+		seed /= n
+
+		return result
+	}
+
+	switch entity {
+	case "messaging_messages":
+		topic := pick("handover notes", "weekly report", "rollout checklist", "updated schedule", "staffing plan", "delivery estimate", "budget draft", "review summary")
+		return fmt.Sprintf(pick("Can we go over the %s after standup?", "I left a couple of comments on the %s.", "Has anyone shared the %s with the team yet?", "I'll bring the %s to our next meeting.", "Thanks for sending the %s over.", "Please check the %s before we wrap up."), topic)
+	case "knowledge_articles":
+		return pick("Getting started with ", "Troubleshooting ", "A guide to ", "Frequently asked questions about ") + pick("account recovery", "shared workspaces", "report exports", "delivery notifications", "invoice approvals", "document retention", "project templates")
+	case "support_tickets":
+		return pick("Unable to ", "Need help to ", "How to ", "Repeated error trying to ") + pick("download an invoice", "change a billing address", "invite a colleague", "open a shared folder", "reset a password", "update an order", "cancel a subscription")
+	case "projects_issues":
+		return pick("Incorrect ", "Missing ", "Duplicate ", "Stale ") + pick("labels", "links", "dates", "entries", "totals") + pick(" on the dashboard", " in the export", " after a refresh", " in preview mode", " in the activity feed")
+	default:
+		return pick("Review ", "Update ", "Prepare ", "Finalize ", "Share ") + pick("release notes", "project estimates", "onboarding guide", "meeting agenda", "training schedule", "delivery checklist", "quarterly forecast")
 	}
 }

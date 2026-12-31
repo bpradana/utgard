@@ -84,7 +84,7 @@ func (e *Engine) checkCredentials(ctx context.Context, m Metadata, id string) Ac
 	for _, token := range e.candidates(m) {
 		raw, err := e.origins.Lookup(sub, e.stateKey("token", token))
 		if err != nil {
-			e.observe(ctx, Event{Kind: "token_store_failed", Timestamp: time.Now().UTC()})
+			e.observe(ctx, Event{Kind: "token_store_failed", Timestamp: e.now().UTC()})
 			break
 		}
 
@@ -93,7 +93,7 @@ func (e *Engine) checkCredentials(ctx context.Context, m Metadata, id string) Ac
 			continue
 		}
 
-		v := Event{Kind: "honeytoken_used", Timestamp: time.Now().UTC(), ClientID: id, OriginRef: origin.Client, Journey: origin.Journey, Scenario: origin.Scenario, Route: origin.Route, CrossClient: id != "" && origin.Client != "" && origin.Client != e.ClientRef(id)}
+		v := Event{Kind: "honeytoken_used", Timestamp: e.now().UTC(), ClientID: id, OriginRef: origin.Client, Journey: origin.Journey, Scenario: origin.Scenario, Route: origin.Route, CrossClient: id != "" && origin.Client != "" && origin.Client != e.ClientRef(id)}
 		e.track(ctx, &v)
 		e.observe(ctx, v)
 

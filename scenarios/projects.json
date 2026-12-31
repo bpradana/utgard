@@ -188,7 +188,7 @@
             "entity": "employee"
           },
           "title": {
-            "generator": "faker.sentence"
+            "generator": "business.text"
           },
           "office": {
             "generator": "office.name",

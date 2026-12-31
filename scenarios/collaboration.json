@@ -159,7 +159,7 @@
             "entity": "employee"
           },
           "title": {
-            "generator": "faker.sentence"
+            "generator": "business.text"
           },
           "repository_id": {
             "generator": "uuid",

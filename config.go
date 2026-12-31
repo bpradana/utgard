@@ -77,7 +77,7 @@ func defaults() settings {
 		warnings:    func(msg string) { slog.Warn(msg) },
 		queries:     []string{"api_key"},
 		namespace:   "v0/resources",
-		headers:     map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+		headers:     map[string]string{"Vary": "Accept", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
 		credentials: []string{"Authorization", "X-API-Key", "Api-Key"},
 		maxHeld:     8,
 		rps:         5,
@@ -247,11 +247,15 @@ func (e *Engine) finish(r Request, out *Response) {
 		e.customize(r, out)
 	}
 
+	if out.Status < 200 || out.Status > 599 {
+		*out = e.response(500)
+	}
+
 	if len(out.Body) > e.budget.MaxResponseBytes {
 		*out = e.response(503)
 	}
 
-	if r.Method == "HEAD" {
+	if r.Method == "HEAD" || out.Status == 204 || out.Status == 205 || out.Status == 304 {
 		out.Body = nil
 	}
 }

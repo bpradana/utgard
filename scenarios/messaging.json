@@ -82,7 +82,7 @@
             "entity": "employee"
           },
           "body": {
-            "generator": "faker.sentence"
+            "generator": "business.text"
           },
           "employee_id": {
             "generator": "uuid",

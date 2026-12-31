@@ -178,7 +178,7 @@ type entry struct {
 	activity Activity
 }
 
-func (j *journal) update(key string, a *Activity, now time.Time, l HistoryLimits) []Activity {
+func (j *journal) update(key string, a *Activity, now time.Time, l HistoryLimits) ([]Activity, int) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 
@@ -222,17 +222,29 @@ func (j *journal) update(key string, a *Activity, now time.Time, l HistoryLimits
 		j.byKey[key] = append(j.byKey[key], j.entries.PushBack(entry{key, *a}))
 	}
 
+	retained := 0
+
+	for _, v := range j.byKey[key] {
+		if now.Unix()-v.Value.(entry).activity.Timestamp.Unix() < 900 {
+			retained++
+		}
+	}
+
+	if a != nil {
+		return nil, retained
+	}
+
 	out := make([]Activity, 0, len(j.byKey[key]))
 	for _, v := range j.byKey[key] {
 		out = append(out, v.Value.(entry).activity)
 	}
 
-	return out
+	return out, retained
 }
 
-func (e *Engine) activities(ctx context.Context, id string, a *Activity) ([]Activity, error) {
+func (e *Engine) activities(ctx context.Context, id string, a *Activity) ([]Activity, int, error) {
 	if id == "" {
-		return nil, nil
+		return nil, 0, nil
 	}
 
 	now := e.now().UTC()
@@ -240,17 +252,32 @@ func (e *Engine) activities(ctx context.Context, id string, a *Activity) ([]Acti
 
 	l := e.limits
 	if e.history == nil {
-		return e.local.update(key, a, now, l), nil
+		rows, n := e.local.update(key, a, now, l)
+		return rows, n, nil
 	}
 
 	rows, err := e.sharedHistory(ctx, key, a, now)
 	if err == nil {
-		return rows, nil
+		return rows, recentCount(rows, now), nil
 	}
 
 	e.observe(ctx, Event{Kind: "history_failed", Timestamp: now})
 
-	return e.local.update(key, a, now, l), err
+	local, n := e.local.update(key, a, now, l)
+
+	return local, n, err
+}
+
+func recentCount(rows []Activity, now time.Time) int {
+	n := 0
+
+	for _, a := range rows {
+		if now.Unix()-a.Timestamp.Unix() < 900 {
+			n++
+		}
+	}
+
+	return n
 }
 
 func (e *Engine) sharedHistory(ctx context.Context, key string, a *Activity, now time.Time) ([]Activity, error) {
@@ -293,7 +320,7 @@ func (e *Engine) ClientHistory(ctx context.Context, id string, limit int) ([]Act
 		return nil, fmt.Errorf("negative history limit")
 	}
 
-	rows, err := e.activities(ctx, id, nil)
+	rows, _, err := e.activities(ctx, id, nil)
 	if limit > 0 && len(rows) > limit {
 		rows = rows[len(rows)-limit:]
 	}
@@ -308,7 +335,7 @@ func (e *Engine) ClientHistory(ctx context.Context, id string, limit int) ([]Act
 // ClientSummary returns recent activity for an opaque host identity.
 func (e *Engine) ClientSummary(ctx context.Context, id string) (ClientSummary, error) {
 	rows, err := e.ClientHistory(ctx, id, 0)
-	current, _, measureErr := e.measure(ctx, id, nil, len(rows))
+	current, _, measureErr := e.measure(ctx, id, nil, recentCount(rows, e.now()))
 	current.Incomplete = current.Incomplete || err != nil
 
 	return current, errors.Join(err, measureErr)
@@ -325,7 +352,10 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 	case e.tracking <- struct{}{}:
 		defer func() { <-e.tracking }()
 	default:
-		e.observe(ctx, Event{Kind: "history_dropped", Timestamp: e.now()})
+		v.Behavior.Incomplete = true
+		e.windows.apply(e.stateKey("window", v.ClientID), e.limits.Clients, true, func(w *window) { w.Overflow = e.now().Unix() })
+		e.observe(ctx, Event{Kind: "history_dropped", Timestamp: v.Timestamp, ClientRef: v.ClientRef, Journey: v.Journey, Step: v.Step, Behavior: v.Behavior})
+
 		return
 	}
 
@@ -333,14 +363,14 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 		Method: v.Method,
 		Step:   v.Step, Parent: v.Parent, EntityRef: v.EntityRef, Edge: v.Edge, Offered: slices.Clone(v.Offered),
 		CrossClient: v.CrossClient, Score: v.Score,
-		Timestamp: e.now().UTC(), Kind: v.Kind, Route: v.Route, Journey: v.Journey,
+		Timestamp: v.Timestamp, Kind: v.Kind, Route: v.Route, Journey: v.Journey,
 		Scenario: v.Scenario, Resource: v.Resource, Depth: v.Depth, Status: v.Status,
 		From: v.From, OriginRef: v.OriginRef, Selection: v.Selection,
 		BudgetReason: v.BudgetReason, Preference: v.Preference, Related: v.Related,
 	}
 
-	rows, err := e.activities(ctx, v.ClientID, &a)
-	current, before, _ := e.measure(ctx, v.ClientID, &a, len(rows))
+	_, retained, err := e.activities(ctx, v.ClientID, &a)
+	current, before, _ := e.measure(ctx, v.ClientID, &a, retained)
 
 	current.Incomplete = current.Incomplete || err != nil
 

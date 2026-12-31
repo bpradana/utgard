@@ -108,6 +108,23 @@ func (e *Engine) validBusiness(s state, entity string, v map[string]any) bool {
 	case "devices_devices":
 		employee := lookup("hr", "employees", i)
 		return employee["office"] == v["office"] && employee["id"] == v["employee_id"]
+	case "messaging_conversations", "email_threads":
+		people, _ := v["participants"].([]string)
+		return slices.Contains(people, fmt.Sprint(v["employee_id"]))
+	case "collaboration_boards", "collaboration_tasks":
+		workspace := lookup("collaboration", "workspaces", i)
+		return v["project_id"] == workspace["project_id"] && v["repository_id"] == workspace["repository_id"] && fmt.Sprint(v["created_at"]) >= fmt.Sprint(workspace["created_at"])
+	case "projects_issues", "projects_milestones":
+		project := lookup("projects", "projects", i)
+		build := lookup("pipelines", "builds", i*8)
+
+		return v["project_id"] == project["id"] && v["repository_id"] == project["repository_id"] && build["project_id"] == project["id"]
+	case "reconciliation_statements", "reconciliation_entries", "reconciliation_matches":
+		invoice := lookup("invoicing", "invoices", i)
+		return v["invoice_id"] == invoice["id"] && v["total"] == invoice["total"] && v["payment_id"] == invoice["payment_id"] && fmt.Sprint(v["created_at"]) >= fmt.Sprint(invoice["created_at"]) && (invoice["paid_at"] == nil || fmt.Sprint(invoice["paid_at"]) <= fmt.Sprint(v["created_at"]))
+	case "exports_exports", "exports_jobs", "exports_files":
+		dataset := lookup("analytics", "datasets", i)
+		return v["dataset_id"] == dataset["id"] && fmt.Sprint(dataset["created_at"]) <= fmt.Sprint(v["created_at"])
 	case "invoice":
 		item := lookup("invoicing", "items", i)
 		order := lookup("marketplace", "orders", i)
@@ -137,6 +154,10 @@ func (e *Engine) validBusiness(s state, entity string, v map[string]any) bool {
 	case "messaging_messages":
 		conversation := lookup("messaging", "conversations", i/5)
 		people, _ := conversation["participants"].([]string)
+
+		if conversation["archived_at"] != nil && v["sent_at"] != nil && fmt.Sprint(v["sent_at"]) > fmt.Sprint(conversation["archived_at"]) {
+			return false
+		}
 
 		return conversation["id"] == v["conversation_id"] && slices.Contains(people, fmt.Sprint(v["employee_id"])) && fmt.Sprint(conversation["created_at"]) <= fmt.Sprint(v["created_at"])
 	case "fulfillment_deliveries":

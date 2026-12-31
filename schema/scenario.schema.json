@@ -92,6 +92,8 @@
                         "organization.timezone",
                         "department.name",
                         "employee.email",
+                        "employee.title",
+                        "business.text",
                         "invoice.total",
                         "invoice.quantity",
                         "invoice.unit_price"

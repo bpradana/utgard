@@ -1,6 +1,7 @@
 package utgard
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -38,8 +39,9 @@ type (
 
 // Event reports the outcome of a matched request without raw request data.
 type Event struct {
-	ClientRef string
-	Behavior  Behavior
+	JourneyExpires time.Time
+	ClientRef      string
+	Behavior       Behavior
 
 	Step        string
 	Parent      string
@@ -167,7 +169,17 @@ func WithGenerator(n string, g Generator) Option {
 }
 
 // WithRenderer registers an encoder under an exact media type.
-func WithRenderer(n string, r Renderer) Option { return func(e *Engine) { e.renderers[n] = r } }
+func WithRenderer(n string, r Renderer) Option {
+	return func(e *Engine) {
+		e.renderers[n] = r
+		switch n {
+		case "application/json":
+			e.customJSON = true
+		case "text/plain":
+			e.customText = true
+		}
+	}
+}
 
 // WithObserver sets the event sink. Use Multi to combine sinks.
 func WithObserver(v Observer) Option { return func(e *Engine) { e.observer = v } }
@@ -204,6 +216,18 @@ func New(opts ...Option) (*Engine, error) {
 
 	for _, o := range opts {
 		o(e)
+	}
+
+	for name, render := range e.renderers {
+		if render == nil || name == "" {
+			return nil, fmt.Errorf("invalid renderer %q", name)
+		}
+	}
+
+	for name, generate := range e.generators {
+		if generate == nil || name == "" {
+			return nil, fmt.Errorf("invalid generator %q", name)
+		}
 	}
 
 	b := e.budget
@@ -407,8 +431,9 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 
 		return r
 	}, m.UserAgent[:min(128, len(m.UserAgent))])
-	ev := Event{ClientID: id, Kind: "rate_limited", Timestamp: start.UTC(), Method: strings.Clone(r.Method), UserAgent: strings.Clone(strings.TrimSpace(agent))}
+	ev := Event{ClientID: id, Kind: "rate_limited", Timestamp: e.now().UTC(), Method: observedMethod(r.Method), UserAgent: strings.Clone(strings.TrimSpace(agent))}
 	out = e.response(429)
+	finished := false
 
 	defer func() {
 		if recover() != nil {
@@ -417,7 +442,9 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 			ev.Kind = "render_failed"
 		}
 
-		e.finish(r, &out)
+		if !finished {
+			e.finish(r, &out)
+		}
 
 		if out.Status >= 500 && ev.Kind != "link_store_failed" {
 			ev.Kind = "render_failed"
@@ -566,6 +593,7 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 		ev.Kind = "discovery"
 	}
 
+	ev.JourneyExpires = time.Unix(s.Exp, 0).UTC()
 	ev.Journey = s.ID
 	ev.From = s.From
 	ev.Parent = s.Parent
@@ -596,19 +624,15 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 		}
 	}
 
-	if e.tokens[s.N] && s.R == e.catalog[s.N].Spec.Entry && r.Method == "GET" {
-		if token := e.issue(ctx, s, id); token != "" {
-			rec.Fields["api_key"] = token
-		}
-	}
-
-	mime := strings.TrimSpace(strings.SplitN(r.Accept, ",", 2)[0])
-	if e.renderers[mime] == nil {
-		mime = "application/json"
-	}
-
+	mime := e.mediaType(r.Accept)
 	if path.Base(r.Path) == "openapi.json" {
 		mime = "application/vnd.oai.openapi+json"
+	}
+
+	var token string
+	if e.tokens[s.N] && s.R == e.catalog[s.N].Spec.Entry && r.Method == "GET" && id != "" && mime != "application/vnd.oai.openapi+json" {
+		token = e.credential(s, id)
+		rec.Fields["api_key"] = token
 	}
 
 	body, err := e.renderers[mime](rec)
@@ -622,6 +646,35 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 	out.Status = 200
 	out.Body = body
 	out.ContentType = mime
+
+	if token == "" {
+		return
+	}
+
+	// A response hook can suppress the credential or turn success into an error.
+	e.finish(r, &out)
+
+	finished = true
+
+	if out.Status != 200 || !bytes.Contains(out.Body, []byte(token)) || e.issue(ctx, s, id) != "" {
+		return
+	}
+
+	if e.customize != nil {
+		// Do not repeat a host hook or leak a credential we could not register.
+		out = e.response(503)
+		return
+	}
+
+	delete(rec.Fields, "api_key")
+
+	body, err = e.renderers[mime](rec)
+	if err != nil || len(body) > e.budget.MaxResponseBytes || bytes.Contains(body, []byte(token)) {
+		out = e.response(503)
+		return
+	}
+
+	out.Body = body
 
 	return
 }
@@ -674,23 +727,12 @@ func (e *Engine) record(s state, ev *Event, link func(state) string) Record {
 		}
 	}
 
-	rec.Links["next"] = link(next)
+	if e.hasNext(s) {
+		rec.Links["next"] = link(next)
+	}
 
-	if resource.Entity != "" && !persistentEntity(resource.Entity) {
-		recent := s
-		recent.Edge = "recent"
-
-		recent.Day = time.Unix(s.At, 0).UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour).Unix()
-		if s.Day == 0 {
-			rec.Links["recent"] = link(recent)
-		} else {
-			recent.Edge = "previous_day"
-
-			recent.Day = s.Day - 86400
-			if recent.Day >= e.established.Unix() {
-				rec.Links["previous_day"] = link(recent)
-			}
-		}
+	if recent, ok := e.older(s); ok {
+		rec.Links[recent.Edge] = link(recent)
 	}
 
 	for k, v := range resource.Relations {
@@ -730,7 +772,8 @@ func (e *Engine) record(s state, ev *Event, link func(state) string) Record {
 			other := s
 			other.N, other.R = n, k
 			other.Page = e.entityIndex(resource.Entity, e.catalog[n].Spec.Resources[k].Entity, s.Page)
-			rec.Links[n+"."+k] = link(other)
+			other.Edge = n + "." + k
+			rec.Links[other.Edge] = link(other)
 		}
 	}
 

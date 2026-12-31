@@ -187,7 +187,7 @@ func TestTokenPressure(t *testing.T) {
 
 func TestShortReferences(t *testing.T) {
 	store := newMemory(10000)
-	a, b := engine(t, WithLinkStore(store)), engine(t, WithLinkStore(store))
+	a, b := engine(t, WithLinkStore(store), WithScenarios("messaging")), engine(t, WithLinkStore(store), WithScenarios("messaging"))
 	get := func(e *Engine, path string) Record {
 		out, _ := e.HandleWithMetadata(t.Context(), Request{Method: "GET", Path: path}, Metadata{ClientID: "one"})
 

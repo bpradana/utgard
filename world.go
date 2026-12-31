@@ -127,7 +127,7 @@ func (e *Engine) Organization() Organization {
 	return o
 }
 
-var worldGenerators = []string{"office.name", "business.unit", "employee.role", "employee.manager", "business.partner", "team.name", "location.name", "organization.name", "organization.currency", "organization.timezone", "department.name", "employee.email", "invoice.total", "invoice.quantity", "invoice.unit_price"}
+var worldGenerators = []string{"employee.title", "business.text", "office.name", "business.unit", "employee.role", "employee.manager", "business.partner", "team.name", "location.name", "organization.name", "organization.currency", "organization.timezone", "department.name", "employee.email", "invoice.total", "invoice.quantity", "invoice.unit_price"}
 
 func (e *Engine) initWorld() error {
 	if e.orgErr != nil {
@@ -200,6 +200,15 @@ func (e *Engine) initWorld() error {
 		if day < 0 || day > 6 {
 			return fmt.Errorf("invalid working day")
 		}
+	}
+
+	first := e.established
+	for !e.workingDay(first) {
+		first = first.AddDate(0, 0, 1)
+	}
+
+	if time.Date(first.Year(), first.Month(), first.Day(), o.EndHour, 0, 0, 0, e.zone).Add(3 * time.Hour).After(e.reference) {
+		return fmt.Errorf("calendar needs a completed workday before the reference time")
 	}
 
 	for _, names := range [][]string{o.Teams, o.Locations} {
@@ -318,18 +327,9 @@ func createdAt(at int64, x uint64) string {
 func (e *Engine) fields(s state) map[string]string {
 	r := e.catalog[s.N].Spec.Resources[s.R]
 
-	if r.Entity == "employee" {
-		s.Page %= uint64(max(1, e.org.Employees))
-	}
-
-	if r.Entity == "department" {
-		s.Page %= uint64(len(e.org.Departments))
+	if persistentEntity(r.Entity) {
 		s.Day = 0
-	}
-
-	if r.Entity == "organization" {
-		s.Page = 0
-		s.Day = 0
+		s.Page = e.entityIndex(r.Entity, r.Entity, s.Page)
 	}
 
 	fields := make(map[string]string, len(r.Fields))
@@ -402,6 +402,18 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 		return e.org.Name + " " + e.org.Locations[index%uint64(len(e.org.Locations))]
 	case "business.partner":
 		return e.org.Profile + " " + e.generators["faker.company"](fieldSeed(seed, entity, index, "partner"))
+	case "employee.title":
+		department := e.org.Departments[(index/6)%uint64(len(e.org.Departments))]
+		switch employeeRole(index) {
+		case "director":
+			return "Director of " + department
+		case "lead":
+			return department + " Lead"
+		default:
+			return department + " " + []string{"Analyst", "Specialist", "Coordinator", "Associate"}[index%4]
+		}
+	case "business.text":
+		return businessText(entity, fieldSeed(seed, entity, index, key))
 	case "employee.role":
 		return employeeRole(index)
 	case "employee.manager":
