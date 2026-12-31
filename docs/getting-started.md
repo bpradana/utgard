@@ -1,54 +1,39 @@
-# Follow your first journey
+# Follow your first conversation
 
-[Install the CLI](../README.md#try-the-cli), then start a messaging demo.
+You'll open a fictional conversation, read a message and check that the two records agree. All you need is a checkout, Go 1.25 or later, and a browser.
 
-```sh
-utgard serve --scenario messaging
-```
+## Start the demo
 
-## Follow a live link
-
-Open [the demo](http://127.0.0.1:9080/api/admin) in a browser. You should see a heading called **conversations**, a few generated fields and links below them.
-
-1. Note the conversation ID.
-2. Click **next**. The ID changes because you opened another conversation.
-3. Refresh the page. The ID stays the same because you reused the same encrypted link.
-4. Click **messages** to open a message from this scenario.
-
-A **journey** begins when you open `/api/admin` and continues as you follow its links. Opening that address again starts a new journey. Restarting the demo invalidates previous links.
-
-## Inspect the JSON
-
-Keep the server running. In another terminal, request the same entry path with curl.
+Run this from the repository root in a POSIX shell. Leave the terminal open. A quiet terminal is normal.
 
 ```sh
-curl -fsS http://127.0.0.1:9080/api/admin
+GOWORK=off go run ./cmd/utgard serve --scenario messaging
 ```
 
-| Field | Expected value |
-|---|---|
-| `resource` | `conversations` |
-| `fields` | Generated values such as the conversation ID |
-| `links` | Paths on this server, including `messages` and `next` |
+Open [http://127.0.0.1:9080/api/admin](http://127.0.0.1:9080/api/admin). The path is a decoy. The demo deliberately serves fictional conversations there.
 
-## Check the boundary
+1. Find `id` in the conversation. Remember the last few characters.
+2. Select **messages**. Compare `conversation_id` with the ID you just saw. The sender's `employee_id` should also appear in the conversation's `participants`.
+3. Select **parent**. The original conversation returns.
+4. Choose **next**. The ID changes. Refresh this page and check that the new ID stays the same.
+
+You've followed a **journey**, a sequence of visits connected by links. A fresh visit to the entry path starts another journey, even when the first record looks familiar.
+
+## Check what else the server handles
+
+In another terminal, try these requests.
 
 ```sh
-curl -I http://127.0.0.1:9080/api/admin
-curl -i http://127.0.0.1:9080/api/v0/resources/invalid
-curl -i http://127.0.0.1:9080/health
+base=http://127.0.0.1:9080
+curl -i "$base/api/admin"
+curl -I "$base/api/admin"
+curl -i -X POST "$base/api/admin"
+curl -i "$base/api/v0/resources/bad"
+curl -i "$base/health"
 ```
 
-Expect a successful HEAD without a body and two 404 responses. The demo has no health endpoint. In the [Go example](../examples/nethttp/main.go), the application handles `/health` and returns 204.
+Expect JSON with status 200, a 200 with no body, a 405 allowing GET and HEAD, then two 404s. The first 404 comes from an invalid link. The demo has no health handler, which explains the second.
 
-Stop the server with Ctrl-C.
+Stop the server with Ctrl-C. To inspect a single record offline, use `GOWORK=off go run ./cmd/utgard preview --scenario messaging --seed demo`. Preview links belong to that run.
 
-## Inspect a response without a listener
-
-```sh
-utgard preview --scenario messaging --seed demo
-```
-
-The seed lets you reproduce the same example data. To follow links, use a response from the running server. The preview encrypts its links with a different key.
-
-Next, [add Utgard to your service](integration.md) or [build a scenario](scenarios.md).
+**Next** — [Run the Go example](integration.md) and see why its health check succeeds.

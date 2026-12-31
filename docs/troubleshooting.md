@@ -1,24 +1,32 @@
-# Troubleshooting
-
-| Symptom | First check | Recovery |
-|---|---|---|
-| Module lookup goes to GitHub during local development | Run `go env GOWORK` from the failing directory | Use the correct workspace and local version replacement in [development setup](../CONTRIBUTING.md) |
-| Only the core tests ran | Look for the five adapter package names | Run `mise run test` from the repository root |
-| A discovery path returns 401 | Check middleware order and whether the gateway forwards the route | Mount the adapter ahead of authentication on reserved paths and retry in staging |
-| Entry works but next returns 404 | Check for a prefix rewrite, changed key, expired link or mixed pack revisions | Obtain a fresh entry and compare the responding replicas |
-| A custom scenario never appears | Check --dir and --scenario or the explicit WithScenarios selection | Use a unique name and add it to the selection |
-| Validation fails on an unrelated file | The loader reads every supported file in the tree | Point the loader at a dedicated scenario directory |
-| Responses return 429 | Compare rate_limited with host resource use | Investigate traffic volume and concurrency before increasing capacity |
-| Responses return 503 | Check the selected renderer and the largest field values | Reduce output or adjust the byte limit after measuring cost |
-| Alerts rise after rotation | Compare expired and invalid_reference events | Verify that all replicas accept the same previous secret during the transition |
-| Metrics are missing | Check observer wiring, registration errors and the registry used by the scrape endpoint | Use one registered observer for that registry and generate a local discovery event |
+# Troubleshoot Utgard
 
 ## Command not found
 
-If your shell cannot find `utgard` after `go install`, run `go env GOBIN`. Add the printed directory to your shell’s PATH. If the result is empty, run `go env GOPATH` and use the `bin` folder inside the first directory shown. For example, a GOPATH of `/home/sam/go` gives `/home/sam/go/bin`.
+Run `GOWORK=off go run ./cmd/utgard version` from the checkout. If that works, check `go env GOBIN`. When it's empty, the usual installation directory is the first GOPATH entry's `bin` directory. Add the appropriate directory to your PATH and retry `utgard version`.
 
-Open a new terminal and run `utgard version`. If you used `mise run build`, the binary lives in the checkout. Run `./bin/utgard version` there, or use `mise run install-cli` to install it.
+## The example won't start
 
-## Rollback
+- **Module lookup fails for v0.1.0.** Check `go env GOWORK`, `go list -m` and the [local replacement](installation.md). Optional modules require Go 1.26.
+- **Invalid encryption key.** The application must pass the secret explicitly. Check its byte length without printing the value.
+- **Address already in use.** Stop the previous demo. The CLI uses 9080, net/http uses 8080 and the framework examples use 8081.
+- **Unknown field or duplicate scenario.** Point `--dir` at a dedicated scenario directory. Check `metadata.name` against the [built-ins](scenarios/built-in-scenarios.md).
 
-Remove the adapter or disable it in the embedding service, then redeploy. Check an existing authenticated request and confirm discovery paths have reverted to their former behavior. No session tables or database migrations need cleanup. Keep raw links and secrets out of incident reports.
+## A request gives the wrong result
+
+| Symptom | First check |
+|---|---|
+| Unexpected data at admin | Compare CLI and library [defaults](reference/defaults.md). Pick the same scenario explicitly. |
+| Entry gets 401 | Check authentication order and active reauthentication decisions. |
+| Real route gets 403 | Check temporary decisions and shared client IDs. |
+| Entry gets 404 | Inspect `engine.Routes()` and gateway rewrites. |
+| Link gets 404 | Get a new link from this server. Check expiry, keys, prefix and scenario revisions across replicas. |
+| OPTIONS gets 405 | Reserved paths allow GET and HEAD. Review your preflight handling. |
+| 429 | Inspect `BudgetReason` or a throttle decision. [Review limits](operations/resource-limits.md). |
+| 503 | Compare serialized bytes to the response budget and inspect renderer errors. |
+| Browser shows JSON | Check the first Accept value. Try `curl -H 'Accept: text/html' http://127.0.0.1:9080/api/admin`. |
+
+## Nothing shows up in monitoring
+
+The preview server has no event logger. Try the [logging example](integration.md). Zap and Zerolog use Debug for discovery. For notifications check [startup, suppression and delivery](operations/alerting.md). For incomplete paths check [history limits](investigations/history-and-retention.md).
+
+If real traffic changed unexpectedly, [roll back](operations/rollout-and-rollback.md) and repeat the original request.
