@@ -6,3 +6,4 @@ coverage.out
 .mise.local.toml
 .DS_Store
 *.test
+/.idea/
