@@ -8,7 +8,7 @@ Utgard runs inside your Go service and generates records without querying your d
 
 ## Install
 
-In your application module, run `go get github.com/bpradana/utgard@v0.1.0`. To install the optional CLI, run `go install github.com/bpradana/utgard/cmd/utgard@v0.1.0`.
+In your application module, run `go get github.com/bpradana/utgard@v0.2.0`. To install the optional CLI, run `go install github.com/bpradana/utgard/cmd/utgard@v0.2.0`.
 
 ## Try it locally
 

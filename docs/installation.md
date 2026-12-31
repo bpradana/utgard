@@ -2,13 +2,13 @@
 
 Commands here assume a POSIX shell. Check `go version` first. The core and CLI require Go 1.25 or later. Optional modules and the development workspace require Go 1.26 or later.
 
-## Install v0.1.0
+## Install v0.2.0
 
 Run these commands inside your application's Go module. Skip the second line if you only need the library.
 
 ```sh
-go get github.com/bpradana/utgard@v0.1.0
-go install github.com/bpradana/utgard/cmd/utgard@v0.1.0
+go get github.com/bpradana/utgard@v0.2.0
+go install github.com/bpradana/utgard/cmd/utgard@v0.2.0
 ```
 
 Each optional module has its own version. For example, run `go get github.com/bpradana/utgard/adapters/gin@v0.1.0` to use Gin. See the [integration guide](integration.md) to start serving requests.
