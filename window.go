@@ -172,7 +172,7 @@ func (win *window) add(activity Activity, now int64) {
 	win.count(activity, bucket, now)
 
 	attempt := activity.discoveryAttempt()
-	if !attempt && (activity.Status != 200 || activity.Journey == "") {
+	if !attempt && (!pageResponse(activity.Kind, activity.Status) || activity.Journey == "") {
 		return
 	}
 

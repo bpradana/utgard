@@ -204,8 +204,8 @@ func New(opts ...Option) (*Engine, error) {
 		ttl:      24 * time.Hour,
 		budget:   DefaultBudget(),
 
-		catalog:   map[string]pack{},
-		renderers: defaultRenderers(),
+		catalog: map[string]pack{},
+
 		generators: map[string]Generator{
 			"uuid":             uuid,
 			"reference":        func(x uint64) string { return fmt.Sprintf("%012x", x>>16) },
@@ -214,6 +214,7 @@ func New(opts ...Option) (*Engine, error) {
 			timestampGenerator: timestamp,
 		},
 	}
+	e.renderers = e.defaultRenderers()
 	registerFaker(e.generators)
 
 	for _, o := range opts {
@@ -394,7 +395,7 @@ func (e *Engine) processVisit(ctx context.Context, visitState *visit, name strin
 		if recover() != nil {
 			visitState.response.Status = http.StatusInternalServerError
 			visitState.response.Body = nil
-			visitState.event.Kind = "render_failed"
+			visitState.event.Kind = eventRenderFailed
 		}
 
 		if !visitState.finished {
@@ -425,7 +426,7 @@ func (e *Engine) visitEvent(r Request, metadata Metadata, id string) Event {
 func (e *Engine) completeVisit(ctx context.Context, current *visit) {
 	ev, out, r := &current.event, &current.response, current.request
 	if out.Status >= 500 && ev.Kind != eventLinkStoreFailed {
-		ev.Kind = "render_failed"
+		ev.Kind = eventRenderFailed
 	}
 
 	ev.Status = out.Status
@@ -682,7 +683,7 @@ func (e *Engine) renderVisit(s state, v *visit, rec Record) string {
 	body, err := e.renderers[mime](rec)
 	if err != nil || len(body) > e.budget.MaxResponseBytes {
 		out.Status = 503
-		ev.Kind = "render_failed"
+		ev.Kind = eventRenderFailed
 
 		return ""
 	}

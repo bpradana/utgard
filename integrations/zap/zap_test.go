@@ -29,3 +29,18 @@ func TestLog(t *testing.T) {
 		t.Fatal("log fields")
 	}
 }
+
+func TestStorageFailures(t *testing.T) {
+	t.Parallel()
+
+	core, logs := observer.New(zap.ErrorLevel)
+	logger := subject.New(zap.New(core))
+
+	for _, kind := range []string{"link_store_failed", "token_store_failed", "history_failed"} {
+		logger.Observe(t.Context(), hp.Event{Kind: kind})
+
+		if len(logs.TakeAll()) != 1 {
+			t.Fatal(kind)
+		}
+	}
+}

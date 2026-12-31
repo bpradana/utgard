@@ -30,11 +30,11 @@ type Record struct {
 // Renderer encodes a record for one media type. Implementations must be safe for concurrent calls.
 type Renderer func(Record) ([]byte, error)
 
-func defaultRenderers() map[string]Renderer {
+func (e *Engine) defaultRenderers() map[string]Renderer {
 	return map[string]Renderer{
 		fallback:                           func(r Record) ([]byte, error) { return json.Marshal(r) },
 		"text/plain":                       func(r Record) ([]byte, error) { return json.MarshalIndent(r, "", "  ") },
-		"application/vnd.oai.openapi+json": renderOpenAPI,
+		"application/vnd.oai.openapi+json": e.renderOpenAPI,
 		"text/html":                        renderHTML,
 		"application/xml":                  renderXML,
 		"text/csv":                         renderCSV,
@@ -173,24 +173,51 @@ func renderHTML(rec Record) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-func renderOpenAPI(r Record) ([]byte, error) {
-	paths := map[string]any{}
+func (e *Engine) renderOpenAPI(record Record) ([]byte, error) {
+	type object = map[string]any
 
-	for label, u := range r.Links {
-		responses := map[string]any{"200": map[string]string{"description": r.Resource}}
-		paths[u] = map[string]any{"get": map[string]any{"operationId": label, "responses": responses}}
+	paths := object{}
+	response := object{"description": "OK"}
+
+	doc := object{
+		"openapi": "3.0.3",
+		"info":    map[string]string{"title": e.org.Name + " API", "version": "1.0"},
+		"paths":   paths,
+	}
+	if !e.customJSON {
+		doc["components"] = object{"schemas": object{"Record": e.recordSchema()}}
+		response["content"] = object{fallback: object{"schema": object{"$ref": "#/components/schemas/Record"}}}
 	}
 
-	body, err := json.Marshal(map[string]any{
-		"openapi": "3.0.3",
-		"info":    map[string]string{"title": "API", "version": "1.0"},
-		"paths":   paths,
-	})
+	for label, url := range record.Links {
+		paths[url] = object{"get": object{"operationId": label, "responses": object{"200": response}}}
+	}
+
+	body, err := json.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("render OpenAPI: %w", err)
 	}
 
 	return body, nil
+}
+
+func (e *Engine) recordSchema() map[string]any {
+	type object = map[string]any
+
+	const schemaType = "type"
+
+	fields := object{schemaType: "object", "additionalProperties": true}
+	links := object{schemaType: "object", "additionalProperties": object{schemaType: "string"}}
+	properties := object{"resource": object{schemaType: "string"}, "fields": fields, "links": links}
+
+	switch e.responseProfile {
+	case dataProfile:
+		properties = object{dataProfile: fields, "links": links}
+	case resultProfile:
+		properties = object{resultProfile: fields, "navigation": links}
+	}
+
+	return object{schemaType: "object", "properties": properties}
 }
 
 func csvValue(v string) string {

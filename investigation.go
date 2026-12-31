@@ -395,17 +395,24 @@ func (e *Engine) ClientSummary(ctx context.Context, id string) (ClientSummary, e
 	return current, errors.Join(err, measureErr)
 }
 
+const eventRenderFailed = "render_failed"
+
+// A response hook can map an internal failure to HTTP 200 without delivering a page.
+func pageResponse(kind string, status int) bool {
+	return status == http.StatusOK && kind != eventRenderFailed && kind != eventLinkStoreFailed
+}
+
 func (e *Engine) track(ctx context.Context, event *Event) {
+	if event.Method == http.MethodHead || !pageResponse(event.Kind, event.Status) {
+		event.Offered = nil
+	}
+
 	if event.ClientID == "" {
 		return
 	}
 
 	// Use the completed response time for history, live counters and replay.
 	completed := e.now().UTC()
-
-	if event.Method == http.MethodHead || event.Status != 200 {
-		event.Offered = nil
-	}
 
 	event.ClientRef = e.ClientRef(event.ClientID)
 

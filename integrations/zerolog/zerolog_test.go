@@ -37,3 +37,20 @@ func BenchmarkObserve(b *testing.B) {
 		l.Observe(b.Context(), hp.Event{Kind: "discovery"})
 	}
 }
+
+func TestStorageFailures(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	logger := subject.New(zerolog.New(&buf).Level(zerolog.ErrorLevel))
+
+	for _, kind := range []string{"link_store_failed", "token_store_failed", "history_failed"} {
+		buf.Reset()
+		logger.Observe(t.Context(), hp.Event{Kind: kind})
+
+		if !strings.Contains(buf.String(), kind) {
+			t.Fatal(kind)
+		}
+	}
+}

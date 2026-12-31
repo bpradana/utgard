@@ -206,3 +206,42 @@ func TestLateWindowUpdate(t *testing.T) {
 		t.Fatal(s, writer.Interests)
 	}
 }
+
+func TestAnonymousUndeliveredOffers(t *testing.T) {
+	t.Parallel()
+
+	e := engine(t)
+
+	for _, event := range []Event{
+		{Method: methodHead, Status: 200},
+		{Method: "GET", Status: 503},
+		{Method: "GET", Status: 200, Kind: eventLinkStoreFailed},
+	} {
+		event.Offered = []string{"messaging"}
+		e.track(t.Context(), &event)
+		requireEqual(t, len(event.Offered), 0)
+	}
+}
+
+func TestFailureMappedToSuccess(t *testing.T) {
+	t.Parallel()
+
+	e := engine(t, WithPreset(enterpriseProfile),
+		WithRenderer("application/x-test-failure", func(Record) ([]byte, error) { return nil, testError("unavailable") }),
+		WithResponseHook(func(_ Request, response *Response) { response.Status = 200 }),
+	)
+	first := request(t, e, adminPath)
+	response, _ := e.HandleWithMetadata(t.Context(),
+		Request{"GET", first.Links[nextEdge], "application/x-test-failure"}, Metadata{ClientID: testClient})
+	requireEqual(t, response.Status, 200)
+
+	report, err := e.Investigate(t.Context(), testClient)
+	requireOK(t, err)
+	requireEqual(t, report.Summary.Requests, 1)
+	requireEqual(t, len(report.Activity), 1)
+	requireEqual(t, report.Activity[0].Kind, eventRenderFailed)
+	requireEqual(t, len(report.Activity[0].Offered), 0)
+	requireEqual(t, report.Summary.MaximumDepth, 0)
+	requireEqual(t, len(report.Journeys), 0)
+	requireEqual(t, len(report.Summary.Feedback), 0)
+}

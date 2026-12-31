@@ -1,6 +1,7 @@
 package utgard
 
 const (
+	exportsScenario  = "exports"
 	adminPath        = "/api/admin"
 	configPath       = "/api/config"
 	invalidValue     = "invalid"

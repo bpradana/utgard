@@ -18,7 +18,7 @@ func New(logger zerolog.Logger) hp.Observer {
 			level = zerolog.DebugLevel
 		case "deep_exploration", "rate_limited", "honeytoken_used":
 			level = zerolog.WarnLevel
-		case "render_failed", "state_failed":
+		case "render_failed", "state_failed", "link_store_failed", "token_store_failed", "history_failed":
 			level = zerolog.ErrorLevel
 		}
 

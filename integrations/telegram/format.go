@@ -217,7 +217,7 @@ func describeKind(alert alerts.Alert) (string, string) {
 		return "Resource budget exhausted", fmt.Sprintf("Utgard rejected %s over %s due to %s.",
 			quantity(alert.Count, "request"), duration(alert.Window), clean(alert.Reason, 64))
 	case "failure":
-		return "Engine failure", "Utgard could not render a response (" + clean(alert.Reason, 64) + ")."
+		return "Engine failure", "Utgard could not prepare a response (" + clean(alert.Reason, 64) + ")."
 	default:
 		return "Activity detected", "Review the recorded event."
 	}

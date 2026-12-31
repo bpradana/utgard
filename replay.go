@@ -76,7 +76,7 @@ func (e *Engine) Replay(id string, rows []Activity, at time.Time) Investigation 
 
 func (activity *Activity) isJourneyStep() bool {
 	return activity.Journey != "" && activity.Kind != eventTokenUsed && activity.Method != http.MethodHead &&
-		activity.Status == 200
+		pageResponse(activity.Kind, activity.Status)
 }
 
 func (result *Investigation) advance(activity Activity, byID map[string]int, steps map[string]bool) {

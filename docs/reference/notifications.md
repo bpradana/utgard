@@ -54,7 +54,7 @@ Examples use default thresholds. Client totals cover 15 minutes even when the tr
 | honeytoken_used | 🔴 Critical | One synthetic credential submitted | Issuing journey |
 | cross_client_credential | 🔴 Critical | Issuer and submitter references differ | Both histories and recent identity changes |
 
-Discovery, first exploration and deep alerts use their own [notification rules](../operations/alerting.md). A deep alert reports the triggering journey's depth and configured alert threshold. Operational traffic summaries default to Warning. Budget summaries and rendering failures default to High.
+Discovery, first exploration and deep alerts use their own [notification rules](../operations/alerting.md). A deep alert reports the triggering journey's depth and configured alert threshold. Operational traffic summaries default to Warning. Budget summaries, rendering failures and link storage failures default to High.
 
 ## When a credential changes hands
 

@@ -18,7 +18,7 @@ func fakerFields() map[string]func(*gofakeit.Faker) string {
 		"faker.email": func(f *gofakeit.Faker) string {
 			return fmt.Sprintf("member-%012x@example.invalid", f.Uint64()>>16)
 		},
-		"faker.company":          (*gofakeit.Faker).Company,
+		"faker.company":          func(f *gofakeit.Faker) string { return f.LastName() + " & " + f.LastName() },
 		"faker.job_title":        (*gofakeit.Faker).JobTitle,
 		"faker.city":             (*gofakeit.Faker).City,
 		"faker.country":          (*gofakeit.Faker).Country,

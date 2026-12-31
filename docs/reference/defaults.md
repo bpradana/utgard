@@ -2,6 +2,8 @@
 
 The Go engine chooses `minimal`. The CLI starts with `all`. The Go library requires explicit routes. Pass `WithDefaultRoutes()` to reserve the following demo paths, or use `WithRoutes` to choose your own.
 
+With the built-in catalog, the CLI’s `all` preset starts at `analytics`, the first scenario alphabetically. The table shows the Go defaults for `minimal`.
+
 | Request path | Initial scenario |
 |---|---|
 | `/api/admin`, `/api/v0` | organizations |

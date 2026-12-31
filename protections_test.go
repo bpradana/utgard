@@ -290,7 +290,7 @@ func TestRejectedDiscovery(t *testing.T) {
 func TestProfilesAndExpiry(t *testing.T) {
 	t.Parallel()
 
-	for _, profile := range []string{"classic", "result", dataProfile} {
+	for _, profile := range []string{classicProfile, resultProfile, dataProfile} {
 		e := engine(t, WithResponseProfile(profile), WithJourneyReuse(time.Nanosecond))
 		get := func() Record {
 			out, _ := e.HandleWithMetadata(

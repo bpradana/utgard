@@ -18,7 +18,7 @@ func observedMethod(method string) string {
 
 // Prefer the most specific range for each representation, then quality and wire order.
 func (e *Engine) mediaType(accept string) string {
-	if accept == "" || len(accept) > 8192 || strings.Count(accept, ",") >= 32 {
+	if accept == "" || len(accept) > 8192 {
 		return fallback
 	}
 
@@ -28,7 +28,7 @@ func (e *Engine) mediaType(accept string) string {
 
 	matches := map[string]preference{}
 
-	e.rankMedia(accept, matches)
+	e.rankMedia(mediaRanges(accept), matches)
 
 	return bestMedia(matches)
 }
@@ -99,8 +99,8 @@ func (p preference) preferred(key, best string, current preference) bool {
 	return key == fallback || best != fallback && key < best
 }
 
-func (e *Engine) rankMedia(accept string, matches map[string]preference) {
-	for order, part := range strings.Split(accept, ",") {
+func (e *Engine) rankMedia(ranges []string, matches map[string]preference) {
+	for order, part := range ranges {
 		name, quality, ok := parsePreference(part)
 		if !ok {
 			continue
@@ -113,4 +113,32 @@ func (e *Engine) rankMedia(accept string, matches map[string]preference) {
 			}
 		}
 	}
+}
+
+// Quoted parameter values may contain commas and escaped quotes.
+func mediaRanges(accept string) []string {
+	const limit = 32
+
+	var parts []string
+
+	start := 0
+	quoted := false
+
+	for pos := 0; pos < len(accept); pos++ {
+		switch {
+		case quoted && accept[pos] == '\\':
+			pos++
+		case accept[pos] == '"':
+			quoted = !quoted
+		case !quoted && accept[pos] == ',':
+			parts = append(parts, accept[start:pos])
+			if len(parts) >= limit {
+				return nil
+			}
+
+			start = pos + 1
+		}
+	}
+
+	return append(parts, accept[start:])
 }

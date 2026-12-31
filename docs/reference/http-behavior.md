@@ -25,7 +25,7 @@ Accept negotiation combines repeated fields, ignores media type case and support
 | `text/html` | Escaped field data and clickable links |
 | `application/xml` | Named field and link elements |
 | `text/csv` | Key-value rows with spreadsheet formula protection |
-| `application/vnd.oai.openapi+json` | OpenAPI 3.0.3 with links represented as GET paths |
+| `application/vnd.oai.openapi+json` | OpenAPI 3.0.3 with links represented as GET paths and a record schema for built-in JSON profiles |
 
 The Go library chooses a stable JSON profile using the organization seed. Read `engine.ResponseProfile()` or select one with `WithResponseProfile("classic")`. Classic includes `resource`, `fields` and `links`. Data uses `data` and `links`. Result uses `result` and `navigation`. A custom renderer takes priority.
 

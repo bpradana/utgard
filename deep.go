@@ -113,7 +113,9 @@ func (e *Engine) validBusiness(s state, entity string, values map[string]any) bo
 	row := businessRow{engine: e, view: s, fields: values}
 
 	switch entity {
-	case entityEmployee, "devices_devices", "email_threads", entityMessagingConversations, entityMessagingMessages:
+	case entityHRReviews, entityHRBenefits, entityEmailInboxes, entityEmailThreads, entityEmailDrafts:
+		return row.validPersonnel(entity)
+	case entityEmployee, "devices_devices", entityMessagingConversations, entityMessagingMessages:
 		return row.validPeople(entity)
 	case entityInvoice,
 		"reconciliation_statements",
@@ -199,6 +201,49 @@ func (row businessRow) validConversation() bool {
 		slices.Contains(people, fmt.Sprint(inbox["employee_id"]))
 }
 
+func (row businessRow) validPersonnel(entity string) bool {
+	employee := row.lookup("hr", "employees", row.view.Page)
+	if employee["id"] != row.fields["employee_id"] || !orderedTimes(employee["created_at"], row.fields["created_at"]) {
+		return false
+	}
+
+	if end, ok := employee["terminated_at"].(string); ok && !row.beforeDeparture(entity, end) {
+		return false
+	}
+
+	switch entity {
+	case entityEmailThreads:
+		inbox := row.lookup("email", "inboxes", row.view.Page)
+
+		return row.validThread() && orderedTimes(inbox["created_at"], row.fields["created_at"])
+	case entityEmailDrafts:
+		thread := row.lookup("email", "threads", row.view.Page)
+
+		return orderedTimes(thread["created_at"], row.fields["created_at"])
+	}
+
+	return true
+}
+
+func (row businessRow) beforeDeparture(entity, end string) bool {
+	if fmt.Sprint(row.fields["created_at"]) >= end {
+		return false
+	}
+
+	switch entity {
+	case entityHRReviews:
+		return row.fields["status"] == statusCompleted &&
+			orderedTimes(row.fields["created_at"], row.fields["completed_at"]) &&
+			fmt.Sprint(row.fields["completed_at"]) < end
+	case entityEmailInboxes:
+		return row.fields["status"] == "disabled"
+	case entityEmailDrafts:
+		return row.fields["status"] == "draft"
+	}
+
+	return true
+}
+
 func (row businessRow) validThread() bool {
 	people, ok := row.fields["participants"].([]string)
 	if !ok {
@@ -240,8 +285,6 @@ func (row businessRow) validPeople(entity string) bool {
 		return row.validDevice()
 	case entityMessagingConversations:
 		return row.validConversation()
-	case "email_threads":
-		return row.validThread()
 	case entityMessagingMessages:
 		return row.validMessage()
 	}
@@ -394,7 +437,7 @@ func (row businessRow) validDelivery(entity string) bool {
 		return row.validWorkspace()
 	case entityProjectsIssues, entityProjectsMilestones:
 		return row.validProject()
-	case "exports_exports", "exports_jobs", "exports_files":
+	case entityExports, entityExportJobs, entityExportFiles:
 		return row.validExport()
 	case entityDeploymentsRollouts:
 		return row.validRollout()

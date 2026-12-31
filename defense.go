@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -246,6 +247,7 @@ func (e *Engine) respondToAction(ctx context.Context, r Request, action Action) 
 		out = e.response(403)
 	case Reauthenticate:
 		out = e.response(401)
+		ensureChallenge(out.Headers)
 	case Throttle:
 		out = e.response(429)
 		out.Headers["Retry-After"] = "1"
@@ -278,4 +280,15 @@ func (e *Engine) delayAction(ctx context.Context, r Request) (Response, bool) {
 	}
 
 	return Response{}, false
+}
+
+func ensureChallenge(headers map[string]string) {
+	const challenge = "WWW-Authenticate"
+	for key := range headers {
+		if strings.EqualFold(key, challenge) {
+			return
+		}
+	}
+
+	headers[challenge] = "Bearer"
 }

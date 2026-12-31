@@ -72,6 +72,8 @@ worker, err := alerts.New(alerts.Config{
 
 This omits routine first touches, silences repeated traversal and gives enumeration reserved capacity. To select specific signals, set `AllowedSignals` to a slice of signal names. An empty slice allows all. Disabled names always win. The minimum applies after overrides. Unknown names and invalid levels fail at startup.
 
+Rendering and link storage failures raise separate High alerts. Each cooldown groups failures by status, scenario and resource. Zap and Zerolog log link, token and history storage failures at Error level.
+
 Signal lists leave operational alerts alone. The minimum severity applies to those alerts too. Filtering happens before cooldowns and delivery quotas. Traffic totals count matched requests even when their alerts are filtered. Status-zero events such as history errors do not increment request totals. Investigations and active responses are independent.
 
 ## Delivery under load

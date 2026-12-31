@@ -35,10 +35,10 @@ func TestRouteStability(t *testing.T) {
 
 	localDecoy := engine(t, WithPreset("all"), WithContinuationPath("records"))
 	for path, want := range map[string]string{
-		"admin":   decoy.names[0],
-		"config":  "configuration",
-		"backups": "backups",
-		"exports": "exports",
+		"admin":         decoy.names[0],
+		"config":        "configuration",
+		"backups":       "backups",
+		exportsScenario: exportsScenario,
 	} {
 		first := request(t, decoy, "/api/"+path)
 
@@ -311,6 +311,10 @@ func TestResponseDecisions(t *testing.T) {
 			out, ok := e.HandleWithMetadata(t.Context(), Request{"POST", path, ""}, m)
 			require(t, ok, action, path, out)
 			requireEqual(t, out.Status, status)
+
+			if action == Reauthenticate {
+				requireEqual(t, out.Headers["WWW-Authenticate"], "Bearer")
+			}
 		}
 
 		{

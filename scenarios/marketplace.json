@@ -12,6 +12,9 @@
           "id": {
             "generator": "uuid"
           },
+          "name": {
+            "generator": "faker.company"
+          },
           "reference": {
             "generator": "reference"
           },

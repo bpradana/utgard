@@ -1,6 +1,12 @@
 package utgard
 
 const (
+	entityExports                 = "exports_exports"
+	entityExportJobs              = "exports_jobs"
+	statusCompleted               = "completed"
+	entityExportFiles             = "exports_files"
+	classicProfile                = "classic"
+	resultProfile                 = "result"
 	authorizationHeader           = "Authorization"
 	commerceProfile               = "commerce"
 	dataProfile                   = "data"

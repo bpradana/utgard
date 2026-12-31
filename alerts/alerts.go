@@ -289,8 +289,13 @@ func (e *Engine) Observe(_ context.Context, event hp.Event) {
 	event.Signals, event.Offered = nil, nil
 
 	notice := notification{engine: e, event: event, evidence: measurements, client: client}
-	notice.firstFollow()
-	notice.notifyEvent(rejectedEntry)
+	if event.Kind == "render_failed" || event.Kind == "link_store_failed" {
+		notice.failure()
+	} else {
+		notice.firstFollow()
+		notice.notifyEvent(rejectedEntry)
+	}
+
 	notice.behavior(signals)
 }
 
@@ -383,17 +388,27 @@ func (notice *notification) notifyEvent(rejectedEntry bool) {
 		}
 
 		notice.notify(sig, event.Kind, string(sig)+":"+event.Journey+":"+client, policy.DiscoveryCooldown)
-	case event.Kind == "render_failed":
-		alert := Alert{
-			Kind: "failure", Severity: High,
-			Guidance: "Check the renderer, response size and recent scenario changes.",
-			Reason:   fmt.Sprintf("HTTP %d", event.Status), Event: event,
-		}
-		e.enqueue(pending{alert, fmt.Sprintf("error:%d:%s:%s", event.Status, event.Scenario,
-			event.Resource), policy.FailureCooldown})
 	case notice.deep():
 		notice.notify(signalDepth, "deep", "journey:"+event.Journey, policy.DepthCooldown)
 	}
+}
+
+func (notice *notification) failure() {
+	event := notice.event
+	alert := Alert{
+		Kind: "failure", Severity: High,
+		Guidance: "Check the renderer, response size and recent scenario changes.",
+		Reason:   fmt.Sprintf("HTTP %d", event.Status), Event: event,
+	}
+
+	key := fmt.Sprintf("error:%d:%s:%s", event.Status, event.Scenario, event.Resource)
+	if event.Kind == "link_store_failed" {
+		alert.Guidance = "Check link storage availability, latency and capacity."
+		alert.Reason = "link storage, " + alert.Reason
+		key = "links:" + key
+	}
+
+	notice.engine.enqueue(pending{alert, key, notice.engine.cfg.Policy.FailureCooldown})
 }
 
 func (notice *notification) behavior(signals []hp.Signal) {

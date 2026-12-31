@@ -628,3 +628,29 @@ func testEngine(t *testing.T, cfg Config) *Engine {
 
 	return engine
 }
+
+func TestFailureDoesNotClaimFollow(t *testing.T) {
+	t.Parallel()
+
+	e := testEngine(t, Config{Notifiers: []Notifier{&fake{}}})
+	now := time.Now()
+
+	event := hp.Event{Journey: "journey", Method: "GET", Depth: 10, Status: 200}
+	for _, kind := range []string{"render_failed", "link_store_failed"} {
+		event.Kind = kind
+
+		e.evaluate(t.Context(), event, now)
+		e.evaluate(t.Context(), event, now)
+
+		if len(e.queue) != 1 || (<-e.queue).Kind != "failure" {
+			t.Fatal("expected one failure alert", kind)
+		}
+	}
+
+	event.Kind = signalDepth
+	e.evaluate(t.Context(), event, now)
+
+	if len(e.queue) != 2 || (<-e.queue).Signal != signalFollow || (<-e.queue).Signal != signalDepth {
+		t.Fatal("missing first successful follow or deep milestone")
+	}
+}

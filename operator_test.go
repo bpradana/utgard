@@ -209,7 +209,7 @@ func TestOperatorExpiryAtCapacity(t *testing.T) {
 func TestOperatorRendererPrecedence(t *testing.T) {
 	t.Parallel()
 
-	for _, shape := range []string{"classic", dataProfile, "result", "auto"} {
+	for _, shape := range []string{classicProfile, dataProfile, resultProfile, "auto"} {
 		for _, mime := range []string{fallback, "text/plain"} {
 			opts := []Option{
 				WithResponseProfile(shape),
@@ -251,10 +251,13 @@ func TestNegotiationAndMethodBounds(t *testing.T) {
 
 	e := engine(t)
 	for header, want := range map[string]string{
-		"text/html;q=0.1, APPLICATION/XML; charset=utf-8": "application/xml",
-		"application/*;q=0.4, text/plain;q=0.8":           "text/plain",
-		"*/*":                                             fallback,
-		"application/json;q=0, text/csv":                  "text/csv",
+		`text/html; foo="a\",b";q=1, application/json;q=0.1`: "text/html",
+		`text/html; foo="` + strings.Repeat(",", 33) + `"`:   "text/html",
+		strings.Repeat("text/html,", 32) + "text/html":       fallback,
+		"text/html;q=0.1, APPLICATION/XML; charset=utf-8":    "application/xml",
+		"application/*;q=0.4, text/plain;q=0.8":              "text/plain",
+		"*/*":                                                fallback,
+		"application/json;q=0, text/csv":                     "text/csv",
 	} {
 		if got := e.mediaType(header); got != want {
 			t.Errorf("%s got %s", header, got)
@@ -319,5 +322,30 @@ func TestSignalAfterScenarioExpiry(t *testing.T) {
 		"focused_exploration",
 	) {
 		t.Fatal("missed or repeated crossing")
+	}
+}
+
+func TestOpenAPIProfiles(t *testing.T) {
+	t.Parallel()
+
+	for profile, field := range map[string]string{
+		classicProfile: "fields", dataProfile: dataProfile, resultProfile: resultProfile,
+	} {
+		service := engine(t, WithResponseProfile(profile))
+		response, ok := service.Handle(t.Context(), Request{"GET", "/api/v0/openapi.json", fallback})
+		require(t, ok, profile)
+		requireEqual(t, response.Status, 200)
+
+		var spec struct {
+			Components struct {
+				Schemas map[string]struct {
+					Properties map[string]any `json:"properties"`
+				} `json:"schemas"`
+			} `json:"components"`
+		}
+
+		err := json.Unmarshal(response.Body, &spec)
+		require(t, err == nil, err)
+		require(t, spec.Components.Schemas["Record"].Properties[field] != nil, profile)
 	}
 }

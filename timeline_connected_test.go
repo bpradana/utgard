@@ -25,6 +25,8 @@ func TestConnectedWorkflowHistory(t *testing.T) {
 	}
 }
 
+const employeeResource = "employees"
+
 func TestEmploymentTimeline(t *testing.T) {
 	t.Parallel()
 
@@ -101,7 +103,7 @@ func checkEmployment(t *testing.T, e *Engine, at time.Time, index uint64, rate f
 	t.Helper()
 
 	employee := func(when time.Time) map[string]string {
-		return e.fields(state{N: "hr", R: "employees", Page: index, At: when.Unix()})
+		return e.fields(state{N: "hr", R: employeeResource, Page: index, At: when.Unix()})
 	}
 
 	value := employee(at)
@@ -124,4 +126,104 @@ func checkEmployment(t *testing.T, e *Engine, at time.Time, index uint64, rate f
 	require(t, employee(end.Add(-time.Second))["status"] != "terminated", err, value)
 	requireEqual(t, employee(end)["terminated_at"], value["terminated_at"])
 	requireEqual(t, employee(at.AddDate(1, 0, 0))["terminated_at"], value["terminated_at"])
+}
+
+func TestPersonnelHistory(t *testing.T) {
+	t.Parallel()
+
+	rate := 1.0
+	org := Organization{Employees: 5, Workforce: Workforce{TurnoverRate: &rate}, Timezone: "America/New_York"}
+	service := engine(t, WithScenarios("hr"), WithOrganization(org), WithPreviewSeed("demo"))
+
+	for _, resource := range []string{"reviews", "benefits"} {
+		for index := range uint64(32) {
+			view := state{N: "hr", R: resource, Page: index, At: service.reference.Unix()}
+			checkPersonnelHistory(t, service, view)
+		}
+	}
+}
+
+func checkPersonnelHistory(t *testing.T, service *Engine, view state) {
+	t.Helper()
+
+	staff := view
+	staff.R = employeeResource
+	employee := service.fields(staff)
+
+	for range 3 {
+		record := service.fields(view)
+		requireEqual(t, record["employee_id"], employee["id"])
+		require(t, record["created_at"] >= employee["created_at"], employee, record)
+
+		if end := employee["terminated_at"]; end != "" {
+			require(t, record["created_at"] < end, employee, record)
+			require(t, record["completed_at"] < end && record["status"] != "scheduled", employee, record)
+		}
+
+		older, ok := service.older(view)
+		if !ok {
+			break
+		}
+
+		view = older
+	}
+}
+
+func TestMailboxTenure(t *testing.T) {
+	t.Parallel()
+
+	rate := 1.0
+	org := Organization{Employees: 5, Workforce: Workforce{TurnoverRate: &rate}}
+
+	service := engine(t, WithScenarios("email", "hr"), WithOrganization(org), WithPreviewSeed("demo"))
+	for index := range uint64(32) {
+		view := state{N: "email", Page: index, At: service.reference.Unix()}
+		checkMailbox(t, service, view)
+	}
+}
+
+func checkMailbox(t *testing.T, service *Engine, view state) {
+	t.Helper()
+
+	row := businessRow{engine: service, view: view, fields: nil}
+	employee := row.lookup("hr", employeeResource, view.Page)
+	inbox := row.lookup("email", "inboxes", view.Page)
+	thread := row.lookup("email", "threads", view.Page)
+	draft := row.lookup("email", "drafts", view.Page)
+	ordered := orderedTimes(employee["created_at"], inbox["created_at"], thread["created_at"], draft["created_at"])
+	require(t, ordered, inbox, thread, draft)
+
+	if employee["terminated_at"] != nil {
+		requireEqual(t, inbox["status"], "disabled")
+		requireEqual(t, draft["status"], "draft")
+		require(t, orderedTimes(draft["created_at"], employee["terminated_at"]), employee, draft)
+	}
+
+	row.fields = thread
+	require(t, row.validPersonnel(entityEmailThreads), thread)
+	thread["created_at"] = "2000-01-01T00:00:00Z"
+	require(t, !row.validPersonnel(entityEmailThreads), thread)
+}
+
+func TestExportLifecycle(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	service := engine(t, WithPreset("all"), WithReferenceTime(at))
+
+	for index := range uint64(32) {
+		view := state{N: "analytics", R: "datasets", Page: index, At: at.Unix()}
+		requireEqual(t, service.fields(view)["status"], "ready")
+		view.N, view.R = exportsScenario, "files"
+		file := service.fields(view)
+		requireEqual(t, file["status"], "expired")
+
+		for _, resource := range []string{exportsScenario, "jobs"} {
+			view.R = resource
+			row := service.fields(view)
+			requireEqual(t, row["format"], file["format"])
+			requireEqual(t, row["completed_at"], file["created_at"])
+			requireEqual(t, row["dataset_id"], file["dataset_id"])
+		}
+	}
 }

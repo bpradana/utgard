@@ -38,12 +38,13 @@ func (e *Engine) configureProfile() error {
 	}
 
 	if e.responseProfile == "" || e.responseProfile == "auto" {
-		e.responseProfile = []string{"classic", dataProfile, "result"}[fieldSeed(e.worldSeed, "profile", 0, "shape")%3]
+		profiles := [...]string{classicProfile, dataProfile, resultProfile}
+		e.responseProfile = profiles[fieldSeed(e.worldSeed, "profile", 0, "shape")%3]
 	}
 
 	switch e.responseProfile {
-	case "classic":
-	case dataProfile, "result":
+	case classicProfile:
+	case dataProfile, resultProfile:
 		e.setJSONRenderers()
 	default:
 		return fmt.Errorf("%w %q", configError("unknown response profile"), e.responseProfile)
@@ -90,7 +91,7 @@ func (e *Engine) setJSONRenderers() {
 			return json.Marshal(map[string]any{dataProfile: r.Fields, "links": r.Links})
 		}
 
-		return json.Marshal(map[string]any{"result": r.Fields, "navigation": r.Links})
+		return json.Marshal(map[string]any{resultProfile: r.Fields, "navigation": r.Links})
 	}
 	if !e.customJSON {
 		e.renderers[fallback] = render

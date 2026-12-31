@@ -18,7 +18,7 @@ Use a trusted identity for the exemption. The allowlist skips decisions while ob
 
 | Action | Effect on every route covered by middleware |
 |---|---|
-| `Reauthenticate` | 401. Your application owns the sign-in flow. |
+| `Reauthenticate` | 401 with a default `WWW-Authenticate: Bearer` challenge. Use `WithResponseHook` to match your application’s sign-in scheme. |
 | `Throttle` | 429 with `Retry-After: 1` throughout the decision |
 | `Block` | 403 |
 | `Delay` | Wait 2 to under 4 seconds, then continue. Cancellation returns 408. |

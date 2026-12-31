@@ -60,7 +60,7 @@ business:
 func TestCompanyRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	for _, shape := range []string{"classic", dataProfile, "result"} {
+	for _, shape := range []string{classicProfile, dataProfile, resultProfile} {
 		e := engine(
 			t,
 			WithOrganizationSeed("demo"),

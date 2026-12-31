@@ -14,6 +14,8 @@ type eventOffset struct {
 
 func eventOffsets() map[string]eventOffset {
 	return map[string]eventOffset{
+		entityEmailThreads:          {entityEmailInboxes, 1},
+		entityEmailDrafts:           {entityEmailInboxes, 2},
 		"documents_folders":         {entityDocument, 0},
 		"documents_revisions":       {entityDocument, 10},
 		entityEsignatureEnvelopes:   {entityDocument, 20},
@@ -42,9 +44,9 @@ func eventOffsets() map[string]eventOffset {
 		"reporting_reports":         {entityAnalyticsDatasets, 15},
 		"reporting_schedules":       {entityAnalyticsDatasets, 20},
 		"reporting_runs":            {entityAnalyticsDatasets, 25},
-		"exports_exports":           {entityAnalyticsDatasets, 30},
-		"exports_jobs":              {entityAnalyticsDatasets, 31},
-		"exports_files":             {entityAnalyticsDatasets, 35},
+		entityExports:               {entityAnalyticsDatasets, 30},
+		entityExportJobs:            {entityAnalyticsDatasets, 31},
+		entityExportFiles:           {entityAnalyticsDatasets, 35},
 		"collaboration_boards":      {entityCollaborationWorkspaces, 10},
 		"collaboration_tasks":       {entityCollaborationWorkspaces, 15},
 		entityProjectsIssues:        {entityProjectsMilestones, 10},
@@ -72,8 +74,8 @@ func (e *Engine) older(s state) (state, bool) {
 		s.Edge = "previous_day"
 	}
 
-	day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, e.zone).AddDate(0, 0, -1)
-	for !day.Before(e.established) {
+	day, earliest := e.historyBounds(s, entity, day)
+	for !day.Before(earliest) {
 		end := time.Date(day.Year(), day.Month(), day.Day(), e.org.EndHour, 0, 0, 0, e.zone)
 		if e.workingDay(day) && day.Unix() != 0 && end.Add(3*time.Hour).Unix() <= s.At {
 			s.Day = day.Unix()
@@ -86,6 +88,70 @@ func (e *Engine) older(s state) (state, bool) {
 	}
 
 	return s, false
+}
+
+const (
+	entityEmailInboxes = "email_inboxes"
+	entityEmailThreads = "email_threads"
+	entityEmailDrafts  = "email_drafts"
+	entityHRReviews    = "hr_reviews"
+	entityHRBenefits   = "hr_benefits"
+)
+
+func personnelEvent(entity string) bool {
+	switch entity {
+	case entityHRReviews, entityHRBenefits, entityEmailInboxes, entityEmailThreads, entityEmailDrafts:
+		return true
+	}
+
+	return false
+}
+
+func (e *Engine) tenure(s state, index uint64) (time.Time, time.Time) {
+	employee := index % nonnegative(e.org.Employees)
+	hired := e.creation(s, entityEmployee, employee)
+
+	return hired, e.employeeTermination(employee, hired)
+}
+
+func (e *Engine) midnight(at time.Time) time.Time {
+	day := at.In(e.zone)
+
+	return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, e.zone)
+}
+
+func (e *Engine) historyBounds(s state, entity string, day time.Time) (time.Time, time.Time) {
+	earliest := e.established
+	if personnelEvent(entity) {
+		hired, end := e.tenure(s, s.Page)
+		earliest = e.midnight(hired)
+
+		if !end.IsZero() && day.After(end) {
+			day = end
+		}
+	}
+
+	return e.midnight(day).AddDate(0, 0, -1), earliest
+}
+
+// A dated view reached from another resource may fall outside the employee's tenure.
+func (e *Engine) personnelTime(s state, index uint64, at time.Time) time.Time {
+	hired, end := e.tenure(s, index)
+	if !end.IsZero() && !at.Before(e.midnight(end)) {
+		last := e.midnight(end).AddDate(0, 0, -1)
+		for !e.workingDay(last) {
+			last = last.AddDate(0, 0, -1)
+		}
+
+		local := at.In(e.zone)
+		at = time.Date(last.Year(), last.Month(), last.Day(), local.Hour(), local.Minute(), local.Second(), 0, e.zone)
+	}
+
+	if at.Before(hired) {
+		return hired
+	}
+
+	return at
 }
 
 // Related events use a common business date with ordered offsets.
@@ -104,10 +170,13 @@ func (e *Engine) creation(s state, entity string, index uint64) time.Time {
 	offset += offset * time.Duration(variation%25) / percentScale
 	at := e.businessTime(s, eventDays(entity, group, variation), variation)
 
-	// A project is persistent across dated views. Keep its children on a
-	// common clock, including when a short company history compresses dates.
 	switch group {
+	case entityHRReviews, entityHRBenefits, entityEmailInboxes:
+		at = e.personnelTime(s, index, at)
+		offset = min(offset, e.midnight(at).AddDate(0, 0, 1).Sub(at)-time.Second)
 	case entityBuild, entityProjectsMilestones, entityCollaborationWorkspaces:
+		// A project is persistent across dated views. Keep its children on a
+		// common clock, including when a short company history compresses dates.
 		start := e.creation(s, entityProject, e.entityIndex(group, entityProject, index))
 		if group == entityBuild {
 			start = start.Add(time.Duration(2+index%37) * time.Minute)
@@ -294,13 +363,19 @@ type progress struct {
 	duration  time.Duration
 }
 
-func (event *progress) advance() {
+func (event *progress) initialDuration() {
 	event.duration = time.Duration(1+event.variation%480) * time.Hour
 	if event.view.Day != 0 {
 		event.duration = time.Duration(1+event.variation%90) * time.Minute
 	}
+}
+
+func (event *progress) advance() {
+	event.initialDuration()
 
 	switch event.spec.Entity {
+	case entityHRReviews, entityEmailInboxes, entityEmailThreads, entityEmailDrafts:
+		event.personnel()
 	case entityOrganization, entityOrganizationsTeams, entityProject, entityDepartment, entityEmployee:
 		event.workforce()
 	case entitySupportTickets, entityMessagingConversations, entityCollaborationWorkspaces:
@@ -309,7 +384,8 @@ func (event *progress) advance() {
 		event.duration = time.Duration(1+event.variation%15) * time.Minute
 	case entityEsignatureEnvelopes, "esignature_signers", "esignature_signatures":
 		event.signature()
-	case entityBuild, "pipelines_stages", "registry_packages", "registry_versions", "registry_releases",
+	case entityAnalyticsDatasets, entityExports, entityExportJobs, entityExportFiles,
+		entityBuild, "pipelines_stages", "registry_packages", "registry_versions", "registry_releases",
 		entityDeploymentsRevisions, entityDeploymentsRollouts, "backups_backups":
 		event.delivery()
 	default:
@@ -317,8 +393,31 @@ func (event *progress) advance() {
 	}
 }
 
+func (event *progress) personnel() {
+	_, end := event.engine.tenure(event.view, event.view.Page)
+	if end.IsZero() {
+		return
+	}
+
+	event.duration = min(event.duration, end.Sub(event.created)-time.Second)
+	if end.Unix() > event.view.At {
+		return
+	}
+
+	switch event.spec.Entity {
+	case entityHRReviews:
+		event.fields["status"] = statusCompleted
+	case entityEmailInboxes:
+		event.fields["status"] = "disabled"
+	case entityEmailDrafts:
+		event.fields["status"] = "draft"
+	}
+}
+
 func (event *progress) delivery() {
 	switch event.spec.Entity {
+	case entityAnalyticsDatasets, entityExports, entityExportJobs, entityExportFiles:
+		event.exportProgress()
 	case entityBuild, "pipelines_stages":
 		event.pipeline()
 	case entityDeploymentsRollouts:
@@ -473,7 +572,7 @@ func (event *progress) backup() {
 
 	event.duration = time.Duration(5+event.variation%90) * time.Minute
 	if event.age >= event.duration {
-		event.fields["status"] = "completed"
+		event.fields["status"] = statusCompleted
 		if event.variation%23 == 0 {
 			event.fields["status"] = statusFailed
 		}
@@ -507,3 +606,29 @@ const (
 	deliveryDuration = 36 * time.Hour
 	rolloutDuration  = 10 * time.Minute
 )
+
+// The job finishes when its file is written. The parent records the same completion time.
+func (event *progress) exportProgress() {
+	switch event.spec.Entity {
+	case entityAnalyticsDatasets:
+		if event.age >= time.Minute {
+			event.fields["status"] = "ready"
+		}
+	case entityExportFiles:
+		const retention = 30 * 24 * time.Hour
+
+		event.duration = retention
+
+		event.fields["status"] = "available"
+		if event.age >= retention {
+			event.fields["status"] = "expired"
+		}
+	default:
+		file := event.engine.creation(event.view, entityExportFiles, event.view.Page)
+
+		event.duration = file.Sub(event.created)
+		if event.age >= event.duration {
+			event.fields["status"] = statusCompleted
+		}
+	}
+}

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Generated organization and partner names now use paired surnames. Set an explicit organization name to keep it stable across upgrades. Marketplace and export definitions changed, so issue fresh links for those scenarios.
+- HR and email timestamps now respect employment dates. Export jobs and files share a format and completion time.
+- Link storage failures now raise High alerts. Failed responses mapped to HTTP 200 no longer count as successful exploration.
+
 - Some errors from alert shutdown, Redis and Prometheus now include operation details. Use `errors.Is` or `errors.As` when checking underlying errors.
 
 - Configure one shared [organization](docs/organization.md) with variable team sizes, career events, business record counts and conversation topics. Check the [coverage matrix](docs/scenarios/testing.md) before rollout.

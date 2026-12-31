@@ -19,7 +19,7 @@ func New(logger *zap.Logger) hp.Observer {
 			level = zapcore.DebugLevel
 		case "deep_exploration", "rate_limited", "honeytoken_used":
 			level = zapcore.WarnLevel
-		case "render_failed", "state_failed":
+		case "render_failed", "state_failed", "link_store_failed", "token_store_failed", "history_failed":
 			level = zapcore.ErrorLevel
 		}
 

@@ -544,7 +544,7 @@ func (e *Engine) organizationValue(generator, seed, entity string, index uint64)
 	case "business.unit":
 		return e.org.Name + " " + e.org.Locations[index%uint64(len(e.org.Locations))], true
 	case "business.partner":
-		return e.org.Profile + " " + e.generators["faker.company"](fieldSeed(seed, entity, index, "partner")), true
+		return e.generators["faker.company"](fieldSeed(seed, entity, index, "partner")), true
 	case "organization.name":
 		return e.org.Name, true
 	case "organization.currency":

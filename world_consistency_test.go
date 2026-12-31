@@ -13,7 +13,7 @@ func TestLinkedTimeline(t *testing.T) {
 	for _, seed := range []string{"demo", "second"} {
 		for _, pair := range []struct{ from, to, foreign string }{
 			{"reconciliation", "invoicing", "invoice_id"},
-			{"analytics", "exports", "dataset_id"},
+			{"analytics", exportsScenario, "dataset_id"},
 		} {
 			e := engine(t, WithScenarios(pair.from, pair.to), WithPreviewSeed(seed))
 			first := request(t, e, adminPath)
