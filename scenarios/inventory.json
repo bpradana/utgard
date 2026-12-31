@@ -32,6 +32,14 @@
           },
           "city": {
             "generator": "faker.city"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
           }
         },
         "relations": {
@@ -71,6 +79,14 @@
               "box",
               "crate"
             ]
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
           }
         },
         "relations": {
@@ -111,6 +127,14 @@
               "box",
               "crate"
             ]
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
           }
         },
         "relations": {

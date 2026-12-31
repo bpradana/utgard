@@ -50,6 +50,14 @@
           "team_id": {
             "generator": "uuid",
             "entity": "organizations_teams"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
           }
         },
         "relations": {
@@ -69,7 +77,8 @@
           "archived"
         ],
         "groups": {
-          "organizations_teams": 3
+          "organizations_teams": 3,
+          "repository": 1
         }
       },
       "milestones": {
@@ -106,6 +115,18 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -126,7 +147,10 @@
         ],
         "dated": [
           "completed"
-        ]
+        ],
+        "groups": {
+          "repository": 1
+        }
       },
       "issues": {
         "fields": {
@@ -165,6 +189,18 @@
           },
           "title": {
             "generator": "faker.sentence"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -185,7 +221,10 @@
         ],
         "dated": [
           "resolved"
-        ]
+        ],
+        "groups": {
+          "repository": 1
+        }
       }
     }
   }

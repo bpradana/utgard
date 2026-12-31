@@ -36,6 +36,18 @@
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -88,6 +100,14 @@
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -128,6 +148,18 @@
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {

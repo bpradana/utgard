@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Choose from five business profiles, inspect shared records with `audit --deep` and exercise adaptive navigation with `simulate --adaptive`.
+- Reconstruct journeys through `Investigate`, `Replay` and `Compare`. Navigation feedback is independent of raw history retention.
+- Custom state stores must implement `SaveOrigin` with atomic first-write semantics and expiry. Update Redis and core together.
+
 ### Scenario authoring
 
 - Keep the unreleased `utgard/v1` schema. Custom Go renderers now receive `map[string]any` fields. Use `groups` to define shared parent identities and `type` to emit structured values.

@@ -121,6 +121,9 @@ func completion(c *cobra.Command, args []string) error {
 }
 
 type options struct {
+	industry     string
+	deep         bool
+	adaptive     bool
 	catalog      bool
 	strict       bool
 	profile      string
@@ -143,11 +146,15 @@ func scenarioCommand(use, short string) *cobra.Command {
 	}
 
 	f := c.Flags()
+	f.StringVar(&o.industry, "profile", "", "business profile")
+
 	if c.Name() == "simulate" {
+		f.BoolVar(&o.adaptive, "adaptive", false, "enable per-client feedback")
 		f.BoolVar(&o.catalog, "catalog", false, "create a temporary entry per scenario")
 	}
 
 	if c.Name() == "audit" {
+		f.BoolVar(&o.deep, "deep", false, "audit business relationships at five dates")
 		f.BoolVar(&o.strict, "strict", false, "fail on warnings")
 	}
 
@@ -188,7 +195,7 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 	secret := make([]byte, 32)
 	rand.Read(secret)
 
-	opts := []hp.Option{hp.WithSecret(string(secret)), hp.WithPreset(o.preset), hp.WithContinuationPath(o.continuation)}
+	opts := []hp.Option{hp.WithSecret(string(secret)), hp.WithPreset(o.preset), hp.WithOrganizationProfile(o.industry), hp.WithAdaptiveBehavior(o.adaptive), hp.WithContinuationPath(o.continuation)}
 	if o.profile != "" {
 		opts = append(opts, hp.WithOrganizationFS(os.DirFS(filepath.Dir(o.profile)), filepath.Base(o.profile)))
 	}
@@ -240,7 +247,16 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 	case "organization":
 		show(e.Organization())
 	case "audit":
-		report := e.Audit()
+		audit := e.Audit
+		if o.deep {
+			audit = e.DeepAudit
+		}
+
+		report := audit()
+		for i := range report.Findings {
+			report.Findings[i].Seed = o.seed
+		}
+
 		if o.machine {
 			show(report)
 		} else {
@@ -298,6 +314,10 @@ func (o *options) walk(c *cobra.Command, opts []hp.Option, engine *hp.Engine) er
 	budget := hp.DefaultBudget()
 	budget.Burst = len(names) * o.steps
 
+	if o.adaptive {
+		opts = append(opts, hp.WithClientLimit(budget.Burst, budget.Burst))
+	}
+
 	a, err := hp.New(append(opts, hp.WithBudget(budget))...)
 	if err != nil {
 		return err
@@ -309,7 +329,16 @@ func (o *options) walk(c *cobra.Command, opts []hp.Option, engine *hp.Engine) er
 		total := 0
 
 		for i := 0; i < o.steps; i++ {
-			resp, ok := a.Handle(c.Context(), hp.Request{Method: "GET", Path: p})
+			var meta hp.Metadata
+			if o.adaptive {
+				meta.ClientID = "preview"
+
+				if i%20 == 0 {
+					p = "/api/" + name
+				}
+			}
+
+			resp, ok := a.HandleWithMetadata(c.Context(), hp.Request{Method: "GET", Path: p}, meta)
 			if !ok || resp.Status != 200 {
 				return fmt.Errorf("%s step %d: status %d", name, i, resp.Status)
 			}

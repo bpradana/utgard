@@ -17,6 +17,14 @@ type Signal string
 
 // Activity is a minimal investigation record. It excludes credentials and raw request data.
 type Activity struct {
+	Step        string
+	Parent      string
+	EntityRef   string
+	Edge        string
+	Offered     []string
+	CrossClient bool
+	Score       float64
+
 	From         string
 	OriginRef    string
 	Selection    string
@@ -35,6 +43,11 @@ type Activity struct {
 
 // ClientSummary describes retained activity in the last fifteen minutes.
 type ClientSummary struct {
+	Entities int
+	Feedback map[string]Interest
+	Revisits uint64
+	Pages    uint64
+
 	Window           time.Duration
 	Transitions      uint64
 	HistoryTruncated bool
@@ -87,6 +100,7 @@ type investigation struct {
 	limits     HistoryLimits
 	thresholds Thresholds
 	adaptive   bool
+	policy     NavigationPolicy
 	onSignal   func(context.Context, ClientSummary, Signal)
 	now        func() time.Time
 }
@@ -109,7 +123,10 @@ func WithOnSignal(f func(context.Context, ClientSummary, Signal)) Option {
 }
 
 func (e *Engine) initHistory() error {
-	e.now = time.Now
+	if e.now == nil {
+		e.now = time.Now
+	}
+
 	e.windows.clients = map[string]*window{}
 	e.tracking = make(chan struct{}, e.budget.MaxConcurrency)
 	e.local.byKey = map[string][]*list.Element{}
@@ -269,6 +286,10 @@ func (e *Engine) ClientHistory(ctx context.Context, id string, limit int) ([]Act
 		rows = rows[len(rows)-limit:]
 	}
 
+	for i := range rows {
+		rows[i].Offered = slices.Clone(rows[i].Offered)
+	}
+
 	return rows, err
 }
 
@@ -295,6 +316,8 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 	}
 
 	a := Activity{
+		Step: v.Step, Parent: v.Parent, EntityRef: v.EntityRef, Edge: v.Edge, Offered: slices.Clone(v.Offered),
+		CrossClient: v.CrossClient, Score: v.Score,
 		Timestamp: e.now().UTC(), Kind: v.Kind, Route: v.Route, Journey: v.Journey,
 		Scenario: v.Scenario, Resource: v.Resource, Depth: v.Depth, Status: v.Status,
 		From: v.From, OriginRef: v.OriginRef, Selection: v.Selection,
@@ -316,40 +339,4 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 			func() { defer func() { _ = recover() }(); e.onSignal(ctx, current, sig) }()
 		}
 	}
-}
-
-func (e *Engine) preference(ctx context.Context, id string) string {
-	if !e.adaptive || id == "" {
-		return ""
-	}
-
-	rows, err := e.ClientHistory(ctx, id, 0)
-	if err != nil {
-		return ""
-	}
-
-	scores := map[string]float64{}
-	best := ""
-	now := e.now()
-
-	for i := len(rows) - 1; i >= 0; i-- {
-		a := rows[i]
-
-		age := now.Sub(a.Timestamp)
-		if a.Status != 200 || a.Depth == 0 || age >= horizon {
-			continue
-		}
-
-		weight := 1 - age.Seconds()/horizon.Seconds()
-		if a.From != "" && a.From != a.Scenario {
-			weight *= 2
-		}
-
-		scores[a.Scenario] += weight
-		if scores[a.Scenario] > scores[best] {
-			best = a.Scenario
-		}
-	}
-
-	return best
 }

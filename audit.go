@@ -12,6 +12,7 @@ import (
 
 // Finding describes a reproducible issue without exposing synthetic credentials.
 type Finding struct {
+	Seed     string `json:"seed,omitempty"`
 	Code     string `json:"code"`
 	Severity string `json:"severity"`
 	Scenario string `json:"scenario"`
@@ -50,7 +51,7 @@ func (e *Engine) Audit() AuditReport {
 				}
 
 				seen[code+"/"+field] = true
-				report.Findings = append(report.Findings, Finding{code, level, name, k, field, msg})
+				report.Findings = append(report.Findings, Finding{Code: code, Severity: level, Scenario: name, Resource: k, Field: field, Message: msg, Seed: e.previewSeed})
 			}
 
 			r := spec.Resources[k]
@@ -121,7 +122,7 @@ func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]s
 
 		if r.Entity == "deployments_rollouts" && entity == "build" {
 			build := e.fields(dst)
-			if build["status"] != "passed" || build["passed_at"] > fmt.Sprint(rec.Fields["created_at"]) {
+			if !validDeployment(build, rec.Fields) {
 				issue("build_order", "error", rel, "Deployment requires a prior successful build")
 			}
 		}
@@ -155,6 +156,10 @@ func (e *Engine) auditFields(s state, r Resource, rec Record, ids, shared map[st
 			identity := fmt.Sprintf("%s/%d", entity, page)
 			if entity == "" {
 				identity = name + "/" + k + "/" + identity
+			}
+
+			if entity == "employee" {
+				identity = fmt.Sprintf("employee/%d", page%uint64(max(1, e.org.Employees)))
 			}
 
 			if entity == "organization" {
@@ -214,7 +219,13 @@ func (e *Engine) auditTimeline(rec Record, issue reportIssue) {
 		created, err := time.Parse(time.RFC3339, fmt.Sprint(rec.Fields["created_at"]))
 
 		at, parseErr := time.Parse(time.RFC3339, v)
-		if err != nil || parseErr != nil || at.Before(created) || at.After(e.reference) {
+
+		wrongOrder := at.Before(created)
+		if key == "committed_at" {
+			wrongOrder = !at.Before(created)
+		}
+
+		if err != nil || parseErr != nil || wrongOrder || at.After(e.reference) {
 			issue("timeline", "error", key, "Check lifecycle ordering")
 		}
 	}
@@ -248,4 +259,16 @@ func (e *Engine) reachable() map[string]bool {
 	}
 
 	return seen
+}
+
+func validDeployment(build map[string]string, rollout map[string]any) bool {
+	if build["project_id"] != rollout["project_id"] || build["id"] != rollout["build_id"] {
+		return false
+	}
+
+	if build["status"] == "failed" {
+		return rollout["status"] == "blocked"
+	}
+
+	return build["status"] == "passed" && build["passed_at"] != "" && build["passed_at"] <= fmt.Sprint(rollout["created_at"]) && rollout["status"] != "blocked"
 }

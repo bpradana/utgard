@@ -29,6 +29,14 @@
               "members",
               "public"
             ]
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -69,6 +77,14 @@
           },
           "title": {
             "generator": "faker.sentence"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -117,6 +133,14 @@
           "version": {
             "generator": "faker.app_version",
             "entity": "build"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {

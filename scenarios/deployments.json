@@ -37,6 +37,14 @@
           "project_id": {
             "generator": "uuid",
             "entity": "project"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
           }
         },
         "relations": {
@@ -51,7 +59,8 @@
           "observability.dashboards"
         ],
         "groups": {
-          "project": 8
+          "project": 8,
+          "repository": 4
         }
       },
       "rollouts": {
@@ -67,7 +76,8 @@
             "values": [
               "deploying",
               "deployed",
-              "failed"
+              "failed",
+              "blocked"
             ]
           },
           "environment": {
@@ -85,6 +95,14 @@
           "project_id": {
             "generator": "uuid",
             "entity": "project"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
           }
         },
         "relations": {
@@ -107,7 +125,8 @@
           "failed"
         ],
         "groups": {
-          "project": 8
+          "project": 8,
+          "repository": 4
         }
       },
       "revisions": {
@@ -144,6 +163,14 @@
           "version": {
             "generator": "faker.app_version",
             "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
           }
         },
         "relations": {
@@ -165,7 +192,8 @@
           "released"
         ],
         "groups": {
-          "project": 8
+          "project": 8,
+          "repository": 4
         }
       }
     }

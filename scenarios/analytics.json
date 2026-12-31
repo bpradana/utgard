@@ -29,6 +29,10 @@
               "cohort",
               "product"
             ]
+          },
+          "analyst_id": {
+            "generator": "uuid",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -66,6 +70,10 @@
               "cohort",
               "product"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {
@@ -109,6 +117,10 @@
               "cohort",
               "product"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {

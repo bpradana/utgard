@@ -46,6 +46,10 @@
           },
           "location": {
             "generator": "location.name"
+          },
+          "subsidiary": {
+            "generator": "business.unit",
+            "entity": "department"
           }
         },
         "relations": {
@@ -91,6 +95,10 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "subsidiary": {
+            "generator": "business.unit",
+            "entity": "department"
           }
         },
         "relations": {
@@ -143,6 +151,10 @@
           },
           "name": {
             "generator": "team.name"
+          },
+          "subsidiary": {
+            "generator": "business.unit",
+            "entity": "department"
           }
         },
         "relations": {

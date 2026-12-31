@@ -42,6 +42,14 @@
           "total": {
             "generator": "invoice.total",
             "type": "number"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
           }
         },
         "relations": {
@@ -100,6 +108,14 @@
           "unit_price": {
             "generator": "invoice.unit_price",
             "type": "number"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
           }
         },
         "relations": {
@@ -134,7 +150,8 @@
             "generator": "enum",
             "values": [
               "pending",
-              "settled"
+              "settled",
+              "void"
             ]
           },
           "currency": {
@@ -155,6 +172,14 @@
           "total": {
             "generator": "invoice.total",
             "type": "number"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
           }
         },
         "relations": {

@@ -113,3 +113,12 @@ func (s Store) UpdateWindow(ctx context.Context, key string, ttl time.Duration, 
 
 	return redis.TxFailedErr
 }
+
+// SaveOrigin preserves the first issuer across concurrent visits and replicas.
+func (s Store) SaveOrigin(ctx context.Context, key, value string, ttl time.Duration) error {
+	if ttl <= 0 {
+		return errors.New("positive TTL required")
+	}
+
+	return s.Client.SetNX(ctx, key, value, ttl).Err()
+}

@@ -18,6 +18,11 @@ import (
 
 // Organization overrides the synthetic tenant. Use only fictional values and an owned domain.
 type Organization struct {
+	Profile     string         `json:"profile"`
+	Employees   int            `json:"employees"`
+	Holidays    []string       `json:"holidays"`
+	StartHour   int            `json:"startHour" yaml:"startHour"`
+	EndHour     int            `json:"endHour" yaml:"endHour"`
 	Established string         `json:"established"`
 	Name        string         `json:"name"`
 	EmailDomain string         `yaml:"emailDomain" json:"emailDomain"`
@@ -31,6 +36,8 @@ type Organization struct {
 
 type worldConfig struct {
 	org         Organization
+	profile     string
+	holidays    map[string]bool
 	worldSeed   string
 	groups      map[string]map[string]uint64
 	reference   time.Time
@@ -45,6 +52,7 @@ type worldConfig struct {
 func WithOrganization(o Organization) Option {
 	return func(e *Engine) {
 		e.org = o
+		e.org.Holidays = slices.Clone(o.Holidays)
 		e.org.Teams = slices.Clone(o.Teams)
 		e.org.Locations = slices.Clone(o.Locations)
 		e.org.Workdays = slices.Clone(o.Workdays)
@@ -101,12 +109,16 @@ func readProfile(files fs.FS, path string, o *Organization) error {
 // WithOrganizationSeed decouples synthetic identity from link key rotation.
 func WithOrganizationSeed(seed string) Option { return func(e *Engine) { e.worldSeed = seed } }
 
+// WithClock supplies the observation clock. Link expiration still uses real time.
+func WithClock(clock func() time.Time) Option { return func(e *Engine) { e.now = clock } }
+
 // WithReferenceTime fixes the synthetic timeline independently of real link expiry.
 func WithReferenceTime(t time.Time) Option { return func(e *Engine) { e.reference = t.UTC() } }
 
 // Organization returns a copy of the resolved profile.
 func (e *Engine) Organization() Organization {
 	o := e.org
+	o.Holidays = slices.Clone(o.Holidays)
 	o.Teams = slices.Clone(o.Teams)
 	o.Locations = slices.Clone(o.Locations)
 	o.Workdays = slices.Clone(o.Workdays)
@@ -115,7 +127,7 @@ func (e *Engine) Organization() Organization {
 	return o
 }
 
-var worldGenerators = []string{"team.name", "location.name", "organization.name", "organization.currency", "organization.timezone", "department.name", "employee.email", "invoice.total", "invoice.quantity", "invoice.unit_price"}
+var worldGenerators = []string{"office.name", "business.unit", "employee.role", "employee.manager", "business.partner", "team.name", "location.name", "organization.name", "organization.currency", "organization.timezone", "department.name", "employee.email", "invoice.total", "invoice.quantity", "invoice.unit_price"}
 
 func (e *Engine) initWorld() error {
 	if e.orgErr != nil {
@@ -125,7 +137,12 @@ func (e *Engine) initWorld() error {
 	if e.reference.IsZero() {
 		e.live = e.previewSeed == ""
 
-		e.reference = time.Now().UTC().Truncate(24 * time.Hour)
+		clock := e.now
+		if clock == nil {
+			clock = time.Now
+		}
+
+		e.reference = clock().UTC().Truncate(24 * time.Hour)
 		if e.previewSeed != "" {
 			e.reference = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 		}
@@ -136,6 +153,10 @@ func (e *Engine) initWorld() error {
 	}
 
 	o := &e.org
+	if err := e.initProfile(); err != nil {
+		return err
+	}
+
 	if o.Name == "" {
 		o.Name = e.generators["faker.company"](fieldSeed(e.worldSeed, "company", 0, "name"))
 	}
@@ -165,10 +186,6 @@ func (e *Engine) initWorld() error {
 	e.established, err = time.ParseInLocation(time.DateOnly, o.Established, zone)
 	if err != nil || e.established.After(e.reference) {
 		return fmt.Errorf("invalid establishment date or date after reference")
-	}
-
-	if len(o.Teams) == 0 {
-		o.Teams = []string{"Operations", "Delivery", "Systems"}
 	}
 
 	if len(o.Locations) == 0 {
@@ -301,6 +318,10 @@ func createdAt(at int64, x uint64) string {
 func (e *Engine) fields(s state) map[string]string {
 	r := e.catalog[s.N].Spec.Resources[s.R]
 
+	if r.Entity == "employee" {
+		s.Page %= uint64(max(1, e.org.Employees))
+	}
+
 	if r.Entity == "department" {
 		s.Page %= uint64(len(e.org.Departments))
 		s.Day = 0
@@ -368,13 +389,27 @@ func (e *Engine) fieldValue(s state, resourceEntity, k string, f Field) string {
 		}
 	}
 
-	if s.Day != 0 && entity != "organization" && entity != "department" {
+	if s.Day != 0 && !persistentEntity(entity) {
 		seed += "/" + strconv.FormatInt(s.Day, 10)
 	}
 
 	switch f.Generator {
 	case "enum":
 		return f.Values[fieldSeed(seed, entity, index, key)%uint64(len(f.Values))]
+	case "office.name":
+		return e.org.Locations[(index/6)%uint64(len(e.org.Locations))]
+	case "business.unit":
+		return e.org.Name + " " + e.org.Locations[index%uint64(len(e.org.Locations))]
+	case "business.partner":
+		return e.org.Profile + " " + e.generators["faker.company"](fieldSeed(seed, entity, index, "partner"))
+	case "employee.role":
+		return employeeRole(index)
+	case "employee.manager":
+		if index == 0 {
+			return ""
+		}
+
+		return e.identityOf("employee", manager(index))
 	case "team.name":
 		return e.org.Teams[index%uint64(len(e.org.Teams))]
 	case "location.name":

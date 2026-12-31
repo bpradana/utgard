@@ -29,6 +29,10 @@
               "nearline",
               "warm"
             ]
+          },
+          "source_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {
@@ -68,6 +72,10 @@
               "nearline",
               "warm"
             ]
+          },
+          "source_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {
@@ -111,6 +119,10 @@
               "nearline",
               "warm"
             ]
+          },
+          "source_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {

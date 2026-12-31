@@ -48,6 +48,22 @@
           "team_id": {
             "generator": "uuid",
             "entity": "organizations_teams"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "manager_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          },
+          "role": {
+            "generator": "employee.role",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -104,6 +120,10 @@
           },
           "owner": {
             "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
             "entity": "employee"
           }
         },
@@ -164,6 +184,10 @@
           },
           "owner": {
             "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
             "entity": "employee"
           }
         },

@@ -5,8 +5,25 @@ The engine resolves one fictional organization at startup. The enterprise, comme
 ```sh
 utgard organization --preset enterprise --seed demo --json
 utgard graph --preset enterprise
-utgard audit --all --strict --seed ci
+utgard audit --all --deep --strict --seed ci
+utgard simulate --preset enterprise --adaptive --steps 100 --seed ci
 ```
+
+## Choose a business profile
+
+Use `WithOrganizationProfile` or `--profile` to choose business defaults independently of the route preset. Supply `WithOrganization` or a profile document to override the defaults.
+
+| Profile | Employees | Example team |
+|---|---:|---|
+| enterprise | 480 | Procurement |
+| commerce | 288 | Storefront |
+| platform | 144 | Reliability |
+| logistics | 720 | Dispatch |
+| financial-services | 360 | Settlements |
+
+The logistics profile uses Singapore time and SGD. Financial services uses London time and GBP. Other profiles default to UTC and USD. Local calendars accept weekday numbers and closure dates. Departments, teams and locations are generated from the supplied lists.
+
+Employees belong to groups of six led by a manager. Projects reference two repositories, each with four builds. A failed build blocks its rollout. Orders and invoices share customer and contract identities. A cancelled order has a void invoice. Use the deep audit to check these relationships after changing a profile.
 
 ## Customize the organization
 
@@ -30,6 +47,11 @@ Use fictional inputs only. Email defaults to example.invalid. Set EmailDomain on
 Alternatively, pass WithOrganizationFS(files, "company.yaml") with a trusted fs.FS such as embed.FS or fstest.MapFS. The CLI accepts --organization with a YAML or JSON path. Keep the profile outside the scenario directory. This example uses the same fields as the Go options above.
 
 ```yaml
+profile: enterprise
+employees: 144
+startHour: 8
+endHour: 17
+holidays: ["2025-01-01", "2026-01-01"]
 name: Meridian Operations
 currency: IDR
 timezone: Asia/Jakarta
@@ -41,7 +63,7 @@ established: "2023-01-01"
 emailDomain: example.invalid
 ```
 
-Use WithReferenceTime or --at 2030-01-01 for a fixed timeline. New journeys use the current clock. Historical records use the organization’s establishment date (default 2023-01-01) as an anchor. Set it before the reference date. Follow `recent` for a fresh daily collection and `previous_day` to browse earlier days. The work calendar uses the organization timezone and Go weekday numbers from Sunday (0) to Saturday (6). Seeded CLI previews use 2026-01-01 unless overridden. Encrypted links carry the reference instant. The real clock still controls expiry and investigation windows. Timestamps use UTC even when the organization operates in another time zone.
+Use WithReferenceTime or --at 2030-01-01 for a fixed timeline. New journeys use the current clock. Historical records use the organization’s establishment date (default 2023-01-01) as an anchor. Set it before the reference date. Follow `recent` for a fresh daily collection and `previous_day` to browse earlier days. The work calendar uses the organization timezone and Go weekday numbers from Sunday (0) to Saturday (6). Seeded CLI previews use 2026-01-01 unless overridden. Encrypted links carry the reference instant. Use `WithClock` to inject the investigation and live observation clock. Real time still controls link expiry. Timestamps use UTC even when the organization operates in another time zone.
 
 ## Share entities across packs
 
@@ -63,11 +85,23 @@ tickets:
 
 A shared entity uses the generator as its attribute key, so the same generator on the same entity and index yields the same value. Enums and timestamps use the field name. Without an entity, ordinary fields are seeded by route, scenario, resource, page and field name. Dated statuses add a corresponding field such as closed_at between creation and the reference instant.
 
-Related targets must exist in the catalog. Disabled destinations are skipped. The first enabled target receives the `related` link. Additional destinations have names such as `crm.leads`. With adaptive behavior enabled, successful continuations in retained history contribute to a per-client preference. Their weight falls linearly to zero over 15 minutes. Cross-scenario transitions count twice. `Event.Selection` reports `declared` or `recent_interest`. The preference travels in the encrypted links. Changing interests cannot change an existing journey. Event.Preference and Event.Related expose the preferred and selected scenarios.
+Related targets must exist in the catalog. Disabled destinations are skipped. The first enabled target receives the `related` link. Additional destinations have names such as `crm.leads`. Enable `WithAdaptiveBehavior(true)` to select the primary link on new journeys. Per-client feedback counts offers, successful continuations and cross-scenario transitions. Counts halve every five minutes and expire after fifteen minutes of inactivity. Repeated visits can prioritize an unseen destination. Otherwise the engine scores each candidate by visits plus transitions divided by the square root of one plus offers.
+
+`Event.Offered`, `Event.Related`, `Event.Selection` and `Event.Score` explain the result. The encrypted journey carries its preference, preserving earlier links. A custom `WithNavigationPolicy` receives enabled scenario names and a snapshot of their feedback. Return an enabled name. Invalid choices, panic or unavailable feedback use declared order. Keep callbacks fast and concurrency-safe.
 
 ## Investigate activity
 
 Use an opaque ClientID obtained from a verified host identity. See [identity and policy](production.md#client-identity-and-response-policy). Unidentified calls do not create history. ClientSummary(ctx, id) summarizes the last 15 minutes of activity independently of the history ring. ClientHistory(ctx, id, limit) reads recent activities in chronological order. A zero limit returns the retained stream. Both return an error if shared storage failed, alongside any local fallback data.
+
+```go
+report, err := engine.Investigate(ctx, clientID)
+if err != nil {
+    return err
+}
+previous, current := engine.Compare(clientID, report.Activity, time.Now())
+```
+
+Each journey contains steps with opaque parent references, elapsed time, request gaps and a missing-parent count. A missing parent can result from retention limits or a link crossing client identities. `Replay(clientID, rows, at)` reconstructs activity up to a timestamp without invoking response hooks. `Compare` returns two adjacent fifteen-minute summaries of the supplied history. Replay and comparison can only use retained evidence. Inspect `report.Summary` for independent live counters.
 
 WithOnSignal receives a context, ClientSummary and Signal as a threshold is crossed. Keep callbacks quick and concurrency safe. Signals describe observations. Only an explicit host response policy can affect real traffic.
 
@@ -79,6 +113,10 @@ WithOnSignal receives a context, ClientSummary and Signal as a threshold is cros
 | cross_scenario | 3 scenarios in 15 minutes |
 | sustained_exploration / deep_exploration | Depth 3 / 10 |
 | honeytoken_used | Recognized credential |
+| cross_client_credential | Recognized credential with a different identified issuer |
+| systematic_enumeration | Five next-page visits to previously unseen entities |
+| repeated_traversal | Three revisits |
+| focused_exploration | Five entities in one scenario |
 | invalid_references / budget_pressure | 5 invalid links / 5 rejected admissions in one minute |
 
 WithThresholds overrides counts. Existing journey-depth alerts retain their independent policy. Additional behavioral alerts use the discovery cooldown per client and signal. For shared addresses these signals may represent several people. Client limits apply before the engine-wide budget. The four default per-client generation slots are separate from the delay pool.

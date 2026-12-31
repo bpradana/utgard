@@ -37,6 +37,14 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -52,7 +60,10 @@
         ],
         "dated": [
           "archived"
-        ]
+        ],
+        "groups": {
+          "repository": 1
+        }
       },
       "boards": {
         "fields": {
@@ -84,6 +95,14 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -103,7 +122,10 @@
         ],
         "dated": [
           "archived"
-        ]
+        ],
+        "groups": {
+          "repository": 1
+        }
       },
       "tasks": {
         "fields": {
@@ -138,6 +160,14 @@
           },
           "title": {
             "generator": "faker.sentence"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -157,7 +187,10 @@
         ],
         "dated": [
           "completed"
-        ]
+        ],
+        "groups": {
+          "repository": 1
+        }
       }
     }
   }

@@ -38,6 +38,18 @@
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -72,7 +84,8 @@
             "generator": "enum",
             "values": [
               "packed",
-              "dispatched"
+              "dispatched",
+              "cancelled"
             ]
           },
           "shipping": {
@@ -91,6 +104,18 @@
           "order_id": {
             "generator": "uuid",
             "entity": "order"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -128,7 +153,8 @@
             "generator": "enum",
             "values": [
               "dispatched",
-              "delivered"
+              "delivered",
+              "cancelled"
             ]
           },
           "shipping": {
@@ -151,6 +177,18 @@
           "parcel_id": {
             "generator": "uuid",
             "entity": "parcel"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {

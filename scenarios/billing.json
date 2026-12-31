@@ -40,6 +40,10 @@
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -89,6 +93,10 @@
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -142,6 +150,10 @@
           "customer_id": {
             "generator": "uuid",
             "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {

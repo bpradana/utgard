@@ -7,6 +7,19 @@ import (
 // entityIndex maps both directions of relationships with multiple children.
 // One-to-one projections (including order, invoice and parcel) share an index.
 func (e *Engine) entityIndex(from, to string, i uint64) uint64 {
+	index := e.groupIndex(from, to, i)
+	if to == "employee" {
+		return index % uint64(max(1, e.org.Employees))
+	}
+
+	return index
+}
+
+func (e *Engine) groupIndex(from, to string, i uint64) uint64 {
+	if from == "project" && to == "repository" {
+		return i * 2
+	}
+
 	if from == "organization" {
 		i = 0
 	}
@@ -44,6 +57,8 @@ func (e *Engine) values(s state) map[string]any {
 			out[key] = value
 		}
 	}
+
+	e.businessFields(s, spec.Entity, out)
 
 	return out
 }

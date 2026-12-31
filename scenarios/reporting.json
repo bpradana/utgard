@@ -29,6 +29,10 @@
               "weekly",
               "monthly"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {
@@ -68,6 +72,10 @@
               "weekly",
               "monthly"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {
@@ -109,6 +117,10 @@
               "weekly",
               "monthly"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {

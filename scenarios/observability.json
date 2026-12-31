@@ -29,6 +29,10 @@
               "warning",
               "critical"
             ]
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {
@@ -68,6 +72,10 @@
               "warning",
               "critical"
             ]
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {
@@ -108,6 +116,10 @@
               "warning",
               "critical"
             ]
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {

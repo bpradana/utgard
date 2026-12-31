@@ -133,3 +133,21 @@ func TestSharedWindow(t *testing.T) {
 		t.Fatal("read extended the window")
 	}
 }
+
+func TestOriginRetention(t *testing.T) {
+	srv := miniredis.RunT(t)
+
+	c := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer func() { _ = c.Close() }()
+
+	store := Store{Client: c}
+	for _, id := range []string{"first", "other"} {
+		if err := store.SaveOrigin(t.Context(), "token", id, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if v, err := store.Lookup(t.Context(), "token"); err != nil || v != "first" {
+		t.Fatal(v, err)
+	}
+}

@@ -37,6 +37,10 @@
           "address": {
             "generator": "employee.email",
             "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
           }
         },
         "relations": {
@@ -77,6 +81,10 @@
           "employee_id": {
             "generator": "uuid",
             "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
           }
         },
         "relations": {
@@ -124,6 +132,10 @@
           "employee_id": {
             "generator": "uuid",
             "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
           }
         },
         "relations": {

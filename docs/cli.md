@@ -39,6 +39,18 @@ Use `--continuation records` to replace the default `v0/resources` namespace. Us
 
 For reproducible fields and walks (encrypted links vary), pass --seed with an arbitrary local label. Never supply a real key as a seed. The serve command rejects seeds. Its ephemeral key changes on each restart.
 
+## Business consistency and adaptive simulation
+
+```sh
+utgard organization --profile logistics --seed demo --json
+utgard audit --all --deep --strict --seed ci
+utgard simulate --preset enterprise --adaptive --seed ci --steps 100
+```
+
+A deep audit adds 32 samples per resource at the reference date and 1, 7, 90 and 365 days later. It checks historical stability, calendars, content variety and selected cross-scenario business rules. CI exercises ten seeds across five profiles. JSON findings include the seed so you can reproduce them with the same profile and settings.
+
+Adaptive simulation uses an isolated local identity and starts a new journey every 20 steps to exercise feedback. Ordinary simulation leaves adaptation disabled.
+
 ## Automate checks
 
 ```sh

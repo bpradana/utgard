@@ -9,6 +9,7 @@ import (
 
 // Evidence describes the measurements behind an active signal.
 type Evidence struct {
+	Journeys  []string
 	Signal    Signal
 	Count     uint64
 	Threshold uint64
@@ -29,9 +30,20 @@ type interval struct {
 	Limited     uint64
 	Invalid     uint64
 	Transitions uint64
+	Revisited   uint64
+	Pages       uint64
+	Shared      uint64
+}
+
+type example struct {
+	Journey string
+	Second  int64
+	Depth   uint64
 }
 
 type window struct {
+	Examples  map[Signal][]example
+	Interests map[string]Interest
 	Intervals []interval
 	Seen      map[string]int64
 	Overflow  int64
@@ -59,17 +71,55 @@ func (w *window) prune(now int64) {
 	}
 }
 
+func (w *window) sample(signal Signal, a Activity, now int64) {
+	if a.Journey == "" {
+		return
+	}
+
+	if w.Examples == nil {
+		w.Examples = map[Signal][]example{}
+	}
+
+	records := w.Examples[signal]
+	for i, r := range records {
+		if r.Journey == a.Journey {
+			if r.Depth <= a.Depth {
+				records[i] = example{a.Journey, now, a.Depth}
+			}
+
+			return
+		}
+	}
+
+	if len(records) >= 8 {
+		records = records[1:]
+	}
+
+	w.Examples[signal] = append(records, example{a.Journey, now, a.Depth})
+}
+
 func (w *window) add(a Activity, now int64) {
 	if len(w.Intervals) == 0 || w.Intervals[len(w.Intervals)-1].Second < now {
 		w.Intervals = append(w.Intervals, interval{Second: now})
 	}
 
 	b := &w.Intervals[len(w.Intervals)-1]
+
 	b.Requests++
+
+	if a.CrossClient {
+		w.sample("cross_client_credential", a, now)
+	}
+
+	if a.CrossClient {
+		b.Shared++
+	}
 
 	switch a.Kind {
 	case "honeytoken_used":
 		b.Uses++
+
+		w.sample("honeytoken_used", a, now)
 	case "rate_limited":
 		b.Limited++
 	case "invalid_reference":
@@ -98,6 +148,40 @@ func (w *window) add(a Activity, now int64) {
 
 		w.Seen[key] = now
 	}
+
+	if a.Edge == "next" && w.Seen["e"+a.EntityRef] == 0 {
+		b.Pages++
+
+		w.sample("systematic_enumeration", a, now)
+	}
+
+	if a.EntityRef != "" {
+		if _, seen := w.Seen["e"+a.EntityRef]; seen {
+			b.Revisited++
+
+			w.sample("repeated_traversal", a, now)
+		}
+
+		remember("e" + a.EntityRef)
+	}
+
+	if a.Kind == "discovery" {
+		w.sample("first_touch", a, now)
+		w.sample("broad_discovery", a, now)
+		w.sample("repeated_discovery", a, now)
+	}
+
+	if a.Depth > 0 {
+		w.sample("sustained_exploration", a, now)
+		w.sample("deep_exploration", a, now)
+	}
+
+	if w.Seen["s"+a.Scenario] == 0 {
+		w.sample("cross_scenario", a, now)
+	}
+
+	w.sample("focused_exploration", a, now)
+	w.learn(a, now)
 	remember("s" + a.Scenario)
 	remember("r" + a.Scenario + "/" + a.Resource)
 	remember("j" + a.Journey)
@@ -111,7 +195,7 @@ func (w *window) add(a Activity, now int64) {
 func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 	s := ClientSummary{ClientID: id, Window: horizon, Incomplete: w.Overflow > now-900}
 
-	var invalid, limited, routes, starts uint64
+	var invalid, limited, routes, starts, shared uint64
 
 	for _, b := range w.Intervals {
 		if s.Requests == 0 {
@@ -124,6 +208,10 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 		s.MaximumDepth = max(s.MaximumDepth, b.Depth)
 
 		s.Transitions += b.Transitions
+		s.Pages += b.Pages
+		s.Revisits += b.Revisited
+
+		shared += b.Shared
 		if now-b.Second < 60 {
 			invalid += b.Invalid
 			limited += b.Limited
@@ -136,6 +224,8 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 		}
 
 		switch k[0] {
+		case 'e':
+			s.Entities++
 		case 's':
 			s.Scenarios++
 		case 'r':
@@ -157,10 +247,38 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 
 	add := func(sig Signal, n uint64, threshold int, d time.Duration) {
 		if n >= uint64(max(1, threshold)) {
+			var journeys []string
+
+			for _, sample := range w.Examples[sig] {
+				if (sig == "deep_exploration" || sig == "sustained_exploration") && sample.Depth < uint64(max(1, threshold)) {
+					continue
+				}
+
+				if now-sample.Second < int64(d/time.Second) {
+					journeys = append(journeys, sample.Journey)
+				}
+			}
+
 			s.Signals = append(s.Signals, sig)
-			s.Evidence = append(s.Evidence, Evidence{sig, n, uint64(max(1, threshold)), d})
+			s.Evidence = append(s.Evidence, Evidence{Signal: sig, Count: n, Threshold: uint64(max(1, threshold)), Window: d, Journeys: journeys})
 		}
 	}
+	s.Feedback = map[string]Interest{}
+
+	for key, v := range w.Interests {
+		if now-v.Last < 900 {
+			s.Feedback[key] = v.at(now)
+		}
+	}
+
+	add("systematic_enumeration", s.Pages, 5, horizon)
+	add("repeated_traversal", s.Revisits, 3, horizon)
+	add("cross_client_credential", shared, 1, horizon)
+
+	if s.Scenarios == 1 {
+		add("focused_exploration", uint64(max(0, s.Entities)), 5, horizon)
+	}
+
 	add("first_touch", uint64(max(0, s.DiscoveryRoutes)), 1, horizon)
 	add("broad_discovery", routes, t.Routes, 5*time.Minute)
 	add("repeated_discovery", starts, t.Journeys, 5*time.Minute)

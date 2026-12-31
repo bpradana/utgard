@@ -24,7 +24,8 @@
               "pending",
               "dispatched",
               "in_transit",
-              "delivered"
+              "delivered",
+              "cancelled"
             ]
           },
           "mode": {
@@ -33,7 +34,8 @@
               "air",
               "road",
               "sea"
-            ]
+            ],
+            "entity": "order"
           },
           "customer_id": {
             "generator": "uuid",
@@ -42,6 +44,18 @@
           "order_id": {
             "generator": "uuid",
             "entity": "order"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -75,7 +89,8 @@
             "generator": "enum",
             "values": [
               "packed",
-              "dispatched"
+              "dispatched",
+              "cancelled"
             ]
           },
           "mode": {
@@ -84,7 +99,8 @@
               "air",
               "road",
               "sea"
-            ]
+            ],
+            "entity": "order"
           },
           "customer_id": {
             "generator": "uuid",
@@ -93,6 +109,18 @@
           "order_id": {
             "generator": "uuid",
             "entity": "order"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -129,7 +157,8 @@
             "generator": "enum",
             "values": [
               "pending",
-              "delivered"
+              "delivered",
+              "cancelled"
             ]
           },
           "mode": {
@@ -138,7 +167,8 @@
               "air",
               "road",
               "sea"
-            ]
+            ],
+            "entity": "order"
           },
           "customer_id": {
             "generator": "uuid",
@@ -147,6 +177,18 @@
           "order_id": {
             "generator": "uuid",
             "entity": "order"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {

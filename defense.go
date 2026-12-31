@@ -17,6 +17,7 @@ import (
 
 // StateStore holds expiring token digests and temporary decisions. Missing keys return an empty value.
 type StateStore interface {
+	SaveOrigin(context.Context, string, string, time.Duration) error
 	Lookup(context.Context, string) (string, error)
 	Save(context.Context, string, string, time.Duration) error
 }
@@ -50,6 +51,14 @@ func (s *memoryState) Lookup(_ context.Context, key string) (string, error) {
 }
 
 func (s *memoryState) Save(_ context.Context, key, value string, ttl time.Duration) error {
+	return s.put(key, value, ttl, false)
+}
+
+func (s *memoryState) SaveOrigin(_ context.Context, key, value string, ttl time.Duration) error {
+	return s.put(key, value, ttl, true)
+}
+
+func (s *memoryState) put(key, value string, ttl time.Duration, first bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -62,6 +71,10 @@ func (s *memoryState) Save(_ context.Context, key, value string, ttl time.Durati
 		}
 
 		s.sweep = now.Add(time.Minute)
+	}
+
+	if first && s.items[key].until.After(now) {
+		return nil
 	}
 
 	if _, ok := s.items[key]; !ok && len(s.items) >= 65536 {
@@ -224,7 +237,7 @@ func (e *Engine) issue(ctx context.Context, s state, id string) string {
 		origin += "/" + e.ClientRef(id)
 	}
 
-	if err := e.store.Save(sub, e.stateKey("token", token), origin, time.Until(time.Unix(s.Exp, 0))+7*24*time.Hour); err != nil {
+	if err := e.store.SaveOrigin(sub, e.stateKey("token", token), origin, time.Until(time.Unix(s.Exp, 0))+7*24*time.Hour); err != nil {
 		return ""
 	}
 
@@ -298,7 +311,7 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 			journey, scenario, found := strings.Cut(origin, "/")
 			if err == nil && found {
 				scenario, ref, _ := strings.Cut(scenario, "/")
-				v := Event{OriginRef: ref, Kind: "honeytoken_used", Timestamp: time.Now().UTC(), ClientID: id, Journey: journey, Scenario: scenario}
+				v := Event{CrossClient: ref != "" && id != "" && ref != e.ClientRef(id), OriginRef: ref, Kind: "honeytoken_used", Timestamp: time.Now().UTC(), ClientID: id, Journey: journey, Scenario: scenario}
 				e.track(ctx, &v)
 				e.observe(ctx, v)
 				e.react(ctx, v)

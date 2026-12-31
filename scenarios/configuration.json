@@ -61,6 +61,10 @@
               "{\"attempts\":2,\"jitter\":false}"
             ],
             "type": "json"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {},

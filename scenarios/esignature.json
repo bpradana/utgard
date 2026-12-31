@@ -29,6 +29,22 @@
               "parallel",
               "sequential"
             ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -69,6 +85,22 @@
               "parallel",
               "sequential"
             ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -111,6 +143,22 @@
               "parallel",
               "sequential"
             ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {

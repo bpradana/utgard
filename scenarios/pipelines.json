@@ -39,6 +39,14 @@
           "version": {
             "generator": "faker.app_version",
             "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
           }
         },
         "relations": {
@@ -58,7 +66,8 @@
           "failed"
         ],
         "groups": {
-          "project": 8
+          "project": 8,
+          "repository": 4
         }
       },
       "stages": {
@@ -93,6 +102,14 @@
           "build_id": {
             "generator": "uuid",
             "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
           }
         },
         "relations": {
@@ -115,7 +132,8 @@
           "failed"
         ],
         "groups": {
-          "project": 8
+          "project": 8,
+          "repository": 4
         }
       },
       "artifacts": {
@@ -148,6 +166,14 @@
           "build_id": {
             "generator": "uuid",
             "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
           }
         },
         "relations": {
@@ -169,7 +195,8 @@
           "expired"
         ],
         "groups": {
-          "project": 8
+          "project": 8,
+          "repository": 4
         }
       }
     }

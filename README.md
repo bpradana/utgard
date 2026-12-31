@@ -12,7 +12,7 @@ if err != nil {
 handler := engine.Middleware(app)
 ```
 
-Use `engine.ClientSummary(ctx, clientID)` to investigate activity across journeys. [Configure a verified client identity](docs/production.md#client-identity-and-response-policy) before enabling active responses. The default configuration leaves real routes alone.
+Use `engine.Investigate(ctx, clientID)` to reconstruct paths, compare time windows and inspect signal evidence. [Configure a verified client identity](docs/production.md#client-identity-and-response-policy) before enabling active responses. The default configuration leaves real routes alone.
 
 [Try the CLI](#try-the-cli) · [Add to a Go service](#add-to-a-go-service) · [Create a scenario](#create-a-scenario) · [Monitor activity](#monitor-activity)
 
@@ -20,9 +20,9 @@ Use `engine.ClientSummary(ctx, clientID)` to investigate activity across journey
 
 ```sh
 utgard organization --preset enterprise --seed demo --json
-utgard audit --all --strict --seed ci
+utgard audit --all --deep --strict --seed ci
 utgard graph --preset commerce
-utgard simulate --preset commerce --steps 100
+utgard simulate --preset commerce --adaptive --steps 100
 ```
 
 [Customize an organization](docs/organization.md) to share identities across HR, messaging, projects and other packs. Client summaries connect separate journeys. Adaptive navigation and Redis persistence are opt-in. The CLI prints results to stdout.

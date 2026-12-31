@@ -40,6 +40,14 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -96,6 +104,14 @@
           },
           "title": {
             "generator": "faker.sentence"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {
@@ -152,6 +168,14 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
           }
         },
         "relations": {

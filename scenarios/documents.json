@@ -37,6 +37,18 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -83,6 +95,14 @@
           },
           "owner": {
             "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
             "entity": "employee"
           }
         },
@@ -141,6 +161,18 @@
           "version": {
             "generator": "faker.app_version",
             "entity": "build"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
           }
         },
         "relations": {

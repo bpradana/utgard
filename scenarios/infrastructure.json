@@ -29,7 +29,8 @@
               "ap-southeast-3",
               "eu-west-1",
               "us-east-2"
-            ]
+            ],
+            "entity": "service"
           },
           "organization_id": {
             "generator": "uuid",
@@ -46,6 +47,10 @@
           "name": {
             "generator": "faker.app_name",
             "entity": "project"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -86,7 +91,8 @@
               "ap-southeast-3",
               "eu-west-1",
               "us-east-2"
-            ]
+            ],
+            "entity": "service"
           },
           "organization_id": {
             "generator": "uuid",
@@ -99,6 +105,14 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {
@@ -141,7 +155,8 @@
               "ap-southeast-3",
               "eu-west-1",
               "us-east-2"
-            ]
+            ],
+            "entity": "service"
           },
           "organization_id": {
             "generator": "uuid",
@@ -154,6 +169,14 @@
           "owner": {
             "generator": "faker.name",
             "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
           }
         },
         "relations": {

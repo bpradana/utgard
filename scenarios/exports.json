@@ -30,6 +30,10 @@
               "json",
               "xml"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {
@@ -71,6 +75,10 @@
               "json",
               "xml"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {
@@ -115,6 +123,10 @@
               "json",
               "xml"
             ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
           }
         },
         "relations": {

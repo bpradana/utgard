@@ -38,6 +38,14 @@ type (
 
 // Event reports the outcome of a matched request without raw request data.
 type Event struct {
+	Step        string
+	Parent      string
+	EntityRef   string
+	Edge        string
+	Offered     []string
+	CrossClient bool
+	Score       float64
+
 	From         string
 	OriginRef    string
 	Selection    string
@@ -271,7 +279,11 @@ func (e *Engine) Prefix() string { return e.prefix }
 func (e *Engine) Routes() []string { return append(slices.Clone(e.routes), e.Prefix()+"{ref}") }
 
 type state struct {
-	From   string `json:",omitempty"`
+	Parent string  `json:"p,omitempty"`
+	Edge   string  `json:"l,omitempty"`
+	Reason string  `json:"c,omitempty"`
+	Score  float64 `json:"w,omitempty"`
+	From   string  `json:",omitempty"`
 	ID     string
 	N      string
 	R      string
@@ -304,7 +316,7 @@ func (e *Engine) link(s state) string {
 
 func (e *Engine) decode(ref string) (state, bool) {
 	var s state
-	if len(ref) > 640 || strings.ContainsAny(ref, "\r\n") {
+	if len(ref) > 1024 || strings.ContainsAny(ref, "\r\n") {
 		return s, false
 	}
 
@@ -473,11 +485,12 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 		}
 	} else {
 		ev.Route = strings.Clone(strings.TrimPrefix(r.Path, e.base+"/"))
-		s.Prefer = e.preference(ctx, id)
+
+		s.Prefer, s.Reason, s.Score = e.preference(ctx, id, name)
 
 		s.At = e.reference.Unix()
 		if e.live {
-			s.At = time.Now().Unix()
+			s.At = e.now().Unix()
 		}
 
 		var id [12]byte
@@ -502,6 +515,8 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 
 	ev.Journey = s.ID
 	ev.From = s.From
+	ev.Parent = s.Parent
+	ev.Edge = s.Edge
 	ev.Depth = s.Depth
 	ev.Scenario = s.N
 	ev.Resource = s.R
@@ -553,22 +568,36 @@ func (e *Engine) record(s state, ev *Event) Record {
 	resource := e.catalog[s.N].Spec.Resources[s.R]
 
 	rec.Fields = e.values(s)
+
+	ev.EntityRef = enc.EncodeToString(sign(e.worldSeed, fmt.Sprintf("%s/%v", resource.Entity, rec.Fields["id"])))
+	if rec.Fields["id"] == nil {
+		ev.EntityRef = enc.EncodeToString(sign(e.worldSeed, fmt.Sprintf("%s/%s/%d/%d", s.N, s.R, s.Day, s.Page)))
+	}
+
+	ev.Step = enc.EncodeToString(sign(s.ID, fmt.Sprintf("%s/%s/%s/%d/%d/%s", s.Parent, s.N, s.R, s.Day, s.Page, s.Edge)))
+	s.Parent = ev.Step
+
+	s.Edge = "relation"
 	if resource.Entity == "organization" || resource.Entity == "department" {
 		s.Day = 0
 	}
 
 	s.From = s.N
 	next := s
+	next.Edge = "next"
 	next.Page++
 	rec.Links["next"] = e.link(next)
 
-	if resource.Entity != "" && resource.Entity != "department" && resource.Entity != "organization" {
+	if resource.Entity != "" && !persistentEntity(resource.Entity) {
 		recent := s
+		recent.Edge = "recent"
 
 		recent.Day = time.Unix(s.At, 0).UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour).Unix()
 		if s.Day == 0 {
 			rec.Links["recent"] = e.link(recent)
 		} else {
+			recent.Edge = "previous_day"
+
 			recent.Day = s.Day - 86400
 			if recent.Day >= e.established.Unix() {
 				rec.Links["previous_day"] = e.link(recent)
@@ -579,6 +608,7 @@ func (e *Engine) record(s state, ev *Event) Record {
 	for k, v := range resource.Relations {
 		child := s
 
+		child.Edge = k
 		child.R = v.Resource
 		child.Page = e.entityIndex(resource.Entity, e.catalog[s.N].Spec.Resources[v.Resource].Entity, s.Page)
 
@@ -590,13 +620,16 @@ func (e *Engine) record(s state, ev *Event) Record {
 	}
 
 	if target, ok := e.related(s); ok {
+		target.Edge = "related"
 		rec.Links["related"] = e.link(target)
+		ev.Offered = append(ev.Offered, target.N)
 		ev.Preference = s.Prefer
 		ev.Related = target.N
 
 		ev.Selection = "declared"
 		if target.N == s.Prefer {
-			ev.Selection = "recent_interest"
+			ev.Selection = s.Reason
+			ev.Score = s.Score
 		}
 
 		for _, dst := range resource.Related {
@@ -605,6 +638,7 @@ func (e *Engine) record(s state, ev *Event) Record {
 				continue
 			}
 
+			ev.Offered = append(ev.Offered, n)
 			other := s
 			other.N, other.R = n, k
 			other.Page = e.entityIndex(resource.Entity, e.catalog[n].Spec.Resources[k].Entity, s.Page)
