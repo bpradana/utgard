@@ -128,13 +128,11 @@ utgard graph --dir custom --scenario museum
 utgard preview --dir custom --scenario museum --seed lesson
 ```
 
-The graph should have all six declared arrows, including the return paths. Look for these fields in the preview. The signed paths are shortened here.
+The graph should have all six declared arrows, including the return paths. Look for these fields in the preview. The encrypted paths are shortened here.
 
 ```json
 {
-  "scenario": "museum",
   "resource": "collections",
-  "page": 0,
   "fields": {
     "code": "COL-c3a4b237d30d",
     "theme": "ceramics"
@@ -143,7 +141,7 @@ The graph should have all six declared arrows, including the return paths. Look 
 }
 ```
 
-The existing fields keep their values. Adding a relation changes the definition revision and can change all signed URLs. Compare generated values and link names in tests instead of copying the URLs into fixtures.
+The existing fields keep their values. Adding a relation changes the definition revision and can change all encrypted URLs. Compare generated values and link names in tests instead of copying the URLs into fixtures.
 
 ## 4. Predict the page numbers
 
@@ -177,7 +175,7 @@ Open [the museum](http://127.0.0.1:9080/api/admin) in your browser. Note the fir
 | **browse** → **history** → **item** | Note the object’s `accession` code before clicking **history**. The same object should appear when you return. |
 | **directory** → **catalog** | The venue links back to the first collection. Compare its code with the one you saw when you opened the museum. |
 
-Use the browser’s Back button to return to the second collection between paths. Opening `/api/admin` again starts a new journey with different data.
+Use the browser’s Back button to return to the second collection between paths. Opening `/api/admin` again starts a new journey with stable fields and fresh encrypted links.
 
 Stop the server with Ctrl-C. Restart after editing the file and open a fresh journey.
 
@@ -194,7 +192,7 @@ The simulator alternates next with the first other link in sorted name order whe
 
 ## Choose fields that stay consistent
 
-A field's seed depends on the journey ID, scenario, resource, page and field name. Within the same journey, revisiting the same page produces the same input for a deterministic generator. Renaming a field changes its seed. Two fields called id on different resource types get different seeds.
+A field's seed depends on the secret-derived route seed, scenario, resource, page and field name. Within the same journey, revisiting the same page produces the same input for a deterministic generator. Renaming a field changes its seed. Two fields called id on different resource types get different seeds.
 
 | Generator | YAML field definition | Result |
 |---|---|---|
@@ -387,7 +385,7 @@ To see a real failure, change `resource: inspections` to `resource: inspection` 
 | invalid relation | Check target, cardinality, name and reserved keys | Use a local resource key and one or many |
 | Validation passes but the new pack never appears | Check the explicit scenario list and preset | Select the pack directly for a focused test |
 | A return link opens the wrong record | Compare the page before and after the link | Use many to preserve a page, or one to reset it |
-| A signed link returns 404 after an edit | Check scenario revision, expiry and signing keys | Obtain a fresh entry from the running instance |
+| An encrypted link returns 404 after an edit | Check scenario revision, expiry and encryption keys | Obtain a fresh entry from the running instance |
 | A valid definition returns 503 | Review rendered size, link count and renderer errors | Reduce fields or values and test the largest representation before raising the budget |
 
 ## Review before deployment

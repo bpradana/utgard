@@ -37,13 +37,18 @@ Mount the engine and request `/api/admin` once. Look for `utgard_requests_total`
 | Outcome | Meaning |
 |---|---|
 | discovery | A client requested an entry path |
+| honeytoken_used | A stored synthetic credential was presented |
+| method_not_allowed | Unsupported method on a reserved route |
+| state_failed | Temporary decision storage failed |
 | exploration | A valid continuation at depth 1 or 2 |
 | sustained_exploration | Depth 3 through 9 |
 | deep_exploration | Depth 10 or higher |
-| invalid_reference | Failed signature, invalid state or unavailable scenario revision |
+| invalid_reference | Failed authentication, invalid state or unavailable scenario revision |
 | expired | Valid state with elapsed lifetime |
 | rate_limited | Rate or concurrency capacity exhausted |
 | render_failed | Encoding failure, oversized response or recovered panic |
+
+The alerts observer sends a discovery alert on first contact with a 15-minute cooldown per client. Honeytoken reuse has an independent cooldown per journey and client. Depth alerts default to ten transitions and accept thresholds from one. Destination caps and queue limits still apply.
 
 Restrict access to logs and traces containing journey IDs. A shared link can represent multiple people. Avoid recording raw links, query strings, cookies or request bodies in surrounding instrumentation.
 

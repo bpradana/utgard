@@ -1,0 +1,42 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestCLI(t *testing.T) {
+	for _, tt := range []struct{ args, want string }{
+		{"--help", "Available Commands:"},
+		{"help simulate", "--steps"},
+		{"version", "utgard " + version()},
+		{"--version", "utgard " + version()},
+		{"routes --continuation records --json", "/api/records/{ref}"},
+		{"validate ../../examples/custom --scenario library --json", `["library"]`},
+		{"simulate --scenario messaging --steps 2 --seed ci --json", `"steps":2`},
+		{"preview --scenario messaging --seed demo", `"conversations"`},
+		{"completion", "__start_utgard"},
+		{"completion zsh", "#compdef utgard"},
+	} {
+		t.Run(tt.args, func(t *testing.T) {
+			var out bytes.Buffer
+
+			root := newRoot()
+			root.SetOut(&out)
+			root.SetArgs(strings.Fields(tt.args))
+
+			if err := root.Execute(); err != nil || !strings.Contains(out.String(), tt.want) {
+				t.Fatalf("unexpected output %q, error %v", out.String()[:min(150, out.Len())], err)
+			}
+		})
+	}
+}
+
+func TestInvalidCLI(t *testing.T) {
+	for _, args := range []string{"init", "list extra", "unknown", "completion invalid", "serve --seed demo", "simulate --steps 0", "routes --unknown"} {
+		if err := run(strings.Fields(args)); err == nil {
+			t.Error(args)
+		}
+	}
+}

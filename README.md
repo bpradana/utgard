@@ -1,8 +1,8 @@
 # Utgard
 
-**A Go honeypot for HTTP APIs.** Give automated clients fictional records to explore and see which links they follow. Utgard generates the data locally, without connecting to your application database.
+**Early-warning deception for Go APIs.** Give automated clients fictional records to explore and see which links they follow. Utgard generates the data locally, without connecting to your application database.
 
-For example, a client requests `/api/admin` and receives a fictional conversation. Following `links.messages` opens its messages. Following `links.next` opens another conversation. Each signed link carries enough information to continue the journey across replicas that share a key.
+With the messaging scenario, a client requests `/api/admin` and receives a fictional conversation. Following `links.messages` opens its messages. Following `links.next` opens another conversation. Each encrypted link carries enough information to continue the journey across replicas that share a key.
 
 [Try the CLI](#try-the-cli) · [Add to a Go service](#add-to-a-go-service) · [Create a scenario](#create-a-scenario) · [Monitor activity](#monitor-activity)
 
@@ -28,9 +28,7 @@ The response includes generated fields and links. Here’s an abbreviated exampl
 
 ```json
 {
-  "scenario": "messaging",
   "resource": "conversations",
-  "page": 0,
   "fields": { "status": "active", "visibility": "private" },
   "links": {
     "messages": "/api/v0/resources/...",
@@ -45,7 +43,7 @@ To follow a link, start a local server.
 utgard serve --scenario messaging
 ```
 
-Open [the local demo](http://127.0.0.1:9080/api/admin) in your browser. Click **messages** to read a conversation, or **next** to see another one. Each server starts with a fresh signing key, so links from `preview` or an earlier run will fail. Stop the server with Ctrl-C.
+Open [the local demo](http://127.0.0.1:9080/api/admin) in your browser. Click **messages** to read a conversation, or **next** to see another one. Each server starts with a fresh encryption key, so links from `preview` or an earlier run will fail. Stop the server with Ctrl-C.
 
 Explore other built-in scenarios with `utgard list` or follow the [first journey walkthrough](docs/getting-started.md).
 
@@ -92,7 +90,7 @@ Use the returned handler as your HTTP server’s handler. Check that your applic
 | `GET /api/legacy` | Utgard starts a journey |
 | `GET /api/v0/resources/…` | Utgard verifies the link and returns the next record or an error |
 | `GET /api/admin` | Your application, because `WithRoutes("legacy")` replaces the default entry paths |
-| `POST /api/legacy` and other unmatched requests | Your application |
+| `POST /api/legacy` | Utgard returns 405 with `Allow: GET, HEAD` |
 
 Utgard also handles `HEAD` on its reserved paths. Keep authentication and rate limits on your application routes. See the [runnable Go example](examples/nethttp/main.go) and [framework guide](docs/integration.md) for Fiber v2, Fiber v3, Gin, Echo and Chi. The adapters require Go 1.26 or later.
 
@@ -121,9 +119,11 @@ Look for `fields.operator` in the output. Validation reads every supported scena
 
 Run `utgard generators` for available field types. The [scenario workshop](docs/scenarios.md) covers YAML, Faker, relationships and custom Go generators. See the [library scenario](examples/custom/library.yaml) for a complete two-resource example.
 
+See [production controls](docs/production.md#client-identity-and-response-policy) for identity, temporary responses, honeytokens and custom response formats.
+
 ## Monitor activity
 
-A discovery request shows that someone found a decoy. A continuation shows that a client followed a signed link. Links can be shared, so a journey alone cannot identify a visitor or establish intent.
+A discovery request shows that someone found a decoy. A continuation shows that a client followed an encrypted link. Links can be shared, so a journey alone cannot identify a visitor or establish intent.
 
 - [OpenTelemetry, Zap and Zerolog](docs/integrations/README.md) record traces, metrics and structured events.
 - [Prometheus](docs/observability.md) tracks requests, rejections and generation latency.
@@ -134,7 +134,7 @@ A discovery request shows that someone found a decoy. A continuation shows that 
 | Task | Guide |
 |---|---|
 | Explore commands and flags | [CLI reference](docs/cli.md) |
-| Understand signed links and response formats | [Architecture](docs/architecture.md) |
+| Understand encrypted links and response formats | [Architecture](docs/architecture.md) |
 | Configure editor validation | [Scenario schema](schema/scenario.schema.json) |
 | Check route ownership, set budgets and rotate keys | [Production guide](docs/production.md) · [Security](SECURITY.md) |
 | Diagnose failures or roll back | [Troubleshooting](docs/troubleshooting.md) |

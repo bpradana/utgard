@@ -10,6 +10,7 @@ import (
 	"html"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,9 +18,9 @@ import (
 
 // Record contains the synthetic fields and same-origin links passed to renderers.
 type Record struct {
-	Scenario string            `json:"scenario"`
+	Scenario string            `json:"-"`
 	Resource string            `json:"resource"`
-	Page     uint64            `json:"page"`
+	Page     uint64            `json:"-"`
 	Fields   map[string]string `json:"fields"`
 	Links    map[string]string `json:"links"`
 }
@@ -37,7 +38,7 @@ func defaultRenderers() map[string]Renderer {
 				paths[u] = map[string]any{"get": map[string]any{"responses": map[string]any{"200": map[string]string{"description": r.Resource}}}}
 			}
 
-			return json.Marshal(map[string]any{"openapi": "3.0.3", "info": map[string]string{"title": r.Scenario, "version": "1.0"}, "paths": paths})
+			return json.Marshal(map[string]any{"openapi": "3.0.3", "info": map[string]string{"title": "API", "version": "1.0"}, "paths": paths})
 		},
 		"text/html": func(r Record) ([]byte, error) {
 			var b bytes.Buffer
@@ -51,7 +52,7 @@ func defaultRenderers() map[string]Renderer {
 
 			return b.Bytes(), nil
 		},
-		"application/xml": func(r Record) ([]byte, error) { b, _ := json.Marshal(r); return xml.Marshal(string(b)) },
+		"application/xml": renderXML,
 		"text/csv": func(r Record) ([]byte, error) {
 			var b bytes.Buffer
 
@@ -79,7 +80,9 @@ func defaultRenderers() map[string]Renderer {
 
 // Serve writes a matched response and returns false without writing for unrelated requests.
 func (e *Engine) Serve(w http.ResponseWriter, r *http.Request) bool {
-	out, ok := e.HandleWithMetadata(r.Context(), Request{r.Method, r.URL.EscapedPath(), r.Header.Get("Accept")}, Metadata{UserAgent: r.UserAgent()})
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+
+	out, ok := e.HandleWithMetadata(r.Context(), Request{r.Method, r.URL.EscapedPath(), r.Header.Get("Accept")}, Metadata{UserAgent: r.UserAgent(), PeerIP: ip, Header: r.Header.Get})
 	if !ok {
 		return false
 	}
@@ -114,4 +117,28 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Slog sends every matched event to the supplied logger. Apply sampling at the sink.
 func Slog(l *slog.Logger) Observer {
 	return ObserverFunc(func(c context.Context, v Event) { l.InfoContext(c, "utgard", "event", v) })
+}
+
+func renderXML(r Record) ([]byte, error) {
+	type pair struct {
+		Name  string `xml:"name,attr"`
+		Value string `xml:",chardata"`
+	}
+
+	entries := func(m map[string]string) []pair {
+		var result []pair
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			result = append(result, pair{k, m[k]})
+		}
+
+		return result
+	}
+
+	type record struct {
+		Resource string `xml:"resource"`
+		Fields   []pair `xml:"fields>field"`
+		Links    []pair `xml:"links>link"`
+	}
+
+	return xml.Marshal(record{r.Resource, entries(r.Fields), entries(r.Links)})
 }

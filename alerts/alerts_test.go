@@ -114,3 +114,32 @@ func TestDrain(t *testing.T) {
 		t.Fatal("queue pressure or shutdown")
 	}
 }
+
+func TestFirstTouch(t *testing.T) {
+	p := DefaultPolicy()
+	p.Depth = 1
+
+	a, err := New(Config{Policy: p, Notifiers: []Notifier{&fake{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now()
+
+	a.cfg.Store.(*memory).now = func() time.Time { return now }
+	for _, id := range []string{"one", "one", "two"} {
+		a.Observe(t.Context(), hp.Event{Kind: "discovery", ClientID: id, Status: 200})
+		a.evaluate(t.Context(), <-a.events, now)
+	}
+
+	if len(a.queue) != 2 {
+		t.Fatal(len(a.queue))
+	}
+
+	now = now.Add(p.DiscoveryCooldown)
+	a.evaluate(t.Context(), hp.Event{Kind: "discovery", ClientID: "one", Status: 200}, now)
+
+	if len(a.queue) != 3 {
+		t.Fatal("cooldown")
+	}
+}

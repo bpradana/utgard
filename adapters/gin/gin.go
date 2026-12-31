@@ -24,7 +24,6 @@ func New(e *hp.Engine) gin.HandlerFunc {
 func Register(r gin.IRoutes, e *hp.Engine) {
 	for _, p := range e.Routes() {
 		p = strings.ReplaceAll(p, "{ref}", ":ref")
-		r.GET(p, New(e))
-		r.HEAD(p, New(e))
+		r.Any(p, New(e))
 	}
 }

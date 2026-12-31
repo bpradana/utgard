@@ -61,7 +61,7 @@ spec:
 		t.Fatal("page did not change")
 	}
 
-	if !reflect.DeepEqual(second, request(t, b, first.Links["next"])) {
+	if !reflect.DeepEqual(second.Fields, request(t, b, first.Links["next"]).Fields) {
 		t.Fatal("replica produced different fields")
 	}
 

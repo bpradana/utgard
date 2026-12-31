@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "DEPOTS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -49,8 +48,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "STOCKS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -89,8 +87,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "BATCHES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

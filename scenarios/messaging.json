@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "CONVERSATIONS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -49,8 +48,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "MESSAGES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -95,8 +93,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "ATTACHMENTS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

@@ -13,6 +13,7 @@ import (
 
 // Policy controls thresholds and fixed cooldowns.
 type Policy struct {
+	DiscoveryCooldown                                             time.Duration
 	Depth                                                         uint64
 	TrafficThreshold                                              int64
 	TrafficWindows                                                int
@@ -22,7 +23,7 @@ type Policy struct {
 
 // DefaultPolicy returns conservative per-service defaults.
 func DefaultPolicy() Policy {
-	return Policy{10, 60, 3, 30 * time.Minute, 15 * time.Minute, 5 * time.Minute, 10 * time.Minute, 10}
+	return Policy{15 * time.Minute, 10, 60, 3, 30 * time.Minute, 15 * time.Minute, 5 * time.Minute, 10 * time.Minute, 10}
 }
 
 // Alert is a single notification or completed-window summary.
@@ -71,6 +72,10 @@ func New(c Config) (*Engine, error) {
 		c.Policy = DefaultPolicy()
 	}
 
+	if c.Policy.DiscoveryCooldown == 0 {
+		c.Policy.DiscoveryCooldown = 15 * time.Minute
+	}
+
 	p := c.Policy
 	if c.QueueSize == 0 {
 		c.QueueSize = 256
@@ -89,7 +94,7 @@ func New(c Config) (*Engine, error) {
 		return nil, err
 	}
 
-	if c.QueueSize < 1 || c.QueueSize > 65536 || p.Depth < 2 || p.TrafficThreshold < 1 || p.TrafficWindows < 1 || p.TrafficWindows > 60 || p.MaxPerMinute < 1 || p.DepthCooldown < time.Second || p.BudgetWindow < time.Second || p.BudgetWindow%time.Second != 0 || p.FailureCooldown < time.Second || p.TrafficCooldown < time.Second || len(c.Notifiers) == 0 {
+	if c.QueueSize < 1 || c.QueueSize > 65536 || p.Depth < 1 || p.DiscoveryCooldown < time.Second || p.TrafficThreshold < 1 || p.TrafficWindows < 1 || p.TrafficWindows > 60 || p.MaxPerMinute < 1 || p.DepthCooldown < time.Second || p.BudgetWindow < time.Second || p.BudgetWindow%time.Second != 0 || p.FailureCooldown < time.Second || p.TrafficCooldown < time.Second || len(c.Notifiers) == 0 {
 		return nil, errors.New("invalid alert policy or missing notifier")
 	}
 
@@ -116,7 +121,7 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 		return
 	}
 
-	if v.Kind != "render_failed" && (v.Depth < e.cfg.Policy.Depth || v.Status != 200 || v.Journey == "") {
+	if v.Kind != "honeytoken_used" && (v.Kind != "discovery" || v.Status != 200) && v.Kind != "render_failed" && (v.Depth < e.cfg.Policy.Depth || v.Status != 200 || v.Journey == "") {
 		return
 	}
 
@@ -222,6 +227,10 @@ func (e *Engine) persist(ctx context.Context, now time.Time) {
 func (e *Engine) evaluate(ctx context.Context, v hp.Event, now time.Time) {
 	p := e.cfg.Policy
 	switch {
+	case v.Kind == "discovery" && v.Status == 200:
+		e.emit(ctx, Alert{Kind: "discovery", Event: v}, "client:"+v.ClientID, p.DiscoveryCooldown, now)
+	case v.Kind == "honeytoken_used":
+		e.emit(ctx, Alert{Kind: v.Kind, Event: v}, "token:"+v.Journey+":"+v.ClientID, p.DiscoveryCooldown, now)
 	case v.Kind == "render_failed":
 		e.emit(ctx, Alert{Kind: "failure", Reason: fmt.Sprintf("HTTP %d", v.Status), Event: v}, fmt.Sprintf("error:%d:%s:%s", v.Status, v.Scenario, v.Resource), p.FailureCooldown, now)
 	case v.Depth >= p.Depth && v.Journey != "" && v.Status == 200:

@@ -1,0 +1,44 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "configuration"
+  },
+  "spec": {
+    "entry": "configuration",
+    "resources": {
+      "configuration": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "environment": {
+            "generator": "enum",
+            "values": [
+              "production",
+              "staging"
+            ]
+          },
+          "log_level": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warn"
+            ]
+          },
+          "api_version": {
+            "generator": "enum",
+            "values": [
+              "v1",
+              "v2"
+            ]
+          }
+        },
+        "relations": {}
+      }
+    }
+  }
+}

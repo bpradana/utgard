@@ -103,7 +103,7 @@ curl -i "$base/api/legacy"            # 200, synthetic conversations
 curl -i "$base/health"                # 204, application health
 curl -i "$base/api/admin"             # 401, default entries were replaced
 curl -i "$base/api/v0/resources/bad"  # 404, invalid continuation
-curl -i -X POST "$base/api/legacy"    # 401, writes pass through
+curl -i -X POST "$base/api/legacy"    # 405, method not allowed
 ```
 
 Stop the example with Ctrl-C. In your application, keep the real authentication middleware in place. Reserve the entire continuation namespace as well as discovery paths. Read [the collision checklist](production.md#check-route-ownership) before enabling public routes.
@@ -143,7 +143,7 @@ This reserves /api/legacy, /api/legacy/catalog and the /api/v0/resources/ namesp
 
 Each adapter is a separate module. The links in the table show the exact imports. Alias imports that share the host framework's name. For example, use `ginadapter "github.com/bpradana/utgard/adapters/gin"`.
 
-Middleware calls the next handler for unrelated paths and methods. Place it before application authentication and body capture. If the framework installs access logging by default, exclude the reserved routes there too. Alternatively use the adapter's Register function to mount individual routes. Pass the root router to avoid applying the prefix twice. Direct registration inherits the framework's routing and method-mismatch behavior. Middleware already attached to that router may log the signed paths or return 401 before a decoy runs. Keep the decoy registrations outside authenticated groups and exclude them from access logs. Test both GET and HEAD through the configured router.
+Middleware calls the next handler for unrelated paths. Place it before application authentication and body capture. If the framework installs access logging by default, exclude the reserved routes there too. Alternatively use the adapter's Register function to mount individual routes. Pass the root router to avoid applying the prefix twice. Direct registration inherits the framework's routing and method-mismatch behavior. Middleware already attached to that router may log the encrypted paths or return 401 before a decoy runs. Keep the decoy registrations outside authenticated groups and exclude them from access logs. Test both GET and HEAD through the configured router.
 
 For a custom net/http router, engine.Serve(w, r) returns false on a miss without writing a response. Using engine itself as an http.Handler returns 404 on misses. For a different transport, call Handle with a method, query-free path and Accept header. Copy the response headers and status only if handled is true.
 
@@ -152,7 +152,7 @@ For a custom net/http router, engine.Serve(w, r) returns false on a miss without
 1. Confirm that a public entry and one returned continuation work through the actual gateway.
 2. Confirm that a malformed continuation gets 404 without reaching authentication or storage.
 3. Compare the previous response on a real protected path, a health check and an unknown path.
-4. Check HEAD and POST separately. HEAD consumes capacity and emits an event. POST passes through middleware.
+4. Check HEAD and POST separately. HEAD consumes capacity and emits an event. Reserved paths return 405 for POST.
 5. Verify the host's logs and traces do not store the full continuation path.
 
 For automated checks use [testkit](../testkit/testkit.go) with the default routes and a /real endpoint returning 204. For custom routes, adapt the same assertions to your paths.

@@ -2,7 +2,18 @@
 
 ## Unreleased
 
+### Migration
+
+- Upgrade all replicas together. Legacy signed links return 404. Fresh discoveries issue encrypted links. Scenario revisions and generated UUIDs have changed.
+- Check route ownership for every method. Unsupported methods now return 405. JSON and plain text omit scenario and page. XML uses structured elements. Default headers and error bodies have changed.
+- Discovery alerts now use a per-client cooldown. Configure client identity before deployment behind a proxy. Use keyed literals for the expanded Metadata, Event and alerts.Policy structs.
+- Honeytokens and application-wide response decisions are opt-in. See the [deployment guide](docs/production.md#client-identity-and-response-policy).
+
+### Features
+
+- Use Cobra for CLI help, argument validation and shell completion. Run `utgard help` to list commands.
+
 - Serve synthetic records in Go with net/http, Fiber v2 and v3, Gin, Echo or Chi.
-- Create YAML or JSON scenarios with generated fields and signed links. Preview and validate them with the CLI.
+- Create YAML or JSON scenarios with generated fields and encrypted links. Preview and validate them with the CLI.
 - Track traffic with Prometheus, OpenTelemetry, Zap or Zerolog.
 - Send Telegram alerts with local or Redis-backed cooldowns.

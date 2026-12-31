@@ -21,3 +21,15 @@ func TestAdapter(t *testing.T) {
 	r.Get("/real", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
 	testkit.HTTP(t, r)
 }
+
+func TestRegistered(t *testing.T) {
+	e, err := hp.New(hp.WithSecret(strings.Repeat("x", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := chi.NewRouter()
+	Register(r, e)
+	r.Get("/real", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
+	testkit.HTTP(t, r)
+}

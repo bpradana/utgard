@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "SHOPS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -49,8 +48,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "PRODUCTS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -95,8 +93,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "ORDERS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

@@ -16,12 +16,12 @@ func New(l zerolog.Logger) hp.Observer {
 		switch v.Kind {
 		case "discovery", "expired", "invalid_reference":
 			level = zerolog.DebugLevel
-		case "deep_exploration", "rate_limited":
+		case "deep_exploration", "rate_limited", "honeytoken_used":
 			level = zerolog.WarnLevel
-		case "render_failed":
+		case "render_failed", "state_failed":
 			level = zerolog.ErrorLevel
 		}
 
-		l.WithLevel(level).Str("event", v.Kind).Str("scenario", v.Scenario).Str("resource", v.Resource).Str("journey", v.Journey).Uint64("depth", v.Depth).Int("status", v.Status).Str("method", v.Method).Str("budget_reason", v.BudgetReason).Int64("duration_ns", v.Duration.Nanoseconds()).Int("bytes", v.Bytes).Msg("utgard")
+		l.WithLevel(level).Str("event", v.Kind).Str("scenario", v.Scenario).Str("resource", v.Resource).Str("client_id", v.ClientID).Str("journey", v.Journey).Uint64("depth", v.Depth).Int("status", v.Status).Str("method", v.Method).Str("budget_reason", v.BudgetReason).Int64("duration_ns", v.Duration.Nanoseconds()).Int("bytes", v.Bytes).Msg("utgard")
 	})
 }

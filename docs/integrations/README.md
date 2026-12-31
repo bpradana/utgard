@@ -76,8 +76,8 @@ Follow the first link in a decoy response. Look for `event=exploration` and `dep
 |---|---|
 | Debug | Discovery, invalid references and expired links |
 | Info | Exploration and sustained exploration |
-| Warn | Deep exploration and rate limits |
-| Error | Rendering failures |
+| Warn | Deep exploration, honeytoken use and rate limits |
+| Error | Rendering and decision storage failures |
 
 **Using Zerolog?** Add the `zerolog` module, import `utzero "github.com/bpradana/utgard/integrations/zerolog"` and replace `utzap.New(logger)` with `utzero.New(z)`. Pass your existing `zerolog.Logger` as `z`. Choose one logger to avoid duplicates.
 
@@ -100,6 +100,8 @@ The example sets the depth threshold to 12. The table shows the defaults you get
 | Signal | Default decision |
 |---|---|
 | Discovery or first continuation | No individual alert |
+| Successful discovery | One per client per DiscoveryCooldown (15 minutes) |
+| Honeytoken use | One per journey and client per DiscoveryCooldown |
 | Successful request at depth 10 or higher | One per journey per DepthCooldown (30 minutes) |
 | At least 60 matched requests in each of three consecutive minutes | One summary per TrafficCooldown (15 minutes) |
 | Rate or concurrency rejection | One count per reason per completed BudgetWindow (5 minutes) |
@@ -111,7 +113,7 @@ The traffic rule includes rejected requests. Counts of 60, 59 and 90 in three mi
 
 The default store uses local memory and timestamps use UTC. With two replicas, each can send the same alert. To coordinate them, add the `redis` module and import `utredis "github.com/bpradana/utgard/integrations/redis"`.
 
-Set `Store: utredis.Store{Client: client}` in `alerts.Config` using your go-redis v9 client. Use the same service, environment, signing key, policy and Redis database on every replica. Keep their clocks synchronized.
+Set `Store: utredis.Store{Client: client}` in `alerts.Config` using your go-redis v9 client. Use the same service, environment, encryption key, policy and Redis database on every replica. Keep their clocks synchronized.
 
 Redis needs script execution plus `GET`, `INCRBY` and `PEXPIRE` on `utgard:alerts:*`. Expiration starts at the first increment. On a store error, the worker uses local memory for five seconds. Counts may split and messages may repeat during an outage.
 

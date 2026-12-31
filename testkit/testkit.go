@@ -25,6 +25,10 @@ func Check(t *testing.T, do func(*http.Request) (*http.Response, error)) {
 
 		defer func() { _ = r.Body.Close() }()
 
+		if status == 405 && r.Header.Get("Allow") != "GET, HEAD" {
+			t.Fatalf("wrong Allow: %v", r.Header)
+		}
+
 		b, err := io.ReadAll(r.Body)
 		if err != nil || r.StatusCode != status {
 			t.Fatalf("%s %s: %d %v", method, path, r.StatusCode, err)
@@ -41,6 +45,11 @@ func Check(t *testing.T, do func(*http.Request) (*http.Response, error)) {
 	check("GET", rec.Links["next"], 200)
 	check("GET", "/api/v0/resources/bad", 404)
 	check("GET", "/real", 204)
+
+	for _, method := range []string{"POST", "PUT", "OPTIONS"} {
+		check(method, "/api/admin", 405)
+		check(method, rec.Links["next"], 405)
+	}
 
 	if len(check("HEAD", "/api/admin", 200)) != 0 {
 		t.Fatal("HEAD returned body")

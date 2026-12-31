@@ -35,6 +35,7 @@ type (
 
 // Event reports the outcome of a matched request without raw request data.
 type Event struct {
+	ClientID                          string
 	Kind, Journey, Scenario, Resource string
 	Timestamp                         time.Time
 	Method, UserAgent, BudgetReason   string
@@ -70,6 +71,7 @@ type (
 
 	// Engine serves synthetic resources and is safe for concurrent requests after construction.
 	Engine struct {
+		settings
 		previewSeed                    string
 		secret, previous, base, preset string
 		names, routes                  []string
@@ -91,10 +93,10 @@ type Option func(*Engine)
 // WithPreviewSeed makes local simulations reproducible. Never use it on a server.
 func WithPreviewSeed(seed string) Option { return func(e *Engine) { e.previewSeed = seed } }
 
-// WithSecret sets the required signing key. Use at least 32 random bytes shared by all replicas.
+// WithSecret sets the required encryption key. Use at least 32 random bytes shared by all replicas.
 func WithSecret(v string) Option { return func(e *Engine) { e.secret = v } }
 
-// WithPreviousSecret accepts links signed with a prior key during rotation.
+// WithPreviousSecret accepts links encrypted with a prior key during rotation.
 func WithPreviousSecret(v string) Option { return func(e *Engine) { e.previous = v } }
 
 // WithBasePath sets the absolute route prefix, which defaults to /api.
@@ -132,10 +134,8 @@ func DefaultBudget() Budget { return Budget{50, 100, 32, 8192} }
 
 // New validates the options and compiles the catalog before returning an engine.
 func New(opts ...Option) (*Engine, error) {
-	e := &Engine{base: "/api", preset: "minimal", ttl: 24 * time.Hour, budget: DefaultBudget(), routes: []string{"admin", "debug", "config", "v0", "v0/openapi.json", "backups", "exports"}, catalog: map[string]pack{}, renderers: defaultRenderers(), generators: map[string]Generator{
-		"uuid": func(x uint64) string {
-			return fmt.Sprintf("%08x-%04x-4%03x-8%03x-%012x", x&0xffffffff, (x>>32)&0xffff, x>>52, (x>>40)&4095, x&0xffffffffffff)
-		},
+	e := &Engine{settings: defaults(), base: "/api", preset: "minimal", ttl: 24 * time.Hour, budget: DefaultBudget(), routes: []string{"admin", "debug", "config", "v0", "v0/openapi.json", "backups", "exports"}, catalog: map[string]pack{}, renderers: defaultRenderers(), generators: map[string]Generator{
+		"uuid":      uuid,
 		"reference": func(x uint64) string { return fmt.Sprintf("%012x", x>>16) },
 		"company":   func(x uint64) string { return fmt.Sprintf("Harbor %04d", x%10000) },
 		"city":      func(x uint64) string { return []string{"Oak Bay", "Silver Falls", "Lake Cedar"}[x%3] },
@@ -149,7 +149,7 @@ func New(opts ...Option) (*Engine, error) {
 
 	b := e.budget
 	if len(e.secret) < 32 || e.previous != "" && len(e.previous) < 32 {
-		return nil, fmt.Errorf("signing keys must be at least 32 bytes")
+		return nil, fmt.Errorf("encryption keys must be at least 32 bytes")
 	}
 
 	if b.RequestsPerSecond < 1 || b.Burst < 1 || b.MaxConcurrency < 1 || b.MaxConcurrency > 65536 || b.MaxResponseBytes < 1024 || b.MaxResponseBytes > 1048576 || e.ttl < time.Second {
@@ -161,7 +161,7 @@ func New(opts ...Option) (*Engine, error) {
 	}
 
 	for i, v := range e.routes {
-		if !regexp.MustCompile(`^[a-z0-9_-]+(/[a-z0-9_-]+)*(\.json)?$`).MatchString(v) || strings.HasPrefix(v, "v0/resources/") || slices.Contains(e.routes[:i], e.base+"/"+v) {
+		if !regexp.MustCompile(`^[a-z0-9_-]+(/[a-z0-9_-]+)*(\.json)?$`).MatchString(v) || strings.HasPrefix(v, e.namespace+"/") || slices.Contains(e.routes[:i], e.base+"/"+v) {
 			return nil, fmt.Errorf("invalid route %q", v)
 		}
 
@@ -172,13 +172,18 @@ func New(opts ...Option) (*Engine, error) {
 		return nil, err
 	}
 
+	for n := range e.catalog {
+		e.builtins[n] = true
+	}
+
 	if e.files != nil {
 		if err := e.load(e.files); err != nil {
 			return nil, err
 		}
 	}
 
-	if len(e.names) == 0 {
+	explicit := len(e.names) > 0
+	if !explicit {
 		switch e.preset {
 		case "minimal":
 			e.names = []string{"organizations"}
@@ -204,6 +209,10 @@ func New(opts ...Option) (*Engine, error) {
 	e.slots = make(chan struct{}, b.MaxConcurrency)
 	e.limiter = rate.NewLimiter(rate.Limit(b.RequestsPerSecond), b.Burst)
 
+	if err := e.configure(explicit); err != nil {
+		return nil, err
+	}
+
 	return e, nil
 }
 
@@ -216,15 +225,15 @@ func (e *Engine) Generators() []string {
 }
 
 // Prefix returns the reserved continuation namespace including its trailing slash.
-func (e *Engine) Prefix() string { return e.base + "/v0/resources/" }
+func (e *Engine) Prefix() string { return e.prefix }
 
 // Routes returns discovery paths and the continuation template for collision checks.
 func (e *Engine) Routes() []string { return append(slices.Clone(e.routes), e.Prefix()+"{ref}") }
 
 type state struct {
-	ID, N, R, V string
-	Exp         int64
-	Depth, Page uint64
+	ID, N, R, V, Seed string
+	Exp               int64
+	Depth, Page       uint64
 }
 
 func sign(k, s string) []byte {
@@ -241,7 +250,7 @@ func (e *Engine) link(s state) string {
 	s.V = e.catalog[s.N].revision
 	b, _ := json.Marshal(s)
 
-	return e.Prefix() + enc.EncodeToString(append(b, sign(e.secret, string(b))...))
+	return e.Prefix() + enc.EncodeToString(e.keys[0].Seal(nil, nil, b, []byte(e.Prefix()))) //nolint:gosec // NewGCMWithRandomNonce generates the nonce internally.
 }
 
 func (e *Engine) decode(ref string) (state, bool) {
@@ -255,16 +264,24 @@ func (e *Engine) decode(ref string) (state, bool) {
 		return s, false
 	}
 
-	data, tag := raw[:len(raw)-16], raw[len(raw)-16:]
-	if !hmac.Equal(sign(e.secret, string(data)), tag) && (e.previous == "" || !hmac.Equal(sign(e.previous, string(data)), tag)) {
-		return s, false
+	for _, key := range e.keys {
+		data, err := key.Open(nil, nil, raw, []byte(e.Prefix()))
+		if err != nil {
+			continue
+		}
+
+		if json.Unmarshal(data, &s) != nil || !e.enabled[s.N] || s.V != e.catalog[s.N].revision {
+			break
+		}
+
+		if _, ok := e.catalog[s.N].Spec.Resources[s.R]; !ok {
+			break
+		}
+
+		return s, true
 	}
 
-	if json.Unmarshal(data, &s) != nil || !slices.Contains(e.names, s.N) || s.V != e.catalog[s.N].revision {
-		return state{}, false
-	}
-
-	return s, true
+	return state{}, false
 }
 
 // Handle returns a response and true for decoy requests. On false, pass the request through unchanged.
@@ -273,19 +290,33 @@ func (e *Engine) Handle(ctx context.Context, r Request) (Response, bool) {
 }
 
 // Metadata carries optional transport data without retaining request buffers.
-type Metadata struct{ UserAgent string }
+type Metadata struct {
+	UserAgent, ClientID, PeerIP string
+	Header                      func(string) string
+}
 
 // HandleWithMetadata handles a request with a bounded, untrusted client label.
 func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) (out Response, handled bool) {
-	if r.Method != "GET" && r.Method != "HEAD" {
-		return
-	}
-
 	cont := strings.HasPrefix(r.Path, e.Prefix())
-	if !cont && !slices.Contains(e.routes, r.Path) {
+
+	name, entry := e.bindings[r.Path]
+	if !cont && !entry && e.hit == nil && len(e.tokens) == 0 {
 		return
 	}
 
+	id := e.identity(ctx, m)
+	if res, ok := e.guard(ctx, r, m, id); ok {
+		return res, true
+	}
+
+	if !cont && !entry {
+		return
+	}
+
+	return e.serveDecoy(ctx, r, m, id, name, cont)
+}
+
+func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name string, cont bool) (out Response, handled bool) {
 	handled = true
 	start := time.Now()
 	agent := strings.Map(func(r rune) rune {
@@ -295,8 +326,8 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 
 		return r
 	}, m.UserAgent[:min(128, len(m.UserAgent))])
-	ev := Event{Kind: "rate_limited", Timestamp: start.UTC(), Method: strings.Clone(r.Method), UserAgent: strings.Clone(strings.TrimSpace(agent))}
-	out = Response{Status: 429, ContentType: "application/json", Headers: map[string]string{"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; base-uri 'none'; form-action 'none'"}}
+	ev := Event{ClientID: id, Kind: "rate_limited", Timestamp: start.UTC(), Method: strings.Clone(r.Method), UserAgent: strings.Clone(strings.TrimSpace(agent))}
+	out = e.response(429)
 
 	defer func() {
 		if recover() != nil {
@@ -305,8 +336,10 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 			ev.Kind = "render_failed"
 		}
 
-		if r.Method == "HEAD" {
-			out.Body = nil
+		e.finish(r, &out)
+
+		if out.Status >= 500 {
+			ev.Kind = "render_failed"
 		}
 
 		ev.Status = out.Status
@@ -314,12 +347,16 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 		ev.Duration = time.Since(start)
 
 		ev.Inflight = len(e.slots)
+		if ev.Kind == "discovery" && out.Status == 200 {
+			e.react(ctx, ev)
+		}
+
 		if e.observer != nil {
 			e.observe(ctx, ev)
 		}
 	}()
 
-	if !e.limiter.Allow() {
+	if !e.admit(id, start) || !e.limiter.Allow() {
 		ev.BudgetReason = "rate"
 		out.Headers["Retry-After"] = "1"
 
@@ -332,6 +369,14 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 	default:
 		ev.BudgetReason = "concurrency"
 		out.Headers["Retry-After"] = "1"
+
+		return
+	}
+
+	if r.Method != "GET" && r.Method != "HEAD" {
+		out.Status = 405
+		out.Headers["Allow"] = "GET, HEAD"
+		ev.Kind = "method_not_allowed"
 
 		return
 	}
@@ -373,7 +418,8 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 		}
 
 		s.ID = enc.EncodeToString(id[:])
-		s.N = e.names[int(id[0])%len(e.names)]
+		s.N = name
+		s.Seed = enc.EncodeToString(sign(e.secret, "record/"+r.Path+"/"+e.previewSeed))
 		s.R = e.catalog[s.N].Spec.Entry
 
 		s.Exp = time.Now().Add(e.ttl).Unix()
@@ -392,13 +438,25 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 
 	resource := e.catalog[s.N].Spec.Resources[s.R]
 	for k, f := range resource.Fields {
-		seed := sha256.Sum256([]byte(fmt.Sprintf("%s/%s/%s/%d/%s", s.ID, s.N, s.R, s.Page, k)))
+		seed := sha256.Sum256([]byte(fmt.Sprintf("%s/%s/%s/%d/%s", s.Seed, s.N, s.R, s.Page, k)))
 
 		x := binary.BigEndian.Uint64(seed[:])
 		if f.Generator == "enum" {
 			rec.Fields[k] = f.Values[x%uint64(len(f.Values))]
 		} else {
 			rec.Fields[k] = f.Prefix + e.generators[f.Generator](x)
+		}
+	}
+
+	if rec.Fields["status"] == "archived" {
+		if created, err := time.Parse(time.RFC3339, rec.Fields["created_at"]); err == nil && e.builtins[s.N] {
+			rec.Fields["archived_at"] = created.Add(30 * 24 * time.Hour).Format(time.RFC3339)
+		}
+	}
+
+	if e.tokens[s.N] && s.R == e.catalog[s.N].Spec.Entry && r.Method == "GET" {
+		if token := e.issue(ctx, s); token != "" {
+			rec.Fields["api_key"] = token
 		}
 	}
 
@@ -417,7 +475,7 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 		rec.Links[k] = e.link(child)
 	}
 
-	if len(e.names) > 1 && len(rec.Links) < 4 {
+	if len(e.names) > 1 && slices.Contains(e.names, s.N) && len(rec.Links) < 4 {
 		child := s
 		child.N = e.names[(slices.Index(e.names, s.N)+1)%len(e.names)]
 		child.R = e.catalog[child.N].Spec.Entry
@@ -449,6 +507,10 @@ func (e *Engine) HandleWithMetadata(ctx context.Context, r Request, m Metadata) 
 }
 
 func (e *Engine) observe(c context.Context, v Event) {
+	if e.observer == nil {
+		return
+	}
+
 	defer func() { _ = recover() }()
 
 	e.observer.Observe(c, v)

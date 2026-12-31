@@ -32,6 +32,14 @@ func request(tb testing.TB, e *Engine, p string) Record {
 		tb.Fatalf("%s: %d", p, o.Status)
 	}
 
+	next, valid := e.decode(strings.TrimPrefix(r.Links["next"], e.Prefix()))
+	if !valid {
+		tb.Fatal("missing next state")
+	}
+
+	r.Scenario = next.N
+	r.Page = next.Page - 1
+
 	return r
 }
 

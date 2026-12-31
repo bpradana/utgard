@@ -2,19 +2,18 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"maps"
 	"net/http"
 	"os"
 	"runtime/debug"
 	"slices"
-	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	hp "github.com/bpradana/utgard"
 )
@@ -30,88 +29,140 @@ func main() {
 }
 
 func run(args []string) error {
-	cmds := "version init list generators validate graph routes simulate benchmark preview schema serve completion"
+	root := newRoot()
+	root.SetOut(os.Stdout)
+	root.SetArgs(args)
 
-	if len(args) == 1 {
-		switch args[0] {
-		case "version", "--version":
-			version := releaseVersion
-			if info, ok := debug.ReadBuildInfo(); version == "" && ok {
-				version = info.Main.Version
-			}
+	return root.Execute()
+}
 
-			if version == "" {
-				version = "(devel)"
-			}
-
-			fmt.Println("utgard", version)
-
-			return nil
-		case "help", "--help", "-h":
-			fmt.Printf("usage: utgard [%s]\n", cmds)
-			return nil
-		}
+func version() string {
+	if releaseVersion != "" {
+		return releaseVersion
 	}
 
-	if len(args) == 0 || !slices.Contains(strings.Fields(cmds), args[0]) {
-		return fmt.Errorf("usage: utgard [%s]", cmds)
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
 	}
 
-	cmd := args[0]
-	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	n := f.String("scenario", "", "single scenario")
-	preset := f.String("preset", "all", "preset")
-	dir := f.String("dir", "", "custom directory")
-	steps := f.Int("steps", 100, "steps per scenario")
-	seed := f.String("seed", "", "reproducible preview or simulation seed")
-	machine := f.Bool("json", false, "JSON output")
-	f.Bool("all", true, "all scenarios by default")
+	return "(devel)"
+}
 
-	if err := f.Parse(args[1:]); err != nil {
-		return err
+func newRoot() *cobra.Command {
+	root := &cobra.Command{Use: "utgard", Short: "Early-warning deception for Go APIs", Version: version(), SilenceErrors: true, SilenceUsage: true}
+	root.SetVersionTemplate("utgard {{.Version}}\n")
+	root.AddCommand(
+		&cobra.Command{Use: "version", Short: "Print the build version", Args: cobra.NoArgs, Run: func(c *cobra.Command, _ []string) { c.Println("utgard", root.Version) }},
+		&cobra.Command{Use: "schema", Short: "Print the scenario JSON Schema", Args: cobra.NoArgs, Run: func(c *cobra.Command, _ []string) { c.Println(hp.Schema()) }},
+		&cobra.Command{Use: "init NAME", Short: "Create a starter scenario", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error { return hp.Init(args[0]) }},
+		&cobra.Command{Use: "completion [bash|zsh|fish|powershell]", Short: "Generate shell completion (default bash)", Args: cobra.MaximumNArgs(1), RunE: completion},
+	)
+
+	for _, spec := range []struct{ use, short string }{
+		{"list", "List selected scenarios"},
+		{"generators", "List available field generators"},
+		{"validate [directory]", "Validate scenarios"},
+		{"graph", "Print Mermaid resource graphs"},
+		{"routes", "List reserved paths"},
+		{"preview", "Render a sample record"},
+		{"simulate", "Follow generated links in memory"},
+		{"benchmark", "Measure in-memory record generation"},
+		{"serve", "Serve local previews on 127.0.0.1:9080"},
+	} {
+		root.AddCommand(scenarioCommand(spec.use, spec.short))
 	}
 
-	if cmd == "completion" {
-		fmt.Println("complete -W '" + cmds + "' utgard")
-		return nil
+	return root
+}
+
+func completion(c *cobra.Command, args []string) error {
+	shell := "bash"
+	if len(args) > 0 {
+		shell = args[0]
 	}
 
-	if cmd == "schema" {
-		fmt.Println(hp.Schema())
-		return nil
+	out := c.OutOrStdout()
+
+	switch shell {
+	case "bash":
+		return c.Root().GenBashCompletionV2(out, true)
+	case "zsh":
+		return c.Root().GenZshCompletion(out)
+	case "fish":
+		return c.Root().GenFishCompletion(out, true)
+	case "powershell":
+		return c.Root().GenPowerShellCompletionWithDesc(out)
+	default:
+		return fmt.Errorf("unsupported shell %q", shell)
+	}
+}
+
+type options struct {
+	scenario, continuation, preset, dir, seed string
+	steps                                     int
+	machine                                   bool
+}
+
+func scenarioCommand(use, short string) *cobra.Command {
+	o := &options{steps: 100}
+
+	c := &cobra.Command{Use: use, Short: short, Args: cobra.NoArgs, RunE: o.execute}
+	if c.Name() == "validate" {
+		c.Args = cobra.MaximumNArgs(1)
 	}
 
-	if cmd == "init" {
-		return hp.Init(f.Arg(0))
+	f := c.Flags()
+	f.StringVar(&o.scenario, "scenario", "", "single scenario")
+	f.StringVar(&o.continuation, "continuation", "v0/resources", "relative continuation path")
+	f.StringVar(&o.preset, "preset", "all", "scenario preset")
+	f.StringVar(&o.dir, "dir", "", "custom scenario directory")
+	f.Bool("all", true, "select all scenarios by default")
+
+	switch c.Name() {
+	case "simulate", "benchmark", "preview", "serve":
+		f.StringVar(&o.seed, "seed", "", "reproducible preview or simulation seed (unavailable for serve)")
 	}
 
-	if cmd == "validate" && f.Arg(0) != "" {
-		*dir = f.Arg(0)
+	if c.Name() != "serve" {
+		f.BoolVar(&o.machine, "json", false, "JSON output")
 	}
 
-	if *steps < 1 || *steps > 1000000 {
+	if c.Name() == "simulate" || c.Name() == "benchmark" || c.Name() == "preview" {
+		f.IntVar(&o.steps, "steps", 100, "steps per scenario")
+	}
+
+	return c
+}
+
+func (o *options) execute(c *cobra.Command, args []string) error {
+	cmd := c.Name()
+	if cmd == "validate" && len(args) > 0 {
+		o.dir = args[0]
+	}
+
+	if o.steps < 1 || o.steps > 1000000 {
 		return fmt.Errorf("steps must be 1..1000000")
 	}
 
 	secret := make([]byte, 32)
 	rand.Read(secret)
 
-	opts := []hp.Option{hp.WithSecret(string(secret)), hp.WithPreset(*preset)}
-	if *dir != "" {
-		opts = append(opts, hp.WithScenarioFS(os.DirFS(*dir)))
+	opts := []hp.Option{hp.WithSecret(string(secret)), hp.WithPreset(o.preset), hp.WithContinuationPath(o.continuation)}
+	if o.dir != "" {
+		opts = append(opts, hp.WithScenarioFS(os.DirFS(o.dir)))
 	}
 
-	if *n != "" {
-		opts = append(opts, hp.WithScenarios(*n))
+	if o.scenario != "" {
+		opts = append(opts, hp.WithScenarios(o.scenario))
 	}
 
-	if *seed != "" {
+	if o.seed != "" {
 		if cmd == "serve" {
 			return fmt.Errorf("server requires random journeys")
 		}
 
-		key := sha256.Sum256([]byte(*seed))
-		opts = append(opts, hp.WithSecret(string(key[:])), hp.WithPreviewSeed(*seed))
+		key := sha256.Sum256([]byte(o.seed))
+		opts = append(opts, hp.WithSecret(string(key[:])), hp.WithPreviewSeed(o.seed))
 	}
 
 	e, err := hp.New(opts...)
@@ -120,10 +171,10 @@ func run(args []string) error {
 	}
 
 	show := func(v any) {
-		if *machine {
-			_ = json.NewEncoder(os.Stdout).Encode(v)
+		if o.machine {
+			_ = json.NewEncoder(c.OutOrStdout()).Encode(v)
 		} else {
-			fmt.Println(v)
+			c.Println(v)
 		}
 	}
 
@@ -152,21 +203,21 @@ func run(args []string) error {
 			start := time.Now()
 			total := 0
 
-			for i := 0; i < *steps; i++ {
-				o, ok := a.Handle(context.Background(), hp.Request{Method: "GET", Path: p})
-				if !ok || o.Status != 200 {
-					return fmt.Errorf("%s step %d: status %d", name, i, o.Status)
+			for i := 0; i < o.steps; i++ {
+				resp, ok := a.Handle(c.Context(), hp.Request{Method: "GET", Path: p})
+				if !ok || resp.Status != 200 {
+					return fmt.Errorf("%s step %d: status %d", name, i, resp.Status)
 				}
 
 				if cmd == "preview" {
-					fmt.Println(string(o.Body))
+					c.Println(string(resp.Body))
 					break
 				}
 
-				total += len(o.Body)
+				total += len(resp.Body)
 
 				var r hp.Record
-				if err := json.Unmarshal(o.Body, &r); err != nil {
+				if err := json.Unmarshal(resp.Body, &r); err != nil {
 					return err
 				}
 
@@ -183,7 +234,7 @@ func run(args []string) error {
 			}
 
 			if cmd != "preview" {
-				show(map[string]any{"scenario": name, "steps": *steps, "bytes": total, "elapsed": time.Since(start).String()})
+				show(map[string]any{"scenario": name, "steps": o.steps, "bytes": total, "elapsed": time.Since(start).String()})
 			}
 		}
 	}

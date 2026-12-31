@@ -12,7 +12,7 @@ Open [the demo](http://127.0.0.1:9080/api/admin) in a browser. You should see a 
 
 1. Note the conversation ID.
 2. Click **next**. The ID changes because you opened another conversation.
-3. Refresh the page. The ID stays the same because you reused the same signed link.
+3. Refresh the page. The ID stays the same because you reused the same encrypted link.
 4. Click **messages** to open a message from this scenario.
 
 A **journey** begins when you open `/api/admin` and continues as you follow its links. Opening that address again starts a new journey. Restarting the demo invalidates previous links.
@@ -27,9 +27,7 @@ curl -fsS http://127.0.0.1:9080/api/admin
 
 | Field | Expected value |
 |---|---|
-| `scenario` | `messaging` |
 | `resource` | `conversations` |
-| `page` | `0` at the start, `1` after following `next` |
 | `fields` | Generated values such as the conversation ID |
 | `links` | Paths on this server, including `messages` and `next` |
 
@@ -51,6 +49,6 @@ Stop the server with Ctrl-C.
 utgard preview --scenario messaging --seed demo
 ```
 
-The seed lets you reproduce the same example data. To follow links, use a response from the running server. The preview signs its links with a different key.
+The seed lets you reproduce the same example data. To follow links, use a response from the running server. The preview encrypts its links with a different key.
 
 Next, [add Utgard to your service](integration.md) or [build a scenario](scenarios.md).

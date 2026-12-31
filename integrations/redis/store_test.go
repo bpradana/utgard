@@ -46,3 +46,25 @@ func TestCoordination(t *testing.T) {
 		t.Fatal("key should expire")
 	}
 }
+
+func TestState(t *testing.T) {
+	srv := miniredis.RunT(t)
+
+	c := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer func() { _ = c.Close() }()
+
+	s := Store{c}
+	if err := s.Save(t.Context(), "token", "origin", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := (Store{c}).Lookup(t.Context(), "token"); err != nil || got != "origin" {
+		t.Fatal(got, err)
+	}
+
+	srv.FastForward(time.Hour)
+
+	if got, err := s.Lookup(t.Context(), "token"); err != nil || got != "" {
+		t.Fatal(got, err)
+	}
+}

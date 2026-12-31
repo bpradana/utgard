@@ -72,6 +72,9 @@ func Format(a alerts.Alert) string {
 
 	v := a.Event
 	switch a.Kind {
+	case "discovery", "honeytoken_used":
+		title = "Utgard — " + label(a.Kind)
+		detail = fmt.Sprintf("Scenario: %s\nJourney ID: %s", label(v.Scenario), v.Journey)
 	case "deep":
 		title = "🚨 Utgard — Deep exploration detected"
 		agent := strings.Fields(v.UserAgent)

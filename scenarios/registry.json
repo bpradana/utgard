@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "PACKAGES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -52,8 +51,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "VERSIONS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -92,8 +90,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "RELEASES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

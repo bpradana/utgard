@@ -17,14 +17,14 @@ func New(l *zap.Logger) hp.Observer {
 		switch v.Kind {
 		case "discovery", "expired", "invalid_reference":
 			level = zapcore.DebugLevel
-		case "deep_exploration", "rate_limited":
+		case "deep_exploration", "rate_limited", "honeytoken_used":
 			level = zapcore.WarnLevel
-		case "render_failed":
+		case "render_failed", "state_failed":
 			level = zapcore.ErrorLevel
 		}
 
 		if ce := l.Check(level, "utgard"); ce != nil {
-			ce.Write(zap.String("event", v.Kind), zap.String("scenario", v.Scenario), zap.String("resource", v.Resource), zap.String("journey", v.Journey), zap.Uint64("depth", v.Depth), zap.Int("status", v.Status), zap.String("method", v.Method), zap.String("budget_reason", v.BudgetReason), zap.Int64("duration_ns", v.Duration.Nanoseconds()), zap.Int("bytes", v.Bytes))
+			ce.Write(zap.String("event", v.Kind), zap.String("scenario", v.Scenario), zap.String("resource", v.Resource), zap.String("client_id", v.ClientID), zap.String("journey", v.Journey), zap.Uint64("depth", v.Depth), zap.Int("status", v.Status), zap.String("method", v.Method), zap.String("budget_reason", v.BudgetReason), zap.Int64("duration_ns", v.Duration.Nanoseconds()), zap.Int("bytes", v.Bytes))
 		}
 	})
 }

@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "DEVICES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -49,8 +48,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "SENSORS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -89,8 +87,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "READINGS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "SERVICES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -30,9 +29,9 @@
           "region": {
             "generator": "enum",
             "values": [
-              "east",
-              "west",
-              "central"
+              "ap-southeast-3",
+              "eu-west-1",
+              "us-east-2"
             ]
           }
         },
@@ -49,8 +48,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "INSTANCES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -66,9 +64,9 @@
           "region": {
             "generator": "enum",
             "values": [
-              "east",
-              "west",
-              "central"
+              "ap-southeast-3",
+              "eu-west-1",
+              "us-east-2"
             ]
           }
         },
@@ -89,8 +87,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "REGIONS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -106,9 +103,9 @@
           "region": {
             "generator": "enum",
             "values": [
-              "east",
-              "west",
-              "central"
+              "ap-southeast-3",
+              "eu-west-1",
+              "us-east-2"
             ]
           }
         },

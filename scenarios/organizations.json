@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "COMPANIES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -55,8 +54,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "DEPARTMENTS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -95,8 +93,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "TEAMS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

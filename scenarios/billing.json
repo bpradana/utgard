@@ -13,8 +13,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "SUBSCRIPTIONS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -48,8 +47,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "PLANS-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"
@@ -87,8 +85,7 @@
             "generator": "uuid"
           },
           "reference": {
-            "generator": "reference",
-            "prefix": "CYCLES-"
+            "generator": "reference"
           },
           "created_at": {
             "generator": "timestamp"

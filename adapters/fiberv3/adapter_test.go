@@ -21,3 +21,15 @@ func TestAdapter(t *testing.T) {
 	r.Get("/real", func(c fiber.Ctx) error { return c.SendStatus(204) })
 	testkit.Check(t, func(q *http.Request) (*http.Response, error) { return r.Test(q) })
 }
+
+func TestRegistered(t *testing.T) {
+	e, err := hp.New(hp.WithSecret(strings.Repeat("x", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := fiber.New()
+	Register(r, e)
+	r.Get("/real", func(c fiber.Ctx) error { return c.SendStatus(204) })
+	testkit.Check(t, func(q *http.Request) (*http.Response, error) { return r.Test(q) })
+}

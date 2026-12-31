@@ -26,7 +26,6 @@ func Register(r *echo.Echo, e *hp.Engine) {
 	for _, p := range e.Routes() {
 		p = strings.ReplaceAll(p, "{ref}", ":ref")
 		h := New(e)(func(c *echo.Context) error { return c.NoContent(404) })
-		r.GET(p, h)
-		r.HEAD(p, h)
+		r.Any(p, h)
 	}
 }
