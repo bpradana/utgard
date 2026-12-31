@@ -1,8 +1,10 @@
-package otel
+package otel_test
 
 import (
 	"testing"
 	"time"
+
+	subject "github.com/bpradana/utgard/integrations/otel"
 
 	hp "github.com/bpradana/utgard"
 	"go.opentelemetry.io/otel/sdk/metric"
@@ -12,17 +14,22 @@ import (
 )
 
 func TestSignals(t *testing.T) {
+	t.Parallel()
+
 	recorder := tracetest.NewSpanRecorder()
 	tp := trace.NewTracerProvider(trace.WithSpanProcessor(recorder))
-	r := metric.NewManualReader()
-	mp := metric.NewMeterProvider(metric.WithReader(r))
+	reader := metric.NewManualReader()
+	mp := metric.NewMeterProvider(metric.WithReader(reader))
 
 	ctx, parent := tp.Tracer("test").Start(t.Context(), "parent")
 	defer parent.End()
 
-	observer := New(Config{tp, mp})
+	observer := subject.New(subject.Config{tp, mp})
 	observer.Observe(ctx, hp.Event{Timestamp: time.Now(), Kind: "history_failed"})
-	observer.Observe(ctx, hp.Event{Timestamp: time.Now(), Status: 200, Kind: "deep_exploration", Depth: 15, Journey: "private"})
+	observer.Observe(ctx, hp.Event{
+		Timestamp: time.Now(), Status: 200,
+		Kind: "deep_exploration", Depth: 15, Journey: "private",
+	})
 
 	spans := recorder.Ended()
 	if len(spans) != 1 || !spans[0].Parent().Equal(parent.SpanContext()) || len(spans[0].Events()) != 1 {
@@ -30,7 +37,9 @@ func TestSignals(t *testing.T) {
 	}
 
 	var out metricdata.ResourceMetrics
-	if err := r.Collect(ctx, &out); err != nil || len(out.ScopeMetrics) == 0 {
+
+	err := reader.Collect(ctx, &out)
+	if err != nil || len(out.ScopeMetrics) == 0 {
 		t.Fatal("metrics", err)
 	}
 }

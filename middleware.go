@@ -32,65 +32,31 @@ type Renderer func(Record) ([]byte, error)
 
 func defaultRenderers() map[string]Renderer {
 	return map[string]Renderer{
-		"application/json": func(r Record) ([]byte, error) { return json.Marshal(r) },
-		"text/plain":       func(r Record) ([]byte, error) { return json.MarshalIndent(r, "", "  ") },
-		"application/vnd.oai.openapi+json": func(r Record) ([]byte, error) {
-			paths := map[string]any{}
-			for label, u := range r.Links {
-				paths[u] = map[string]any{"get": map[string]any{"operationId": label, "responses": map[string]any{"200": map[string]string{"description": r.Resource}}}}
-			}
-
-			return json.Marshal(map[string]any{"openapi": "3.0.3", "info": map[string]string{"title": "API", "version": "1.0"}, "paths": paths})
-		},
-		"text/html": func(r Record) ([]byte, error) {
-			var b bytes.Buffer
-
-			data, _ := json.Marshal(r.Fields)
-			fmt.Fprintf(&b, "<h1>%s</h1><pre>%s</pre>", r.Resource, html.EscapeString(string(data)))
-
-			for _, k := range slices.Sorted(maps.Keys(r.Links)) {
-				fmt.Fprintf(&b, `<a rel="nofollow" href="%s">%s</a>`, r.Links[k], k)
-			}
-
-			return b.Bytes(), nil
-		},
-		"application/xml": renderXML,
-		"text/csv": func(r Record) ([]byte, error) {
-			var b bytes.Buffer
-
-			w := csv.NewWriter(&b)
-
-			for _, m := range []map[string]string{textFields(r.Fields), r.Links} {
-				for _, k := range slices.Sorted(maps.Keys(m)) {
-					v := m[k]
-					if strings.ContainsAny(v[:min(1, len(v))], "=+-@\t\r\n") {
-						v = "'" + v
-					}
-
-					if err := w.Write([]string{k, v}); err != nil {
-						return nil, err
-					}
-				}
-			}
-
-			w.Flush()
-
-			return b.Bytes(), w.Error()
-		},
+		fallback:                           func(r Record) ([]byte, error) { return json.Marshal(r) },
+		"text/plain":                       func(r Record) ([]byte, error) { return json.MarshalIndent(r, "", "  ") },
+		"application/vnd.oai.openapi+json": renderOpenAPI,
+		"text/html":                        renderHTML,
+		"application/xml":                  renderXML,
+		"text/csv":                         renderCSV,
 	}
 }
 
 // Serve writes a matched response and returns false without writing for unrelated requests.
 func (e *Engine) Serve(w http.ResponseWriter, r *http.Request) bool {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = ""
+	}
 
-	out, ok := e.HandleWithMetadata(r.Context(), Request{r.Method, r.URL.EscapedPath(), strings.Join(r.Header.Values("Accept"), ",")}, Metadata{RawQuery: r.URL.RawQuery, UserAgent: r.UserAgent(), PeerIP: ip, Header: func(k string) string {
-		if strings.EqualFold(k, "X-Forwarded-For") {
-			return strings.Join(r.Header.Values(k), ",")
-		}
+	out, ok := e.HandleWithMetadata(r.Context(),
+		Request{r.Method, r.URL.EscapedPath(), strings.Join(r.Header.Values("Accept"), ",")},
+		Metadata{RawQuery: r.URL.RawQuery, UserAgent: r.UserAgent(), PeerIP: ip, Header: func(k string) string {
+			if strings.EqualFold(k, "X-Forwarded-For") {
+				return strings.Join(r.Header.Values(k), ",")
+			}
 
-		return r.Header.Get(k)
-	}})
+			return r.Header.Get(k)
+		}})
 	if !ok {
 		return false
 	}
@@ -105,7 +71,12 @@ func (e *Engine) Serve(w http.ResponseWriter, r *http.Request) bool {
 
 	w.Header().Set("Content-Type", out.ContentType)
 	w.WriteHeader(out.Status)
-	_, _ = w.Write(out.Body)
+
+	_, err = w.Write(out.Body)
+	if err != nil {
+		// Headers are committed. Never fall through to the host handler.
+		return true
+	}
 
 	return true
 }
@@ -134,14 +105,14 @@ func Slog(l *slog.Logger) Observer {
 	})
 }
 
-func renderXML(r Record) ([]byte, error) {
+func renderXML(rec Record) ([]byte, error) {
 	type pair struct {
 		Name  string `xml:"name,attr"`
 		Value string `xml:",chardata"`
 	}
 
 	entries := func(m map[string]string) []pair {
-		var result []pair
+		result := make([]pair, 0, len(m))
 		for _, k := range slices.Sorted(maps.Keys(m)) {
 			result = append(result, pair{k, m[k]})
 		}
@@ -155,5 +126,77 @@ func renderXML(r Record) ([]byte, error) {
 		Links    []pair `xml:"links>link"`
 	}
 
-	return xml.Marshal(record{r.Resource, entries(textFields(r.Fields)), entries(r.Links)})
+	body, err := xml.Marshal(record{rec.Resource, entries(textFields(rec.Fields)), entries(rec.Links)})
+	if err != nil {
+		return nil, fmt.Errorf("render XML: %w", err)
+	}
+
+	return body, nil
+}
+
+func renderCSV(r Record) ([]byte, error) {
+	var buffer bytes.Buffer
+
+	writer := csv.NewWriter(&buffer)
+
+	for _, m := range []map[string]string{textFields(r.Fields), r.Links} {
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			v := m[k]
+			v = csvValue(v)
+
+			err := writer.Write([]string{k, v})
+			if err != nil {
+				return nil, fmt.Errorf("write CSV: %w", err)
+			}
+		}
+	}
+
+	writer.Flush()
+
+	return buffer.Bytes(), writer.Error()
+}
+
+func renderHTML(rec Record) ([]byte, error) {
+	var buffer bytes.Buffer
+
+	data, err := json.Marshal(rec.Fields)
+	if err != nil {
+		return nil, fmt.Errorf("render html: %w", err)
+	}
+
+	fmt.Fprintf(&buffer, "<h1>%s</h1><pre>%s</pre>", rec.Resource, html.EscapeString(string(data)))
+
+	for _, k := range slices.Sorted(maps.Keys(rec.Links)) {
+		fmt.Fprintf(&buffer, `<a rel="nofollow" href="%s">%s</a>`, rec.Links[k], k)
+	}
+
+	return buffer.Bytes(), nil
+}
+
+func renderOpenAPI(r Record) ([]byte, error) {
+	paths := map[string]any{}
+
+	for label, u := range r.Links {
+		responses := map[string]any{"200": map[string]string{"description": r.Resource}}
+		paths[u] = map[string]any{"get": map[string]any{"operationId": label, "responses": responses}}
+	}
+
+	body, err := json.Marshal(map[string]any{
+		"openapi": "3.0.3",
+		"info":    map[string]string{"title": "API", "version": "1.0"},
+		"paths":   paths,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("render OpenAPI: %w", err)
+	}
+
+	return body, nil
+}
+
+func csvValue(v string) string {
+	if strings.ContainsAny(v[:min(1, len(v))], "=+-@\t\r\n") {
+		return "'" + v
+	}
+
+	return v
 }

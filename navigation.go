@@ -9,14 +9,15 @@ import (
 
 // Interest records decaying counts of available destinations and completed visits.
 type Interest struct {
-	Offered  float64
-	Visited  float64
-	Followed float64
-	Last     int64
+	Offered  float64 `json:"Offered"`
+	Visited  float64 `json:"Visited"`
+	Followed float64 `json:"Followed"`
+	Last     int64   `json:"Last"`
 }
 
 func (v Interest) at(now int64) Interest {
-	if now-v.Last >= 900 {
+	const staleSeconds = 900
+	if now-v.Last >= staleSeconds {
 		return Interest{Last: now}
 	}
 
@@ -29,26 +30,26 @@ func (v Interest) at(now int64) Interest {
 	return v
 }
 
-func (w *window) learn(a Activity, now int64) {
+func (w *window) learn(activity Activity, now int64) {
 	if w.Interests == nil {
 		w.Interests = map[string]Interest{}
 	}
 
-	for _, name := range a.Offered {
+	for _, name := range activity.Offered {
 		v := w.Interests[name].at(now)
 		v.Offered++
 		w.Interests[name] = v
 	}
 
-	if a.Depth > 0 {
-		v := w.Interests[a.Scenario].at(now)
+	if activity.Depth > 0 {
+		interest := w.Interests[activity.Scenario].at(now)
 
-		v.Visited++
-		if a.From != a.Scenario {
-			v.Followed++
+		interest.Visited++
+		if activity.From != activity.Scenario {
+			interest.Followed++
 		}
 
-		w.Interests[a.Scenario] = v
+		w.Interests[activity.Scenario] = interest
 	}
 }
 
@@ -63,24 +64,39 @@ func WithNavigationPolicy(policy NavigationPolicy) Option {
 	}
 }
 
-func (e *Engine) preference(ctx context.Context, id, entry string) (best, reason string, score float64) {
+func (e *Engine) preference(ctx context.Context, id, entry string) (string, string, float64) {
 	if !e.adaptive || id == "" {
-		return
+		return "", "", 0
 	}
 
-	defer func() {
-		if recover() != nil {
-			best = ""
-			reason = ""
-			score = 0
-		}
-	}()
+	defer recoverCallback()
 
 	summary, _, err := e.measure(ctx, id, nil, 0)
 	if err != nil || summary.Incomplete {
-		return
+		return "", "", 0
 	}
 
+	return e.choosePreference(e.destinations(entry), summary)
+}
+
+func (e *Engine) choosePreference(choices []string, summary ClientSummary) (string, string, float64) {
+	if len(choices) == 0 {
+		return "", "", 0
+	}
+
+	if e.policy != nil {
+		pick := e.policy(slices.Clone(choices), summary.Feedback)
+		if slices.Contains(choices, pick) {
+			return pick, "policy", 0
+		}
+
+		return "", "", 0
+	}
+
+	return weightedChoice(choices, summary)
+}
+
+func (e *Engine) destinations(entry string) []string {
 	spec := e.catalog[entry].Spec
 
 	var choices []string
@@ -92,33 +108,29 @@ func (e *Engine) preference(ctx context.Context, id, entry string) (best, reason
 		}
 	}
 
-	if len(choices) == 0 {
-		return
-	}
+	return choices
+}
 
-	if e.policy != nil {
-		pick := e.policy(slices.Clone(choices), summary.Feedback)
-		if slices.Contains(choices, pick) {
-			return pick, "policy", 0
-		}
+func weightedChoice(choices []string, summary ClientSummary) (string, string, float64) {
+	var (
+		best, reason string
+		score        float64
+	)
 
-		return
-	}
-
-	for _, n := range choices {
-		v := summary.Feedback[n]
+	for _, scenario := range choices {
+		v := summary.Feedback[scenario]
 
 		weight := (v.Visited + v.Followed) / math.Sqrt(1+v.Offered)
 		if summary.Revisits >= 3 && v.Visited == 0 {
-			return n, "unvisited", 0
+			return scenario, "unvisited", 0
 		}
 
 		if weight > score {
-			best = n
+			best = scenario
 			score = weight
 			reason = "interest"
 		}
 	}
 
-	return
+	return best, reason, score
 }

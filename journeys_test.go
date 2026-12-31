@@ -7,41 +7,53 @@ import (
 )
 
 func TestMessagingJourney(t *testing.T) {
-	e := engine(t, WithScenarios("messaging"))
-	first := request(t, e, "/api/admin")
-	second := request(t, e, first.Links["next"])
+	t.Parallel()
+	e := engine(t, WithScenarios(messagingScenario))
+	first := request(t, e, adminPath)
+	second := request(t, e, first.Links[nextEdge])
 
-	if second.Scenario != "messaging" || second.Resource != "conversations" || second.Page != 1 {
+	if second.Scenario != messagingScenario || second.Resource != "conversations" || second.Page != 1 {
 		t.Fatalf("unexpected destination: %s/%s page %d", second.Scenario, second.Resource, second.Page)
 	}
 
-	refreshed := request(t, e, first.Links["next"])
+	refreshed := request(t, e, first.Links[nextEdge])
 	if !reflect.DeepEqual(second.Fields, refreshed.Fields) {
 		t.Fatal("refresh changed the conversation")
 	}
 
-	messages := request(t, e, second.Links["messages"])
-	if messages.Resource != "messages" {
+	messages := request(t, e, second.Links[messagesResource])
+	if messages.Resource != messagesResource {
 		t.Fatalf("messages opened %s", messages.Resource)
 	}
 }
 
 func TestMuseumJourney(t *testing.T) {
+	t.Parallel()
 	e := engine(t, WithScenarioFS(os.DirFS("examples/museum")), WithScenarios("museum"))
 
 	visit := func(path, resource string, page uint64) Record {
 		t.Helper()
 
 		record := request(t, e, path)
-		if record.Scenario != "museum" || record.Resource != resource || record.Page != page || len(record.Fields) == 0 {
-			t.Fatalf("expected %s page %d with fields, got %s/%s page %d", resource, page, record.Scenario, record.Resource, record.Page)
+		if record.Scenario != "museum" ||
+			record.Resource != resource ||
+			record.Page != page ||
+			len(record.Fields) == 0 {
+			t.Fatalf(
+				"expected %s page %d with fields, got %s/%s page %d",
+				resource,
+				page,
+				record.Scenario,
+				record.Resource,
+				record.Page,
+			)
 		}
 
 		return record
 	}
 
-	first := visit("/api/admin", "collections", 0)
-	second := visit(first.Links["next"], "collections", 1)
+	first := visit(adminPath, "collections", 0)
+	second := visit(first.Links[nextEdge], "collections", 1)
 	object := visit(second.Links["browse"], "objects", 1)
 	report := visit(object.Links["history"], "inspections", 1)
 	again := visit(report.Links["item"], "objects", 1)
@@ -49,15 +61,23 @@ func TestMuseumJourney(t *testing.T) {
 	venue := visit(second.Links["directory"], "venues", 0)
 	catalog := visit(venue.Links["catalog"], "collections", 0)
 
-	if !reflect.DeepEqual(object.Fields, again.Fields) || !reflect.DeepEqual(second.Fields, parent.Fields) || !reflect.DeepEqual(first.Fields, catalog.Fields) {
+	if !reflect.DeepEqual(object.Fields, again.Fields) ||
+		!reflect.DeepEqual(second.Fields, parent.Fields) ||
+		!reflect.DeepEqual(first.Fields, catalog.Fields) {
 		t.Fatal("revisiting a museum record changed its fields")
 	}
 }
 
 func TestCommerceJourney(t *testing.T) {
-	e := engine(t, WithPreset("commerce"))
-	next := map[string]string{"marketplace": "inventory", "inventory": "fulfillment", "fulfillment": "billing", "billing": "marketplace"}
-	first := request(t, e, "/api/admin")
+	t.Parallel()
+	e := engine(t, WithPreset(commerceProfile))
+	next := map[string]string{
+		"marketplace": "inventory",
+		"inventory":   "fulfillment",
+		"fulfillment": "billing",
+		"billing":     "marketplace",
+	}
+	first := request(t, e, adminPath)
 	current := first
 
 	for range len(next) {

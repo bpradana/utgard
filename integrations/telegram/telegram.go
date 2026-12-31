@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -35,84 +34,141 @@ type (
 	}
 )
 
+type deliveryError string
+
+func (reason deliveryError) Error() string { return string(reason) }
+
+func (client Config) valid() bool {
+	const maxAttempts = 5
+
+	return regexp.MustCompile("^[0-9]+:[A-Za-z0-9_-]+$").MatchString(client.BotToken) &&
+		strings.TrimSpace(client.ChatID) != "" && client.ThreadID >= 0 && client.Timeout >= 0 && client.MaxAttempts >= 1 &&
+		client.MaxAttempts <= maxAttempts
+}
+
 // New validates configuration without contacting Telegram.
-func New(c Config) (*Client, error) {
-	if c.Timeout == 0 {
-		c.Timeout = 5 * time.Second
+func New(client Config) (*Client, error) {
+	if client.Timeout == 0 {
+		const defaultTimeout = 5 * time.Second
+
+		client.Timeout = defaultTimeout
 	}
 
-	if c.MaxAttempts == 0 {
-		c.MaxAttempts = 3
+	if client.MaxAttempts == 0 {
+		client.MaxAttempts = 3
 	}
 
-	if !regexp.MustCompile("^[0-9]+:[A-Za-z0-9_-]+$").MatchString(c.BotToken) || strings.TrimSpace(c.ChatID) == "" || c.ThreadID < 0 || c.Timeout < 0 || c.MaxAttempts < 1 || c.MaxAttempts > 5 {
-		return nil, errors.New("invalid Telegram credentials or delivery settings")
+	if !client.valid() {
+		return nil, deliveryError("invalid Telegram credentials or delivery settings")
 	}
 
-	return &Client{c, &http.Client{Timeout: c.Timeout, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{
+		cfg: client,
+		http: &http.Client{
+			Timeout: client.Timeout,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}, nil
 }
 
 // Destination returns a non-secret key for shared throttling.
-func (c *Client) Destination() string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%d", c.cfg.ChatID, c.cfg.ThreadID))))
+func (client *Client) Destination() string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%d", client.cfg.ChatID, client.cfg.ThreadID))))
 }
 
 // Send performs bounded retries. Errors deliberately exclude URL and response contents.
-func (c *Client) Send(ctx context.Context, a alerts.Alert) error {
-	payload := map[string]any{"chat_id": c.cfg.ChatID, "text": Format(a), "link_preview_options": map[string]bool{"is_disabled": true}}
-	if c.cfg.ThreadID > 0 {
-		payload["message_thread_id"] = c.cfg.ThreadID
+func (client *Client) Send(ctx context.Context, alert alerts.Alert) error {
+	payload := map[string]any{
+		"chat_id": client.cfg.ChatID, "text": Format(alert),
+		"link_preview_options": map[string]bool{"is_disabled": true},
+	}
+	if client.cfg.ThreadID > 0 {
+		payload["message_thread_id"] = client.cfg.ThreadID
 	}
 
-	body, _ := json.Marshal(payload)
-	for i := 0; i < c.cfg.MaxAttempts; i++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.telegram.org/bot"+c.cfg.BotToken+"/sendMessage", bytes.NewReader(body))
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return deliveryError("invalid Telegram payload")
+	}
+
+	for attempt := range client.cfg.MaxAttempts {
+		delay, err := client.attempt(ctx, body, time.Second<<attempt)
+		if delay == 0 || attempt+1 == client.cfg.MaxAttempts {
+			return err
+		}
+
+		err = waitForRetry(ctx, delay)
 		if err != nil {
-			return errors.New("invalid Telegram request")
-		}
-
-		req.Header.Set("Content-Type", "application/json")
-		res, err := c.http.Do(req)
-		delay := time.Second << i
-
-		if err == nil {
-			var reply struct {
-				OK         bool
-				Parameters struct {
-					Retry int `json:"retry_after"`
-				}
-			}
-
-			decodeErr := json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&reply)
-
-			_ = res.Body.Close()
-			if res.StatusCode == 200 && decodeErr == nil && reply.OK {
-				return nil
-			}
-
-			if res.StatusCode != 429 && res.StatusCode < 500 {
-				return fmt.Errorf("telegram rejected delivery (%d)", res.StatusCode)
-			}
-
-			if reply.Parameters.Retry > 60 {
-				break
-			}
-
-			if reply.Parameters.Retry > 0 {
-				delay = max(delay, time.Duration(reply.Parameters.Retry)*time.Second)
-			}
-		}
-
-		if i+1 < c.cfg.MaxAttempts {
-			// #nosec G404 -- retry jitter is independent of secrets.
-			delay += time.Duration(rand.IntN(250)) * time.Millisecond
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
-			}
+			return err
 		}
 	}
 
-	return errors.New("telegram delivery failed")
+	return deliveryError("telegram delivery failed")
+}
+
+func (client *Client) attempt(ctx context.Context, body []byte, delay time.Duration) (time.Duration, error) {
+	endpoint := "https://api.telegram.org/bot" + client.cfg.BotToken + "/sendMessage"
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return 0, deliveryError("invalid Telegram request")
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := client.http.Do(req)
+	if err != nil {
+		return delay, deliveryError("telegram delivery failed")
+	}
+
+	return checkResponse(res, delay)
+}
+
+func checkResponse(res *http.Response, delay time.Duration) (time.Duration, error) {
+	const maxRetrySeconds = 60
+
+	var reply struct {
+		OK         bool `json:"ok"`
+		Parameters struct {
+			Retry int `json:"retry_after"`
+		} `json:"parameters"`
+	}
+
+	decodeErr := json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&reply)
+
+	closeErr := res.Body.Close()
+	if res.StatusCode == http.StatusOK && decodeErr == nil && reply.OK {
+		// An acknowledged delivery must not be retried on a transport cleanup error.
+		return 0, nil
+	}
+
+	if res.StatusCode != http.StatusTooManyRequests && res.StatusCode < http.StatusInternalServerError {
+		return 0, deliveryError(fmt.Sprintf("telegram rejected delivery (%d)", res.StatusCode))
+	}
+
+	if reply.Parameters.Retry > maxRetrySeconds {
+		return 0, deliveryError("telegram delivery failed")
+	}
+
+	delay = max(delay, time.Duration(max(0, reply.Parameters.Retry))*time.Second)
+
+	if closeErr != nil {
+		return delay, deliveryError("close Telegram response")
+	}
+
+	return delay, deliveryError("telegram delivery failed")
+}
+
+func waitForRetry(ctx context.Context, delay time.Duration) error {
+	// #nosec G404 -- retry jitter is independent of secrets.
+	delay += time.Duration(rand.IntN(250)) * time.Millisecond
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("telegram retry interrupted: %w", ctx.Err())
+	case <-time.After(delay):
+	}
+
+	return nil
 }

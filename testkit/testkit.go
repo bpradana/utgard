@@ -18,27 +18,13 @@ func Check(t *testing.T, do func(*http.Request) (*http.Response, error)) {
 	check := func(method, path string, status int) []byte {
 		t.Helper()
 
-		r, err := do(httptest.NewRequest(method, path, nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		defer func() { _ = r.Body.Close() }()
-
-		if status == 405 && r.Header.Get("Allow") != "GET, HEAD" {
-			t.Fatalf("wrong Allow: %v", r.Header)
-		}
-
-		b, err := io.ReadAll(r.Body)
-		if err != nil || r.StatusCode != status {
-			t.Fatalf("%s %s: %d %v", method, path, r.StatusCode, err)
-		}
-
-		return b
+		return checkRequest(t, do, method, path, status)
 	}
 
 	var rec hp.Record
-	if err := json.Unmarshal(check("GET", "/api/admin", 200), &rec); err != nil {
+
+	err := json.Unmarshal(check("GET", "/api/admin", 200), &rec)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,4 +51,33 @@ func HTTP(t *testing.T, h http.Handler) {
 
 		return w.Result(), nil
 	})
+}
+
+func checkRequest(t *testing.T, do func(*http.Request) (*http.Response, error),
+	method, path string, status int,
+) []byte {
+	t.Helper()
+
+	response, err := do(httptest.NewRequestWithContext(t.Context(), method, path, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() {
+		closeErr := response.Body.Close()
+		if closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+
+	if status == 405 && response.Header.Get("Allow") != "GET, HEAD" {
+		t.Fatalf("wrong Allow: %v", response.Header)
+	}
+
+	b, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != status {
+		t.Fatalf("%s %s: %d %v", method, path, response.StatusCode, err)
+	}
+
+	return b
 }

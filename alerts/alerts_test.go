@@ -2,7 +2,6 @@ package alerts
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -18,83 +17,102 @@ type fake struct {
 
 func (f *fake) Destination() string { return "test" }
 
-func (f *fake) Send(context.Context, Alert) error { f.calls.Add(1); return errors.New("unavailable") }
+func (f *fake) Send(context.Context, Alert) error {
+	f.calls.Add(1)
 
-func (e *Engine) evaluate(ctx context.Context, v hp.Event, now time.Time) {
-	e.Observe(ctx, v)
+	return alertError("unavailable")
+}
 
-	for _, q := range []chan pending{e.criticalEvents, e.events} {
-		for len(q) > 0 {
-			item := <-q
+func (e *Engine) evaluate(ctx context.Context, event hp.Event, now time.Time) {
+	e.Observe(ctx, event)
+
+	for _, queue := range []chan pending{e.criticalEvents, e.events} {
+		for len(queue) > 0 {
+			item := <-queue
 			e.emit(ctx, item.alert, item.key, item.ttl, now)
 		}
 	}
 }
 
 func TestPolicies(t *testing.T) {
+	t.Parallel()
+
 	now := time.Unix(18000, 0)
-	store := NewMemoryStore().(*memory)
+	store := testStore(t, NewMemoryStore())
 	store.now = func() time.Time { return now }
 	cfg := Config{Store: store, Notifiers: []Notifier{&fake{}}}
 
-	a, err := New(cfg)
+	primary, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	b, _ := New(cfg)
+	secondary := testEngine(t, cfg)
 	ctx := t.Context()
 
 	for _, d := range []uint64{0, 1, 9, 10, 47} {
-		for _, e := range []*Engine{a, b} {
+		for _, e := range []*Engine{primary, secondary} {
 			e.evaluate(ctx, hp.Event{Journey: "j", Depth: d, Status: 200}, now)
 		}
 	}
 
-	if len(a.queue) != 1 || len(b.queue) != 0 || (<-a.queue).Event.Depth != 10 {
+	if len(primary.queue) != 1 || len(secondary.queue) != 0 || (<-primary.queue).Event.Depth != 10 {
 		t.Fatal("depth or deduplication")
 	}
 
 	now = now.Add(30 * time.Minute)
-	b.evaluate(ctx, hp.Event{Journey: "j", Depth: 11, Status: 200}, now)
+	secondary.evaluate(ctx, hp.Event{Journey: "j", Depth: 11, Status: 200}, now)
 
-	if len(b.queue) != 1 {
+	if len(secondary.queue) != 1 {
 		t.Fatal("cooldown")
 	}
 
-	for _, n := range []int{60, 59, 60, 60, 60} {
-		for range n {
-			a.Observe(ctx, hp.Event{Kind: "exploration", Timestamp: now, Status: 200})
+	testTraffic(t, primary, &now)
+	testBudget(t, primary, now)
+}
+
+func testTraffic(t *testing.T, primary *Engine, clock *time.Time) {
+	t.Helper()
+	ctx := t.Context()
+
+	for _, delta := range []int{60, 59, 60, 60, 60} {
+		for range delta {
+			primary.Observe(ctx, hp.Event{Kind: eventExploration, Timestamp: (*clock), Status: 200})
 		}
 
-		a.persist(ctx)
+		primary.persist(ctx)
 
-		now = now.Add(time.Minute)
-		a.flush(ctx, now.Add(2*time.Second))
+		(*clock) = clock.Add(time.Minute)
+		primary.flush(ctx, clock.Add(2*time.Second))
 	}
 
-	if len(a.queue) != 1 || (<-a.queue).Count != 180 {
+	if len(primary.queue) != 1 || (<-primary.queue).Count != 180 {
 		t.Fatal("traffic windows")
 	}
+}
 
+func testBudget(t *testing.T, primary *Engine, now time.Time) {
+	t.Helper()
+
+	ctx := t.Context()
 	for range 2000 {
-		a.Observe(ctx, hp.Event{Kind: "rate_limited", BudgetReason: "rate", Timestamp: now, Status: 429})
+		primary.Observe(ctx, hp.Event{Kind: "rate_limited", BudgetReason: "rate", Timestamp: now, Status: 429})
 	}
 
-	a.persist(ctx)
+	primary.persist(ctx)
 
 	now = now.Add(5 * time.Minute)
-	a.flush(ctx, now.Add(2*time.Second))
+	primary.flush(ctx, now.Add(2*time.Second))
 
-	if len(a.queue) != 1 || (<-a.queue).Count != 2000 {
+	if len(primary.queue) != 1 || (<-primary.queue).Count != 2000 {
 		t.Fatal("budget aggregation")
 	}
 
 	for range 10 {
-		a.evaluate(ctx, hp.Event{Kind: "render_failed", Status: 503}, now)
+		primary.evaluate(ctx, hp.Event{Kind: "render_failed", Status: 503}, now)
 	}
 
-	if len(a.queue) != 1 {
+	if len(primary.queue) != 1 {
 		t.Fatal("failure suppression")
 	}
 }
@@ -102,19 +120,24 @@ func TestPolicies(t *testing.T) {
 type offline struct{}
 
 func (offline) Add(context.Context, string, int64, time.Duration) (int64, error) {
-	return 0, errors.New("offline")
+	return 0, alertError("offline")
 }
 
 func TestDrain(t *testing.T) {
+	t.Parallel()
+
 	sink := &fake{}
 
 	var drops atomic.Int64
 
-	e, err := New(Config{Notifiers: []Notifier{sink}, QueueSize: 1, Store: offline{}, Metric: func(k string, _ time.Duration) {
-		if k == "event_drop" {
-			drops.Add(1)
-		}
-	}})
+	e, err := New(Config{
+		Notifiers: []Notifier{sink}, QueueSize: 1, Store: offline{},
+		Metric: func(k string, _ time.Duration) {
+			if k == "event_drop" {
+				drops.Add(1)
+			}
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,89 +157,118 @@ func TestDrain(t *testing.T) {
 }
 
 func TestFirstTouch(t *testing.T) {
-	p := DefaultPolicy()
-	p.Depth = 1
+	t.Parallel()
 
-	a, err := New(Config{Policy: p, Notifiers: []Notifier{&fake{}}})
+	policy := DefaultPolicy()
+	policy.Depth = 1
+
+	primary, err := New(Config{Policy: policy, Notifiers: []Notifier{&fake{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	now := time.Now()
 
-	a.cfg.Store.(*memory).now = func() time.Time { return now }
+	testStore(t, primary.cfg.Store).now = func() time.Time { return now }
 	for _, id := range []string{"one", "one", "two"} {
-		a.Observe(t.Context(), hp.Event{Kind: "discovery", ClientID: id, Status: 200})
-		v := <-a.events
-		a.emit(t.Context(), v.alert, v.key, v.ttl, now)
+		primary.Observe(t.Context(), hp.Event{Kind: eventDiscovery, ClientID: id, Status: 200})
+		event := <-primary.events
+		primary.emit(t.Context(), event.alert, event.key, event.ttl, now)
 	}
 
-	if len(a.queue) != 2 {
-		t.Fatal(len(a.queue))
+	if len(primary.queue) != 2 {
+		t.Fatal(len(primary.queue))
 	}
 
-	now = now.Add(p.DiscoveryCooldown)
-	a.evaluate(t.Context(), hp.Event{Kind: "discovery", ClientID: "one", Status: 200}, now)
+	now = now.Add(policy.DiscoveryCooldown)
+	primary.evaluate(t.Context(), hp.Event{Kind: eventDiscovery, ClientID: "one", Status: 200}, now)
 
-	if len(a.queue) != 3 {
+	if len(primary.queue) != 3 {
 		t.Fatal("cooldown")
 	}
 }
 
 func TestBehaviorCooldown(t *testing.T) {
-	a, err := New(Config{Notifiers: []Notifier{&fake{}}})
+	t.Parallel()
+
+	primary, err := New(Config{Notifiers: []Notifier{&fake{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, id := range []string{"one", "one", "two"} {
-		a.Observe(t.Context(), hp.Event{Kind: "rate_limited", Status: 429, Timestamp: time.Unix(6000, 0), BudgetReason: "client_concurrency", ClientID: id, Signals: []hp.Signal{"budget_pressure"}})
+		primary.Observe(t.Context(), hp.Event{
+			Kind: "rate_limited", Status: 429,
+			Timestamp: time.Unix(6000, 0), BudgetReason: "client_concurrency", ClientID: id,
+			Signals: []hp.Signal{signalBudget},
+		})
 
 		select {
-		case ev := <-a.events:
-			a.emit(t.Context(), ev.alert, ev.key, ev.ttl, time.Now())
+		case ev := <-primary.events:
+			primary.emit(t.Context(), ev.alert, ev.key, ev.ttl, time.Now())
 		default:
 			t.Fatal("dropped budget signal")
 		}
 	}
 
-	if len(a.queue) != 2 || a.counts[bucket{"client_concurrency", 20}] != 3 {
+	if len(primary.queue) != 2 || primary.counts[bucket{"client_concurrency", 20}] != 3 {
 		t.Fatal("wrong deduplication or budget")
 	}
 }
 
 func TestFilters(t *testing.T) {
-	cfg := Config{Notifiers: []Notifier{&fake{}}, MinSeverity: High, AllowedSignals: []hp.Signal{"first_touch", "invalid_references", "budget_pressure"}, DisabledSignals: []hp.Signal{"budget_pressure"}, SeverityOverrides: map[hp.Signal]Severity{"first_touch": Critical}}
+	t.Parallel()
+
+	cfg := Config{
+		Notifiers: []Notifier{&fake{}}, MinSeverity: High,
+		AllowedSignals:  []hp.Signal{signalDiscovery, "invalid_references", signalBudget},
+		DisabledSignals: []hp.Signal{signalBudget}, SeverityOverrides: map[hp.Signal]Severity{signalDiscovery: Critical},
+	}
 
 	e, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	cfg.AllowedSignals[0] = "deep_exploration"
-	cfg.DisabledSignals[0] = "first_touch"
-	cfg.SeverityOverrides["first_touch"] = Info
+	cfg.AllowedSignals[0] = signalDepth
+	cfg.DisabledSignals[0] = signalDiscovery
+	cfg.SeverityOverrides[signalDiscovery] = Info
 
-	e.evaluate(t.Context(), hp.Event{Kind: "discovery", Status: 200, Signals: []hp.Signal{"first_touch", "systematic_enumeration", "invalid_references", "budget_pressure"}}, time.Now())
+	e.evaluate(t.Context(), hp.Event{
+		Kind: eventDiscovery, Status: 200,
+		Signals: []hp.Signal{signalDiscovery, "systematic_enumeration", "invalid_references", signalBudget},
+	}, time.Now())
 
-	if len(e.criticalQueue) != 1 || len(e.queue) != 0 || (<-e.criticalQueue).Signal != "first_touch" {
+	if len(e.criticalQueue) != 1 || len(e.queue) != 0 || (<-e.criticalQueue).Signal != signalDiscovery {
 		t.Fatal("filters")
 	}
 
-	for _, bad := range []Config{{AllowedSignals: []hp.Signal{"unknown"}}, {MinSeverity: -1}, {SeverityOverrides: map[hp.Signal]Severity{"first_touch": 42}}, {CriticalQueueSize: -1}} {
+	for _, bad := range []Config{
+		{AllowedSignals: []hp.Signal{"unknown"}},
+		{MinSeverity: -1},
+		{SeverityOverrides: map[hp.Signal]Severity{signalDiscovery: 42}},
+		{CriticalQueueSize: -1},
+	} {
 		bad.Notifiers = cfg.Notifiers
-		if _, err := New(bad); err == nil {
+
+		_, err := New(bad)
+		if err == nil {
 			t.Fatal("accepted invalid settings")
 		}
 	}
 }
 
 func TestReservedCapacity(t *testing.T) {
+	t.Parallel()
+
 	sink := &fake{}
-	p := DefaultPolicy()
-	p.MaxPerMinute = 1
-	p.CriticalMaxPerMinute = 1
-	cfg := Config{Notifiers: []Notifier{sink}, Store: NewMemoryStore(), Policy: p, QueueSize: 1, CriticalQueueSize: 1}
+	policy := DefaultPolicy()
+	policy.MaxPerMinute = 1
+	policy.CriticalMaxPerMinute = 1
+	cfg := Config{
+		Notifiers: []Notifier{sink}, Store: NewMemoryStore(), Policy: policy, QueueSize: 1,
+		CriticalQueueSize: 1,
+	}
 
 	e, err := New(cfg)
 	if err != nil {
@@ -224,31 +276,34 @@ func TestReservedCapacity(t *testing.T) {
 	}
 
 	for _, id := range []string{"a", "b"} {
-		e.Observe(t.Context(), hp.Event{Kind: "discovery", Status: 200, ClientID: id})
+		e.Observe(t.Context(), hp.Event{Kind: eventDiscovery, Status: 200, ClientID: id})
 	}
 
-	e.Observe(t.Context(), hp.Event{Kind: "honeytoken_used", Journey: "j"})
+	e.Observe(t.Context(), hp.Event{Kind: signalToken, Journey: "j"})
 
 	if len(e.criticalEvents) != 1 || len(e.events) != 1 {
 		t.Fatal("capacity")
 	}
 
-	if err := e.Close(t.Context()); err != nil || sink.calls.Load() != 2 {
+	err = e.Close(t.Context())
+	if err != nil || sink.calls.Load() != 2 {
 		t.Fatal(err, sink.calls.Load())
 	}
 }
 
 func TestIndependentQuotas(t *testing.T) {
+	t.Parallel()
+
 	now := time.Unix(18000, 0)
 	sink := &fake{}
-	p := DefaultPolicy()
-	p.MaxPerMinute = 1
-	p.CriticalMaxPerMinute = 1
-	cfg := Config{Notifiers: []Notifier{sink}, Policy: p, Store: NewMemoryStore()}
-	a, _ := New(cfg)
+	policy := DefaultPolicy()
+	policy.MaxPerMinute = 1
+	policy.CriticalMaxPerMinute = 1
+	cfg := Config{Notifiers: []Notifier{sink}, Policy: policy, Store: NewMemoryStore()}
+	primary := testEngine(t, cfg)
 
-	b, _ := New(cfg)
-	for _, e := range []*Engine{a, b} {
+	secondary := testEngine(t, cfg)
+	for _, e := range []*Engine{primary, secondary} {
 		e.send(t.Context(), Alert{Severity: High}, now)
 	}
 
@@ -256,7 +311,7 @@ func TestIndependentQuotas(t *testing.T) {
 		t.Fatal("ordinary quota")
 	}
 
-	for _, e := range []*Engine{b, a} {
+	for _, e := range []*Engine{secondary, primary} {
 		e.send(t.Context(), Alert{Severity: Critical}, now)
 	}
 
@@ -266,23 +321,30 @@ func TestIndependentQuotas(t *testing.T) {
 }
 
 func TestFullStandardQueueAndTokenFallback(t *testing.T) {
-	e, err := New(Config{Notifiers: []Notifier{&fake{}}, QueueSize: 1, DisabledSignals: []hp.Signal{"cross_client_credential"}})
+	t.Parallel()
+
+	e, err := New(Config{Notifiers: []Notifier{&fake{}}, QueueSize: 1, DisabledSignals: []hp.Signal{signalShared}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, id := range []string{"one", "two"} {
-		e.evaluate(t.Context(), hp.Event{Kind: "discovery", Status: 200, ClientID: id}, time.Now())
+		e.evaluate(t.Context(), hp.Event{Kind: eventDiscovery, Status: 200, ClientID: id}, time.Now())
 	}
 
-	e.evaluate(t.Context(), hp.Event{Kind: "honeytoken_used", CrossClient: true, Signals: []hp.Signal{"cross_client_credential", "honeytoken_used"}}, time.Now())
+	e.evaluate(t.Context(), hp.Event{
+		Kind: signalToken, CrossClient: true,
+		Signals: []hp.Signal{signalShared, signalToken},
+	}, time.Now())
 
-	if len(e.queue) != 1 || len(e.criticalQueue) != 1 || (<-e.criticalQueue).Signal != "honeytoken_used" {
+	if len(e.queue) != 1 || len(e.criticalQueue) != 1 || (<-e.criticalQueue).Signal != signalToken {
 		t.Fatal("lost fallback or shared capacity")
 	}
 }
 
 func TestConcurrentObservation(t *testing.T) {
+	t.Parallel()
+
 	sink := &fake{}
 
 	e, err := New(Config{Notifiers: []Notifier{sink}})
@@ -295,19 +357,22 @@ func TestConcurrentObservation(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 24 {
 		wg.Go(func() {
-			e.Observe(t.Context(), hp.Event{Kind: "discovery", Status: 200, ClientID: "client"})
-			e.Observe(t.Context(), hp.Event{Kind: "honeytoken_used", ClientID: "client", Journey: "one"})
+			e.Observe(t.Context(), hp.Event{Kind: eventDiscovery, Status: 200, ClientID: "client"})
+			e.Observe(t.Context(), hp.Event{Kind: signalToken, ClientID: "client", Journey: "one"})
 		})
 	}
 
 	wg.Wait()
 
-	if err := e.Close(t.Context()); err != nil || sink.calls.Load() != 2 {
+	err = e.Close(t.Context())
+	if err != nil || sink.calls.Load() != 2 {
 		t.Fatal(err, sink.calls.Load())
 	}
 }
 
 func TestRejectedEntry(t *testing.T) {
+	t.Parallel()
+
 	sink := &fake{}
 
 	e, err := New(Config{Notifiers: []Notifier{sink}})
@@ -316,112 +381,141 @@ func TestRejectedEntry(t *testing.T) {
 	}
 
 	for _, method := range []string{"POST", "PUT", "OPTIONS"} {
-		e.Observe(t.Context(), hp.Event{Kind: "method_not_allowed", Route: "admin", Method: method, Status: 405, ClientID: "one"})
+		e.Observe(t.Context(), hp.Event{
+			Kind: "method_not_allowed", Route: "admin", Method: method,
+			Status: 405, ClientID: "one",
+		})
 	}
 
-	if err := e.Close(t.Context()); err != nil || sink.calls.Load() != 1 {
+	err = e.Close(t.Context())
+	if err != nil || sink.calls.Load() != 1 {
 		t.Fatal(sink.calls.Load(), err)
 	}
 }
 
 func TestFirstExploration(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
-	store := NewMemoryStore().(*memory)
+	store := testStore(t, NewMemoryStore())
 	store.now = func() time.Time { return now }
 	cfg := Config{Store: store, Notifiers: []Notifier{&fake{}}}
 
-	a, err := New(cfg)
+	primary, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	b, _ := New(cfg)
-	v := hp.Event{Kind: "exploration", Journey: "journey", ClientRef: "A", Depth: 10, Method: "HEAD", Status: 200, JourneyExpires: now.Add(2 * time.Hour)}
-	a.evaluate(t.Context(), v, now)
-	v.Method = "GET"
-	v.Depth = 1
-	v.Status = 404
-	a.evaluate(t.Context(), v, now)
+	secondary := testEngine(t, cfg)
+	event := hp.Event{
+		Kind: eventExploration, Journey: "journey", ClientRef: "A", Depth: 10,
+		Method: "HEAD", Status: 200, JourneyExpires: now.Add(2 * time.Hour),
+	}
+	primary.evaluate(t.Context(), event, now)
+	event.Method = "GET"
+	event.Depth = 1
+	event.Status = 404
+	primary.evaluate(t.Context(), event, now)
 
-	if len(a.queue) != 0 {
+	if len(primary.queue) != 0 {
 		t.Fatal("unsuccessful follow")
 	}
 
-	v.Status = 200
-	a.evaluate(t.Context(), v, now)
+	event.Status = 200
+	primary.evaluate(t.Context(), event, now)
 
-	if len(a.queue) != 1 {
+	if len(primary.queue) != 1 {
 		t.Fatal("missing first follow")
 	}
 
-	first := <-a.queue
-	if first.Signal != "first_exploration" || first.Severity != Warning || first.Kind != "exploration" {
+	first := <-primary.queue
+	if first.Signal != signalFollow || first.Severity != Warning || first.Kind != eventExploration {
 		t.Fatal(first)
 	}
 
-	now = now.Add(time.Hour)
-	b.evaluate(t.Context(), v, now)
+	checkMilestones(t, secondary, event, now.Add(time.Hour))
+}
 
-	if len(b.queue) != 0 {
+func checkMilestones(t *testing.T, secondary *Engine, event hp.Event, now time.Time) {
+	t.Helper()
+
+	secondary.evaluate(t.Context(), event, now)
+
+	if len(secondary.queue) != 0 {
 		t.Fatal("repeated follow")
 	}
 
-	v.Depth = 10
-	v.Kind = "deep_exploration"
-	b.evaluate(t.Context(), v, now)
+	event.Depth = 10
+	event.Kind = signalDepth
+	secondary.evaluate(t.Context(), event, now)
 
-	if len(b.queue) != 1 || (<-b.queue).Signal != "deep_exploration" {
+	if len(secondary.queue) != 1 || (<-secondary.queue).Signal != signalDepth {
 		t.Fatal("missing milestone")
 	}
 
-	v.ClientRef = "B"
-	b.evaluate(t.Context(), v, now)
+	event.ClientRef = "B"
+	secondary.evaluate(t.Context(), event, now)
 
-	if len(b.queue) != 1 || (<-b.queue).Signal != "first_exploration" {
+	if len(secondary.queue) != 1 || (<-secondary.queue).Signal != signalFollow {
 		t.Fatal("shared link")
 	}
 }
 
 type broken struct{}
 
-func (broken) Destination() string                                              { panic("broken") }
-func (broken) Send(context.Context, Alert) error                                { panic("broken") }
+func (broken) Destination() string { panic("broken") }
+
+func (broken) Send(context.Context, Alert) error { panic("broken") }
+
 func (broken) Add(context.Context, string, int64, time.Duration) (int64, error) { panic("broken") }
 
 func TestBadCallbacks(t *testing.T) {
-	for _, n := range []Notifier{nil, (*fake)(nil), broken{}} {
-		if _, err := New(Config{Notifiers: []Notifier{n}}); err == nil {
+	t.Parallel()
+
+	for _, delta := range []Notifier{nil, (*fake)(nil), broken{}} {
+		_, err := New(Config{Notifiers: []Notifier{delta}})
+		if err == nil {
 			t.Fatal("bad notifier")
 		}
 	}
 
 	sink := new(fake)
 
-	e, err := New(Config{Notifiers: []Notifier{sink}, Store: broken{}, Metric: func(string, time.Duration) { panic("broken") }})
+	e, err := New(Config{Notifiers: []Notifier{sink}, Store: broken{}, Metric: func(string,
+		time.Duration,
+	) {
+		panic("broken")
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	e.Observe(t.Context(), hp.Event{Kind: "discovery", Status: 200})
+	e.Observe(t.Context(), hp.Event{Kind: eventDiscovery, Status: 200})
 
-	if err = e.Close(t.Context()); err != nil || sink.calls.Load() != 1 {
+	err = e.Close(t.Context())
+	if err != nil || sink.calls.Load() != 1 {
 		t.Fatal(err, sink.calls.Load())
 	}
 }
 
 func TestBoundaryAggregation(t *testing.T) {
-	p := DefaultPolicy()
-	p.BudgetWindow = time.Minute
+	t.Parallel()
+
+	policy := DefaultPolicy()
+	policy.BudgetWindow = time.Minute
 	now := time.Unix(18000, 0)
 
-	e, err := New(Config{Notifiers: []Notifier{new(fake)}, Policy: p})
+	e, err := New(Config{Notifiers: []Notifier{new(fake)}, Policy: policy})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	e.lastBudget = now.Unix()/60 - 1
 	for _, offset := range []int{-1, 0, 1} {
-		e.Observe(t.Context(), hp.Event{Kind: "rate_limited", Timestamp: now.Add(time.Duration(offset) * time.Millisecond), Status: 429})
+		e.Observe(t.Context(), hp.Event{
+			Kind:      "rate_limited",
+			Timestamp: now.Add(time.Duration(offset) * time.Millisecond), Status: 429,
+		})
 	}
 
 	e.persist(t.Context())
@@ -433,9 +527,11 @@ func TestBoundaryAggregation(t *testing.T) {
 }
 
 func TestFixedExpiry(t *testing.T) {
+	t.Parallel()
+
 	now := time.Unix(20000, 0)
-	m := NewMemoryStore().(*memory)
-	m.now = func() time.Time { return now }
+	memoryStore := testStore(t, NewMemoryStore())
+	memoryStore.now = func() time.Time { return now }
 
 	for _, key := range []string{"old", "young", "other"} {
 		ttl := time.Minute
@@ -443,36 +539,47 @@ func TestFixedExpiry(t *testing.T) {
 			ttl = time.Second
 		}
 
-		if _, err := m.Add(t.Context(), key, 1, ttl); err != nil {
+		_, err := memoryStore.Add(t.Context(), key, 1, ttl)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if _, err := m.Add(t.Context(), "young", 1, time.Hour); err != nil {
+	_, err := memoryStore.Add(t.Context(), "young", 1, time.Hour)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	now = now.Add(time.Second)
-	if n, err := m.Add(t.Context(), "young", 0, 0); err != nil || n != 0 || len(m.entries) != 2 {
-		t.Fatal(n, err, len(m.entries))
+
+	delta, err := memoryStore.Add(t.Context(), "young", 0, 0)
+	if err != nil || delta != 0 || len(memoryStore.entries) != 2 {
+		t.Fatal(delta, err, len(memoryStore.entries))
 	}
 }
 
 func TestFollowCapacityIsolation(t *testing.T) {
+	t.Parallel()
+
 	e, err := New(Config{Notifiers: []Notifier{new(fake)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	e.evaluate(t.Context(), hp.Event{Kind: "exploration", Journey: "one", ClientRef: "a", Depth: 1, Method: "GET", Status: 200}, time.Now())
+	e.evaluate(t.Context(), hp.Event{
+		Kind: eventExploration, Journey: "one", ClientRef: "a",
+		Depth: 1, Method: "GET", Status: 200,
+	}, time.Now())
 
-	m := e.cfg.Store.(*memory)
-	if len(m.follows.entries) != 1 || len(m.entries) != 0 {
+	memoryStore := testStore(t, e.cfg.Store)
+	if len(memoryStore.follows.entries) != 1 || len(memoryStore.entries) != 0 {
 		t.Fatal("follow consumes critical alert capacity")
 	}
 }
 
 func TestFullFollowPoolPreservesCounterState(t *testing.T) {
+	t.Parallel()
+
 	e, err := New(Config{Notifiers: []Notifier{new(fake)}})
 	if err != nil {
 		t.Fatal(err)
@@ -482,20 +589,42 @@ func TestFullFollowPoolPreservesCounterState(t *testing.T) {
 	key := e.prefix + "sent:critical"
 	e.add(ctx, key, 1, time.Minute)
 
-	m := e.cfg.Store.(*memory)
-	for i := range 65536 {
-		m.follows.entries[strconv.Itoa(i)] = counter{}
+	memoryStore := testStore(t, e.cfg.Store)
+	for index := range 65536 {
+		memoryStore.follows.entries[strconv.Itoa(index)] = counter{}
 	}
 
-	if n := e.add(ctx, e.prefix+"sent:follow:overflow", 1, time.Minute); n != 1 {
+	if delta := e.add(ctx, e.prefix+"sent:follow:overflow", 1, time.Minute); delta != 1 {
 		t.Fatal("missing first follow during overflow")
 	}
 
-	if len(e.local.(*memory).follows.entries) != 1 {
+	if len(testStore(t, e.local).follows.entries) != 1 {
 		t.Fatal("missing fallback counter")
 	}
 
-	if n := e.add(ctx, key, 1, time.Minute); n != 2 {
+	if delta := e.add(ctx, key, 1, time.Minute); delta != 2 {
 		t.Fatal("critical cooldown lost during follow overflow")
 	}
+}
+
+func testStore(t *testing.T, store Store) *memory {
+	t.Helper()
+
+	mem, ok := store.(*memory)
+	if !ok {
+		t.Fatal("expected local store")
+	}
+
+	return mem
+}
+
+func testEngine(t *testing.T, cfg Config) *Engine {
+	t.Helper()
+
+	engine, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return engine
 }

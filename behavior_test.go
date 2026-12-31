@@ -3,7 +3,6 @@ package utgard
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,8 +13,16 @@ import (
 )
 
 func TestSharedWorld(t *testing.T) {
-	profile := fstest.MapFS{"org.yaml": {Data: []byte("name: Meridian\ncurrency: IDR\nemailDomain: owned.test\ndepartments: [Engineering]\n")}}
-	opts := []Option{WithPreset("all"), WithOrganizationFS(profile, "org.yaml"), WithOrganizationSeed("fixed"), WithReferenceTime(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))}
+	t.Parallel()
+
+	profile := fstest.MapFS{"org.yaml": {Data: []byte("name: Meridian\ncurrency: IDR\n" +
+		"emailDomain: owned.test\ndepartments: [Engineering]\n")}}
+	opts := append(make([]Option, 0, 5),
+		WithPreset("all"),
+		WithOrganizationFS(profile, "org.yaml"),
+		WithOrganizationSeed("fixed"),
+		WithReferenceTime(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)),
+	)
 	e := engine(t, opts...)
 	replica := engine(t, append(opts, WithSecret(strings.Repeat("y", 32)))...)
 	fields := func(pack, resource string) map[string]string {
@@ -24,65 +31,72 @@ func TestSharedWorld(t *testing.T) {
 		s := state{N: pack, R: resource, Page: 11, At: e.reference.Unix()}
 
 		values := e.fields(s)
-		if !reflect.DeepEqual(values, replica.fields(s)) {
-			t.Fatal("rotation changed record")
-		}
+		require(t, reflect.DeepEqual(values, replica.fields(s)), "rotation changed record")
 
 		return values
 	}
 	hr := fields("hr", "employees")
 
-	msg := fields("messaging", "messages")
+	msg := fields(messagingScenario, messagesResource)
 	// A message may be assigned to another participant when the original
 	// candidate was outside their employment period.
-	source := state{N: "messaging", R: "messages", Page: 11, At: e.reference.Unix()}
+	source := state{N: messagingScenario, R: messagesResource, Page: 11, At: e.reference.Unix()}
 
 	linked, ok := e.related(source)
-	if !ok || linked.N != "hr" {
-		t.Fatal("missing sender link")
-	}
+	require(t, ok, "missing sender link")
+	requireEqual(t, linked.N, "hr")
 
 	sender := e.fields(linked)
-	if sender["id"] != msg["employee_id"] || sender["display_name"] != msg["sender"] || hr["division"] != "Engineering" || !strings.HasSuffix(hr["contact"], "@owned.test") {
-		t.Fatal(hr, msg)
-	}
+	requireEqual(t, sender["id"], msg["employee_id"])
+	requireEqual(t, sender["display_name"], msg["sender"])
+	requireEqual(t, hr["division"], "Engineering")
+	require(t, strings.HasSuffix(hr["contact"], "@owned.test"), hr, msg)
 
-	if hr["department_id"] != e.fields(state{N: "organizations", R: "departments", Page: 1, At: e.reference.Unix()})["id"] || hr["contact"] != fields("email", "inboxes")["address"] {
-		t.Fatal("inconsistent identity")
-	}
+	requireEqual(
+		t,
+		hr["department_id"],
+		e.fields(state{N: "organizations", R: "departments", Page: 1, At: e.reference.Unix()})["id"],
+	)
+	requireEqual(t, hr["contact"], fields("email", "inboxes")["address"])
 
-	if fields("deployments", "rollouts")["build_id"] != fields("pipelines", "builds")["id"] {
-		t.Fatal("wrong build")
-	}
+	requireEqual(t, fields("deployments", "rollouts")["build_id"], fields("pipelines", "builds")["id"])
 
-	if fields("invoicing", "invoices")["currency"] != "IDR" || fields("invoicing", "invoices")["order_id"] != fields("marketplace", "orders")["id"] {
-		t.Fatal("invoicing")
-	}
+	requireEqual(t, fields("invoicing", "invoices")["currency"], "IDR")
+	requireEqual(t, fields("invoicing", "invoices")["order_id"], fields("marketplace", "orders")["id"])
 
-	if hr["created_at"] < "2022" || hr["created_at"] > "2030" {
-		t.Fatal(hr)
-	}
+	require(t, hr["created_at"] >= "2022", hr)
+	require(t, hr["created_at"] <= "2030", hr)
 
-	if r := e.Audit(); len(r.Findings) > 0 || r.Resources != 92 {
-		t.Fatal(r)
+	{
+		r := e.Audit()
+		require(t, len(r.Findings) == 0, r)
+		requireEqual(t, r.Resources, 92)
 	}
 }
 
 func TestClientCapacity(t *testing.T) {
+	t.Parallel()
+
 	entered, release := make(chan struct{}), make(chan struct{})
 
 	var calls atomic.Int32
 
-	e := engine(t, WithClientConcurrency(1), WithBudget(Budget{100, 10, 2, 8192}), WithRenderer("application/json", func(r Record) ([]byte, error) {
-		if calls.Add(1) == 1 {
-			close(entered)
-			<-release
-		}
+	e := engine(
+		t,
+		WithClientConcurrency(1),
+		WithBudget(Budget{100, 10, 2, 8192}),
+		WithRenderer(fallback, func(data Record) ([]byte, error) {
+			if calls.Add(1) == 1 {
+				close(entered)
+				<-release
+			}
 
-		return json.Marshal(r)
-	}))
+			return json.Marshal(data)
+		}),
+	)
 	get := func(id string) int {
-		out, _ := e.HandleWithMetadata(t.Context(), Request{"GET", "/api/admin", ""}, Metadata{ClientID: id})
+		out, _ := e.HandleWithMetadata(t.Context(), Request{"GET", adminPath, ""}, Metadata{ClientID: id})
+
 		return out.Status
 	}
 
@@ -101,88 +115,86 @@ func TestClientCapacity(t *testing.T) {
 }
 
 func TestBehaviorAndAdaptation(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
 
 	var signals []Signal
 
-	e := engine(t, WithPreset("enterprise"), WithJourneyReuse(0), WithAdaptiveBehavior(true), WithRouteScenarios(map[string]string{"debug": "crm"}), WithOnSignal(func(_ context.Context, _ ClientSummary, s Signal) { signals = append(signals, s) }))
+	e := engine(
+		t,
+		WithPreset(enterpriseProfile),
+		WithJourneyReuse(0),
+		WithAdaptiveBehavior(true),
+		WithRouteScenarios(map[string]string{"debug": "crm"}),
+		WithOnSignal(func(_ context.Context, _ ClientSummary, s Signal) { signals = append(signals, s) }),
+	)
 	e.now = func() time.Time { return now }
 	get := func(id, path string) Record {
 		t.Helper()
-		o, _ := e.HandleWithMetadata(t.Context(), Request{"GET", path, ""}, Metadata{ClientID: id, UserAgent: "private"})
+		response, _ := e.HandleWithMetadata(
+			t.Context(),
+			Request{"GET", path, ""},
+			Metadata{ClientID: id, UserAgent: "private"},
+		)
 
 		var r Record
-		if o.Status != 200 || json.Unmarshal(o.Body, &r) != nil {
-			t.Fatal(o.Status)
-		}
+
+		requireEqual(t, response.Status, 200)
+		require(t, json.Unmarshal(response.Body, &r) == nil, response.Status)
 
 		return r
 	}
-	target := func(r Record) string {
-		t.Helper()
+	old := get("one", adminPath)
+	get("one", get("one", "/api/debug").Links[nextEdge])
 
-		s, ok, _ := e.resolveLink(t.Context(), strings.TrimPrefix(r.Links["related"], e.Prefix()))
-		if !ok {
-			t.Fatal("no related target")
-		}
+	fresh := get("one", adminPath)
 
-		return s.N
-	}
-	old := get("one", "/api/admin")
-	get("one", get("one", "/api/debug").Links["next"])
+	requireEqual(t, relatedScenario(t, e, old), "hr")
+	requireEqual(t, relatedScenario(t, e, fresh), "crm")
+	requireEqual(t, relatedScenario(t, e, get("two", adminPath)), "hr")
+	require(t, reflect.DeepEqual(old.Fields, fresh.Fields), "unstable or shared preference")
 
-	fresh := get("one", "/api/admin")
-	if target(old) != "hr" || target(fresh) != "crm" || target(get("two", "/api/admin")) != "hr" || !reflect.DeepEqual(old.Fields, fresh.Fields) {
-		t.Fatal("unstable or shared preference")
-	}
+	requireEqual(t, relatedScenario(t, e, get("one", old.Links[nextEdge])), "hr")
 
-	if target(get("one", old.Links["next"])) != "hr" {
-		t.Fatal("existing journey changed")
-	}
+	get("one", configPath)
 
-	get("one", "/api/config")
-
-	summary, err := e.ClientSummary(t.Context(), "one")
-	if err != nil || summary.Journeys != 4 || summary.DiscoveryRoutes != 3 || !slices.Contains(signals, Signal("broad_discovery")) {
-		t.Fatal(summary, signals, err)
-	}
-
-	rows, err := e.ClientHistory(t.Context(), "one", 2)
-
-	b, _ := json.Marshal(rows)
-	if err != nil || len(rows) != 2 || strings.Contains(string(b), "private") || strings.Contains(string(b), "/api/") {
-		t.Fatal(string(b))
-	}
+	checkDiscovery(t, e, signals)
+	checkPrivateHistory(t, e)
 
 	now = now.Add(16 * time.Minute)
 
-	summary, _ = e.ClientSummary(t.Context(), "one")
-	if summary.Requests != 0 {
-		t.Fatal(summary)
-	}
+	summary, err := e.ClientSummary(t.Context(), "one")
+	requireOK(t, err)
+	requireEqual(t, summary.Requests, 0)
 
 	now = now.Add(24 * time.Hour)
 
-	rows, _ = e.ClientHistory(t.Context(), "one", 0)
-	if len(rows) != 0 {
-		t.Fatal("expired")
-	}
+	rows, err := e.ClientHistory(t.Context(), "one", 0)
+	requireOK(t, err)
+	requireEqual(t, len(rows), 0)
 }
 
 type offlineHistory struct{}
 
 func (offlineHistory) Append(context.Context, string, string, int, time.Duration) ([]string, error) {
-	return nil, errors.New("unavailable")
+	return nil, testError("unavailable")
 }
 
 func (offlineHistory) History(context.Context, string, int) ([]string, error) {
-	return nil, errors.New("unavailable")
+	return nil, testError("unavailable")
 }
 
 func TestHistoryFallback(t *testing.T) {
-	e := engine(t, WithHistoryLimits(HistoryLimits{Clients: 2, PerClient: 2, Events: 3}), WithInvestigationStore(offlineHistory{}))
+	t.Parallel()
+
+	e := engine(
+		t,
+		WithHistoryLimits(HistoryLimits{Clients: 2, PerClient: 2, Events: 3}),
+		WithInvestigationStore(offlineHistory{}),
+	)
 	for _, id := range []string{"a", "a", "a", "b", "b", "c"} {
-		e.HandleWithMetadata(t.Context(), Request{"GET", "/api/admin", ""}, Metadata{ClientID: id})
+		e.HandleWithMetadata(t.Context(), Request{"GET", adminPath, ""}, Metadata{ClientID: id})
 	}
 
 	for id, want := range map[string]int{"a": 0, "b": 2, "c": 1} {
@@ -194,7 +206,8 @@ func TestHistoryFallback(t *testing.T) {
 }
 
 func TestAuditFailures(t *testing.T) {
-	e := engine(t, WithGenerator("uuid", func(uint64) string { return "invalid" }))
+	t.Parallel()
+	e := engine(t, WithGenerator("uuid", func(uint64) string { return invalidValue }))
 
 	report := e.Audit()
 	if len(report.Findings) == 0 || report.Findings[0].Code != "uuid" {
@@ -203,10 +216,42 @@ func TestAuditFailures(t *testing.T) {
 }
 
 func TestReorderedScenarios(t *testing.T) {
+	t.Parallel()
 	e := engine(t, WithScenarios("marketplace", "billing", "inventory", "fulfillment"))
 
-	a := request(t, e, "/api/admin")
+	a := request(t, e, adminPath)
 	if next := request(t, e, a.Links["related"]); next.Scenario != "inventory" {
 		t.Fatal(next.Scenario)
 	}
+}
+
+func checkPrivateHistory(t *testing.T, e *Engine) {
+	t.Helper()
+	rows, err := e.ClientHistory(t.Context(), "one", 2)
+
+	b, marshalErr := json.Marshal(rows)
+	requireOK(t, marshalErr)
+	requireOK(t, err)
+	requireEqual(t, len(rows), 2)
+	require(t, !strings.Contains(string(b), "private"), string(b))
+	require(t, !strings.Contains(string(b), "/api/"), string(b))
+}
+
+func relatedScenario(t *testing.T, e *Engine, r Record) string {
+	t.Helper()
+
+	s, ok, linkErr := e.resolveLink(t.Context(), strings.TrimPrefix(r.Links["related"], e.Prefix()))
+	require(t, linkErr == nil, "no related target")
+	require(t, ok, "no related target")
+
+	return s.N
+}
+
+func checkDiscovery(t *testing.T, e *Engine, signals []Signal) {
+	t.Helper()
+	summary, err := e.ClientSummary(t.Context(), "one")
+	requireOK(t, err)
+	requireEqual(t, summary.Journeys, 4)
+	requireEqual(t, summary.DiscoveryRoutes, 3)
+	require(t, slices.Contains(signals, Signal("broad_discovery")), summary, signals, err)
 }

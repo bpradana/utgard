@@ -1,7 +1,8 @@
-package redis
+package redis_test
 
 import (
 	"context"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -10,14 +11,16 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	subject "github.com/bpradana/utgard/integrations/redis"
 	"github.com/redis/go-redis/v9"
 )
 
 func TestCoordination(t *testing.T) {
+	t.Parallel()
 	srv := miniredis.RunT(t)
 
-	c := redis.NewClient(&redis.Options{Addr: srv.Addr()})
-	defer func() { _ = c.Close() }()
+	db := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer closeChecked(t, db)
 
 	var (
 		wg     sync.WaitGroup
@@ -26,14 +29,12 @@ func TestCoordination(t *testing.T) {
 
 	for range 16 {
 		wg.Go(func() {
-			n, err := (Store{c}).Add(t.Context(), "shared", 1, time.Minute)
+			n, err := (subject.Store{Client: db}).Add(t.Context(), "shared", 1, time.Minute)
 			if err != nil {
 				t.Error(err)
 			}
 
-			if n == 1 {
-				owners.Add(1)
-			}
+			recordOwner(n, &owners)
 		})
 	}
 
@@ -45,7 +46,8 @@ func TestCoordination(t *testing.T) {
 
 	srv.FastForward(45 * time.Second)
 
-	if n, err := (Store{c}).Add(t.Context(), "shared", 1, time.Minute); err != nil || n != 17 {
+	n, err := (subject.Store{Client: db}).Add(t.Context(), "shared", 1, time.Minute)
+	if err != nil || n != 17 {
 		t.Fatal(n, err)
 	}
 
@@ -57,43 +59,50 @@ func TestCoordination(t *testing.T) {
 }
 
 func TestState(t *testing.T) {
+	t.Parallel()
 	srv := miniredis.RunT(t)
 
-	c := redis.NewClient(&redis.Options{Addr: srv.Addr()})
-	defer func() { _ = c.Close() }()
+	db := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer closeChecked(t, db)
 
-	s := Store{c}
-	if err := s.Save(t.Context(), "token", "origin", time.Hour); err != nil {
+	store := subject.Store{Client: db}
+
+	err := store.Save(t.Context(), "token", "origin", time.Hour)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	if got, err := (Store{c}).Lookup(t.Context(), "token"); err != nil || got != "origin" {
+	got, err := (subject.Store{Client: db}).Lookup(t.Context(), "token")
+	if err != nil || got != "origin" {
 		t.Fatal(got, err)
 	}
 
 	srv.FastForward(time.Hour)
 
-	if got, err := s.Lookup(t.Context(), "token"); err != nil || got != "" {
+	got, err = store.Lookup(t.Context(), "token")
+	if err != nil || got != "" {
 		t.Fatal(got, err)
 	}
 }
 
 func TestInvestigation(t *testing.T) {
+	t.Parallel()
 	srv := miniredis.RunT(t)
 
-	c := redis.NewClient(&redis.Options{Addr: srv.Addr()})
-	defer func() { _ = c.Close() }()
+	db := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer closeChecked(t, db)
 
-	s := Store{c}
+	store := subject.Store{Client: db}
 	for _, v := range []string{"1", "2", "3"} {
-		if _, err := s.Append(t.Context(), "a", v, 2, time.Minute); err != nil {
+		_, err := store.Append(t.Context(), "a", v, 2, time.Minute)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	srv.FastForward(45 * time.Second)
 
-	rows, err := (Store{c}).History(t.Context(), "a", 2)
+	rows, err := (subject.Store{Client: db}).History(t.Context(), "a", 2)
 	if err != nil || strings.Join(rows, "") != "23" {
 		t.Fatal(rows, err)
 	}
@@ -106,26 +115,33 @@ func TestInvestigation(t *testing.T) {
 }
 
 func TestSharedWindow(t *testing.T) {
+	t.Parallel()
 	srv := miniredis.RunT(t)
 
 	client := redis.NewClient(&redis.Options{Addr: srv.Addr()})
-	defer func() { _ = client.Close() }()
+	defer closeChecked(t, client)
 
-	for _, store := range []Store{{Client: client}, {Client: client}} {
-		if err := store.UpdateWindow(t.Context(), "window", time.Minute, func(old []byte) ([]byte, error) { return append(old, 'x'), nil }); err != nil {
+	for _, store := range []subject.Store{{Client: client}, {Client: client}} {
+		err := store.UpdateWindow(t.Context(), "window", time.Minute, func(old []byte) ([]byte, error) {
+			return append(old, 'x'), nil
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	srv.FastForward(50 * time.Second)
 
-	if err := (Store{Client: client}).UpdateWindow(t.Context(), "window", time.Minute, func(old []byte) ([]byte, error) {
+	store := subject.Store{Client: client}
+
+	err := store.UpdateWindow(t.Context(), "window", time.Minute, func(old []byte) ([]byte, error) {
 		if string(old) != "xx" {
 			t.Fatal(string(old))
 		}
 
 		return nil, nil
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -137,19 +153,14 @@ func TestSharedWindow(t *testing.T) {
 }
 
 func TestReferences(t *testing.T) {
+	t.Parallel()
 	srv := miniredis.RunT(t)
 
-	c := redis.NewClient(&redis.Options{Addr: srv.Addr()})
-	defer func() { _ = c.Close() }()
+	db := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer closeChecked(t, db)
 
 	for _, key := range []string{"link", "token", "entry"} {
-		for _, value := range []string{"first", "other"} {
-			got, err := (Store{c}).LoadOrStore(t.Context(), key, value, time.Minute)
-			if err != nil || got != "first" {
-				t.Fatal(got, err)
-			}
-		}
-
+		checkReference(t, db, key)
 		srv.FastForward(time.Minute)
 
 		if srv.Exists(key) {
@@ -159,22 +170,50 @@ func TestReferences(t *testing.T) {
 }
 
 func TestStalledConnectionDeadline(t *testing.T) {
-	client, server := net.Pipe()
-	defer func() { _ = server.Close() }()
+	t.Parallel()
 
-	c := redis.NewClient(&redis.Options{
+	client, server := net.Pipe()
+	defer closeChecked(t, server)
+
+	db := redis.NewClient(&redis.Options{
 		Dialer:                func(context.Context, string, string) (net.Conn, error) { return client, nil },
 		ContextTimeoutEnabled: true, MaxRetries: -1, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second,
 	})
-	defer func() { _ = c.Close() }()
+	defer closeChecked(t, db)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 
 	start := time.Now()
 
-	_, err := (Store{c}).Lookup(ctx, "key")
+	_, err := (subject.Store{Client: db}).Lookup(ctx, "key")
 	if err == nil || time.Since(start) > time.Second {
 		t.Fatal("stalled Redis did not honor deadline", err)
+	}
+}
+
+func closeChecked(tb testing.TB, closer io.Closer) {
+	tb.Helper()
+
+	err := closer.Close()
+	if err != nil {
+		tb.Error(err)
+	}
+}
+
+func recordOwner(n int64, owners *atomic.Int64) {
+	if n == 1 {
+		owners.Add(1)
+	}
+}
+
+func checkReference(t *testing.T, db *redis.Client, key string) {
+	t.Helper()
+
+	for _, value := range []string{"first", "other"} {
+		got, err := (subject.Store{Client: db}).LoadOrStore(t.Context(), key, value, time.Minute)
+		if err != nil || got != "first" {
+			t.Fatal(got, err)
+		}
 	}
 }

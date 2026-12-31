@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -18,30 +19,30 @@ type Signal string
 // Activity is a minimal investigation record. It excludes credentials and raw request data.
 type Activity struct {
 	// Count is the number of adjacent rate limits in this second. Zero means one.
-	Count       int `json:",omitempty"`
-	Method      string
-	Step        string
-	Parent      string
-	EntityRef   string
-	Edge        string
-	Offered     []string
-	CrossClient bool
-	Score       float64
+	Count       int      `json:",omitempty"`
+	Method      string   `json:"Method"`
+	Step        string   `json:"Step"`
+	Parent      string   `json:"Parent"`
+	EntityRef   string   `json:"EntityRef"`
+	Edge        string   `json:"Edge"`
+	Offered     []string `json:"Offered"`
+	CrossClient bool     `json:"CrossClient"`
+	Score       float64  `json:"Score"`
 
-	From         string
-	OriginRef    string
-	Selection    string
-	Timestamp    time.Time
-	Kind         string
-	Route        string
-	Journey      string
-	Scenario     string
-	Resource     string
-	BudgetReason string
-	Preference   string
-	Related      string
-	Depth        uint64
-	Status       int
+	From         string    `json:"From"`
+	OriginRef    string    `json:"OriginRef"`
+	Selection    string    `json:"Selection"`
+	Timestamp    time.Time `json:"Timestamp"`
+	Kind         string    `json:"Kind"`
+	Route        string    `json:"Route"`
+	Journey      string    `json:"Journey"`
+	Scenario     string    `json:"Scenario"`
+	Resource     string    `json:"Resource"`
+	BudgetReason string    `json:"BudgetReason"`
+	Preference   string    `json:"Preference"`
+	Related      string    `json:"Related"`
+	Depth        uint64    `json:"Depth"`
+	Status       int       `json:"Status"`
 }
 
 // Behavior captures recent client measurements at event time, without history or feedback.
@@ -112,9 +113,9 @@ type LimitedHistoryStore interface {
 	AppendLimited(ctx context.Context, key, record string, limit int, ttl time.Duration) ([]string, error)
 }
 
-func (a *Activity) occurrences() int {
-	if a.Kind == "rate_limited" {
-		return max(1, a.Count)
+func (activity *Activity) occurrences() int {
+	if activity.Kind == eventRateLimited {
+		return max(1, activity.Count)
 	}
 
 	return 1
@@ -134,13 +135,15 @@ type investigation struct {
 }
 
 // WithHistoryLimits sets investigation capacity. Zero fields use defaults.
-func WithHistoryLimits(l HistoryLimits) Option { return func(e *Engine) { e.limits = l } }
+func WithHistoryLimits(limits HistoryLimits) Option { return func(e *Engine) { e.limits = limits } }
 
 // WithInvestigationStore enables persistence through a host-selected store.
 func WithInvestigationStore(s InvestigationStore) Option { return func(e *Engine) { e.history = s } }
 
 // WithThresholds changes behavioral thresholds.
-func WithThresholds(t Thresholds) Option { return func(e *Engine) { e.thresholds = t } }
+func WithThresholds(thresholds Thresholds) Option {
+	return func(e *Engine) { e.thresholds = thresholds }
+}
 
 // WithAdaptiveBehavior lets prior successful exploration influence optional links on new journeys.
 func WithAdaptiveBehavior(on bool) Option { return func(e *Engine) { e.adaptive = on } }
@@ -159,25 +162,28 @@ func (e *Engine) initHistory() error {
 	e.tracking = make(chan struct{}, e.budget.MaxConcurrency)
 	e.local.byKey = map[string][]*list.Element{}
 
-	l, t := &e.limits, &e.thresholds
-	l.Clients = cmp.Or(l.Clients, 10000)
-	l.PerClient = cmp.Or(l.PerClient, 64)
-	l.Events = cmp.Or(l.Events, 100000)
-	l.Retention = cmp.Or(l.Retention, 24*time.Hour)
-	t.Routes = cmp.Or(t.Routes, 3)
-	t.Journeys = cmp.Or(t.Journeys, 5)
-	t.Scenarios = cmp.Or(t.Scenarios, 3)
-	t.Sustained = cmp.Or(t.Sustained, 3)
-	t.Deep = cmp.Or(t.Deep, 10)
-	t.Invalid = cmp.Or(t.Invalid, 5)
+	limits, thresholds := &e.limits, &e.thresholds
+	limits.Clients = cmp.Or(limits.Clients, 10000)
+	limits.PerClient = cmp.Or(limits.PerClient, 64)
+	limits.Events = cmp.Or(limits.Events, 100000)
+	limits.Retention = cmp.Or(limits.Retention, 24*time.Hour)
+	thresholds.Routes = cmp.Or(thresholds.Routes, 3)
+	thresholds.Journeys = cmp.Or(thresholds.Journeys, 5)
+	thresholds.Scenarios = cmp.Or(thresholds.Scenarios, 3)
+	thresholds.Sustained = cmp.Or(thresholds.Sustained, 3)
+	thresholds.Deep = cmp.Or(thresholds.Deep, 10)
+	thresholds.Invalid = cmp.Or(thresholds.Invalid, 5)
 
-	t.Budget = cmp.Or(t.Budget, 5)
-	if min(l.Clients, l.PerClient, l.Events, t.Routes, t.Journeys, t.Scenarios, t.Sustained, t.Deep, t.Invalid, t.Budget) < 1 {
-		return fmt.Errorf("limits and thresholds must be positive")
+	thresholds.Budget = cmp.Or(thresholds.Budget, 5)
+	if min(limits.Clients, limits.PerClient, limits.Events,
+		thresholds.Routes, thresholds.Journeys, thresholds.Scenarios, thresholds.Sustained,
+		thresholds.Deep, thresholds.Invalid, thresholds.Budget) < 1 {
+		return historyError("limits and thresholds must be positive")
 	}
 
-	if l.Retention < time.Second || l.PerClient > 4096 || l.Events > 10000000 || l.Clients > 1000000 || t.Deep < t.Sustained {
-		return fmt.Errorf("invalid history limits or depth thresholds")
+	if limits.Retention < time.Second || limits.PerClient > 4096 || limits.Events > 10000000 ||
+		limits.Clients > 1000000 || thresholds.Deep < thresholds.Sustained {
+		return historyError("invalid history limits or depth thresholds")
 	}
 
 	return nil
@@ -194,84 +200,85 @@ type entry struct {
 	activity Activity
 }
 
-func (j *journal) update(key string, a *Activity, now time.Time, l HistoryLimits) ([]Activity, int) {
+func (j *journal) drop(key string) {
+	items := j.byKey[key]
+	j.entries.Remove(items[0])
+
+	items[0] = nil
+	if len(items) == 1 {
+		delete(j.byKey, key)
+	} else {
+		j.byKey[key] = items[1:]
+	}
+}
+
+func (j *journal) merge(key string, activity *Activity) bool {
+	if items := j.byKey[key]; activity.Kind == eventRateLimited && len(items) > 0 {
+		last := items[len(items)-1]
+		prev := activityEntry(last)
+
+		b := &prev.activity
+		if b.Kind == activity.Kind && b.Timestamp.Unix() == activity.Timestamp.Unix() &&
+			b.Method == activity.Method && b.BudgetReason == activity.BudgetReason {
+			b.Count = b.occurrences() + 1
+
+			return true
+		}
+	}
+
+	return false
+}
+
+func (j *journal) appendActivity(key string, activity *Activity, limits HistoryLimits) {
+	if len(j.byKey[key]) == 0 && len(j.byKey) >= limits.Clients {
+		oldest := activityEntry(j.entries.Front()).key
+		for len(j.byKey[oldest]) > 0 {
+			j.drop(oldest)
+		}
+	}
+
+	if len(j.byKey[key]) >= limits.PerClient {
+		j.drop(key)
+	}
+
+	if j.entries.Len() >= limits.Events {
+		j.drop(activityEntry(j.entries.Front()).key)
+	}
+
+	j.byKey[key] = append(j.byKey[key], j.entries.PushBack(&entry{key, *activity}))
+}
+
+func (j *journal) update(key string, activity *Activity, now time.Time, limits HistoryLimits) ([]Activity, int) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 
-	drop := func(k string) {
-		items := j.byKey[k]
-		j.entries.Remove(items[0])
+	j.expire(now, limits)
 
-		items[0] = nil
-		if len(items) == 1 {
-			delete(j.byKey, k)
-		} else {
-			j.byKey[k] = items[1:]
-		}
-	}
-
-	for j.entries.Len() > 0 {
-		first := j.entries.Front().Value.(*entry)
-		if first.activity.Timestamp.After(now.Add(-l.Retention)) {
-			break
-		}
-
-		drop(first.key)
-	}
-
-	merged := false
-
-	if items := j.byKey[key]; a != nil && a.Kind == "rate_limited" && len(items) > 0 {
-		last := items[len(items)-1]
-		prev := last.Value.(*entry)
-
-		b := &prev.activity
-		if b.Kind == a.Kind && b.Timestamp.Unix() == a.Timestamp.Unix() && b.Method == a.Method && b.BudgetReason == a.BudgetReason {
-			b.Count = b.occurrences() + 1
-			merged = true
-		}
-	}
-
-	if a != nil && !merged {
-		if len(j.byKey[key]) == 0 && len(j.byKey) >= l.Clients {
-			oldest := j.entries.Front().Value.(*entry).key
-			for len(j.byKey[oldest]) > 0 {
-				drop(oldest)
-			}
-		}
-
-		if len(j.byKey[key]) >= l.PerClient {
-			drop(key)
-		}
-
-		if j.entries.Len() >= l.Events {
-			drop(j.entries.Front().Value.(*entry).key)
-		}
-
-		j.byKey[key] = append(j.byKey[key], j.entries.PushBack(&entry{key, *a}))
+	if activity != nil && !j.merge(key, activity) {
+		j.appendActivity(key, activity, limits)
 	}
 
 	retained := 0
 
-	for _, v := range j.byKey[key] {
-		if now.Unix()-v.Value.(*entry).activity.Timestamp.Unix() < 900 {
-			retained += v.Value.(*entry).activity.occurrences()
+	for _, event := range j.byKey[key] {
+		if now.Unix()-activityEntry(event).activity.Timestamp.Unix() < horizonSeconds {
+			retained += activityEntry(event).activity.occurrences()
 		}
 	}
 
-	if a != nil {
+	if activity != nil {
 		return nil, retained
 	}
 
 	out := make([]Activity, 0, len(j.byKey[key]))
-	for _, v := range j.byKey[key] {
-		out = append(out, v.Value.(*entry).activity)
+	for _, event := range j.byKey[key] {
+		out = append(out, activityEntry(event).activity)
 	}
 
 	return out, retained
 }
 
-func (e *Engine) activities(ctx context.Context, id string, a *Activity) ([]Activity, int, error) {
+func (e *Engine) activities(ctx context.Context, id string, activity *Activity) ([]Activity, int, error) {
 	if id == "" {
 		return nil, 0, nil
 	}
@@ -279,57 +286,44 @@ func (e *Engine) activities(ctx context.Context, id string, a *Activity) ([]Acti
 	now := e.now().UTC()
 	key := e.stateKey("history", id)
 
-	l := e.limits
+	limits := e.limits
 	if e.history == nil {
-		rows, n := e.local.update(key, a, now, l)
-		return rows, n, nil
+		rows, count := e.local.update(key, activity, now, limits)
+
+		return rows, count, nil
 	}
 
-	rows, err := e.sharedHistory(ctx, key, a, now)
+	rows, err := e.sharedHistory(ctx, key, activity, now)
 	if err == nil {
 		return rows, recentCount(rows, now), nil
 	}
 
 	e.observe(ctx, Event{Kind: "history_failed", Timestamp: now})
 
-	local, n := e.local.update(key, a, now, l)
+	local, count := e.local.update(key, activity, now, limits)
 
-	return local, n, err
+	return local, count, err
 }
 
 func recentCount(rows []Activity, now time.Time) int {
-	n := 0
+	count := 0
 
-	for _, a := range rows {
-		if now.Unix()-a.Timestamp.Unix() < 900 {
-			n += a.occurrences()
+	for _, activity := range rows {
+		if now.Unix()-activity.Timestamp.Unix() < horizonSeconds {
+			count += activity.occurrences()
 		}
 	}
 
-	return n
+	return count
 }
 
-func (e *Engine) sharedHistory(ctx context.Context, key string, a *Activity, now time.Time) ([]Activity, error) {
+func (e *Engine) sharedHistory(ctx context.Context, key string, activity *Activity,
+	now time.Time,
+) ([]Activity, error) {
 	sub, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 
-	var (
-		rows []string
-		err  error
-	)
-	if a == nil {
-		rows, err = e.history.History(sub, key, e.limits.PerClient)
-	} else {
-		data, _ := json.Marshal(a)
-
-		appendRow := e.history.Append
-		if store, ok := e.history.(LimitedHistoryStore); ok && a.Kind == "rate_limited" {
-			appendRow = store.AppendLimited
-		}
-
-		rows, err = appendRow(sub, key, string(data), e.limits.PerClient, e.limits.Retention)
-	}
-
+	rows, err := e.historyRows(sub, key, activity)
 	if err != nil {
 		return nil, err
 	}
@@ -337,8 +331,10 @@ func (e *Engine) sharedHistory(ctx context.Context, key string, a *Activity, now
 	out := make([]Activity, 0, len(rows))
 	for _, row := range rows {
 		var item Activity
-		if err := json.Unmarshal([]byte(row), &item); err != nil {
-			return nil, err
+
+		err := json.Unmarshal([]byte(row), &item)
+		if err != nil {
+			return nil, fmt.Errorf("decode history: %w", err)
 		}
 
 		if now.Sub(item.Timestamp) < e.limits.Retention {
@@ -349,10 +345,33 @@ func (e *Engine) sharedHistory(ctx context.Context, key string, a *Activity, now
 	return out, nil
 }
 
+func (e *Engine) historyRows(sub context.Context, key string, activity *Activity) ([]string, error) {
+	if activity == nil {
+		rows, err := e.history.History(sub, key, e.limits.PerClient)
+		if err != nil {
+			return nil, fmt.Errorf("read history: %w", err)
+		}
+
+		return rows, nil
+	}
+
+	data, err := json.Marshal(activity)
+	if err != nil {
+		return nil, fmt.Errorf("marshal activity: %w", err)
+	}
+
+	appendRow := e.history.Append
+	if store, ok := e.history.(LimitedHistoryStore); ok && activity.Kind == eventRateLimited {
+		appendRow = store.AppendLimited
+	}
+
+	return appendRow(sub, key, string(data), e.limits.PerClient, e.limits.Retention)
+}
+
 // ClientHistory returns the most recent limit records oldest first. Zero selects all retained records.
 func (e *Engine) ClientHistory(ctx context.Context, id string, limit int) ([]Activity, error) {
 	if limit < 0 {
-		return nil, fmt.Errorf("negative history limit")
+		return nil, historyError("negative history limit")
 	}
 
 	rows, _, err := e.activities(ctx, id, nil)
@@ -376,60 +395,74 @@ func (e *Engine) ClientSummary(ctx context.Context, id string) (ClientSummary, e
 	return current, errors.Join(err, measureErr)
 }
 
-func (e *Engine) track(ctx context.Context, v *Event) {
-	if v.ClientID == "" {
+func (e *Engine) track(ctx context.Context, event *Event) {
+	if event.ClientID == "" {
 		return
 	}
 
 	// Use the completed response time for history, live counters and replay.
 	completed := e.now().UTC()
 
-	if v.Method == "HEAD" || v.Status != 200 {
-		v.Offered = nil
+	if event.Method == http.MethodHead || event.Status != 200 {
+		event.Offered = nil
 	}
 
-	v.ClientRef = e.ClientRef(v.ClientID)
+	event.ClientRef = e.ClientRef(event.ClientID)
 
 	select {
 	case e.tracking <- struct{}{}:
 		defer func() { <-e.tracking }()
 	default:
-		v.Behavior.Incomplete = true
-		e.windows.apply(e.stateKey("window", v.ClientID), e.limits.Clients, true, func(w *window) { w.Overflow = e.now().Unix() })
-		e.observe(ctx, Event{Kind: "history_dropped", Timestamp: completed, ClientRef: v.ClientRef, Journey: v.Journey, Step: v.Step, Behavior: v.Behavior})
+		event.Behavior.Incomplete = true
+		e.windows.apply(e.stateKey("window", event.ClientID), e.limits.Clients, true,
+			func(w *window) { w.Overflow = e.now().Unix() })
+		e.observe(ctx, Event{
+			Kind: "history_dropped", Timestamp: completed,
+			ClientRef: event.ClientRef, Journey: event.Journey, Step: event.Step, Behavior: event.Behavior,
+		})
 
 		return
 	}
 
-	a := Activity{
-		Method: v.Method,
-		Step:   v.Step, Parent: v.Parent, EntityRef: v.EntityRef, Edge: v.Edge, Offered: slices.Clone(v.Offered),
-		CrossClient: v.CrossClient, Score: v.Score,
-		Timestamp: completed, Kind: v.Kind, Route: v.Route, Journey: v.Journey,
-		Scenario: v.Scenario, Resource: v.Resource, Depth: v.Depth, Status: v.Status,
-		From: v.From, OriginRef: v.OriginRef, Selection: v.Selection,
-		BudgetReason: v.BudgetReason, Preference: v.Preference, Related: v.Related,
+	e.trackActivity(ctx, event, completed)
+}
+
+func (e *Engine) trackActivity(ctx context.Context, event *Event, completed time.Time) {
+	activity := Activity{
+		Method: event.Method,
+		Step:   event.Step, Parent: event.Parent, EntityRef: event.EntityRef, Edge: event.Edge,
+		Offered:     slices.Clone(event.Offered),
+		CrossClient: event.CrossClient, Score: event.Score,
+		Timestamp: completed, Kind: event.Kind, Route: event.Route, Journey: event.Journey,
+		Scenario: event.Scenario, Resource: event.Resource, Depth: event.Depth, Status: event.Status,
+		From: event.From, OriginRef: event.OriginRef, Selection: event.Selection,
+		BudgetReason: event.BudgetReason, Preference: event.Preference, Related: event.Related,
 	}
 
-	_, retained, err := e.activities(ctx, v.ClientID, &a)
+	_, retained, err := e.activities(ctx, event.ClientID, &activity)
 	if err != nil {
-		e.windows.apply(e.stateKey("window", v.ClientID), e.limits.Clients, true, func(w *window) { w.Overflow = completed.Unix() })
+		e.windows.apply(e.stateKey("window", event.ClientID), e.limits.Clients, true,
+			func(w *window) { w.Overflow = completed.Unix() })
 	}
 
-	current, before, _ := e.measure(ctx, v.ClientID, &a, retained)
+	current, before, measureErr := e.measure(ctx, event.ClientID, &activity, retained)
 
-	current.Incomplete = current.Incomplete || err != nil
+	current.Incomplete = current.Incomplete || err != nil || measureErr != nil
 
-	v.Behavior = Behavior{
+	e.reportSignals(ctx, event, current, before)
+}
+
+func (e *Engine) reportSignals(ctx context.Context, event *Event, current ClientSummary, before []Signal) {
+	event.Behavior = Behavior{
 		Journeys: current.Journeys, MaximumDepth: current.MaximumDepth,
 		Scenarios: current.Scenarios, Entities: current.Entities,
 		HistoryTruncated: current.HistoryTruncated, Incomplete: current.Incomplete,
 	}
 
-	v.Behavior.Evidence = make([]Evidence, 0, len(current.Evidence))
+	event.Behavior.Evidence = make([]Evidence, 0, len(current.Evidence))
 	for _, measurement := range current.Evidence {
 		measurement.Journeys = nil
-		v.Behavior.Evidence = append(v.Behavior.Evidence, measurement)
+		event.Behavior.Evidence = append(event.Behavior.Evidence, measurement)
 	}
 
 	for _, sig := range current.Signals {
@@ -437,10 +470,44 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 			continue
 		}
 
-		v.Signals = append(v.Signals, sig)
+		event.Signals = append(event.Signals, sig)
 
 		if e.onSignal != nil {
-			func() { defer func() { _ = recover() }(); e.onSignal(ctx, current, sig) }()
+			e.notifySignal(ctx, current, sig)
 		}
+	}
+}
+
+func (e *Engine) notifySignal(ctx context.Context, current ClientSummary, sig Signal) {
+	defer func() {
+		if recover() != nil {
+			return
+		}
+	}()
+
+	e.onSignal(ctx, current, sig)
+}
+
+func activityEntry(item *list.Element) *entry {
+	value, ok := item.Value.(*entry)
+	if !ok {
+		panic("invalid journal entry")
+	}
+
+	return value
+}
+
+type historyError string
+
+func (reason historyError) Error() string { return string(reason) }
+
+func (j *journal) expire(now time.Time, limits HistoryLimits) {
+	for j.entries.Len() > 0 {
+		first := activityEntry(j.entries.Front())
+		if first.activity.Timestamp.After(now.Add(-limits.Retention)) {
+			break
+		}
+
+		j.drop(first.key)
 	}
 }

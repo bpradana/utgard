@@ -13,16 +13,10 @@ repos:
   - repo: local
     hooks:
       - id: utgard-check
-        name: Format, vet and test all Utgard modules
+        name: Check formatting, vet, lint and test all Utgard modules
         entry: mise run check
         language: system
         files: '\.(go|mod|sum|json|yaml|yml|toml)$'
-        pass_filenames: false
-      - id: utgard-lint
-        name: golangci-lint
-        entry: mise run lint --ci
-        language: system
-        types: [go]
         pass_filenames: false
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.28.0

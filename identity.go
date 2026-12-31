@@ -18,49 +18,28 @@ func WithIPPrefixes(v4, v6 int) Option { return func(e *Engine) { e.ipv4 = v4; e
 
 func (e *Engine) configureIdentity() error {
 	if e.hit != nil && e.resolve == nil && len(e.proxies) == 0 {
-		return fmt.Errorf("OnHit requires WithClientID or WithTrustedProxies")
+		return configError("OnHit requires WithClientID or WithTrustedProxies")
 	}
 
 	if e.ipv4 < 1 || e.ipv4 > 32 || e.ipv6 < 1 || e.ipv6 > 128 {
-		return fmt.Errorf("invalid IP prefixes")
+		return configError("invalid IP prefixes")
 	}
 
-	for _, s := range e.proxies {
-		p, err := netip.ParsePrefix(s)
-		if err != nil {
-			addr, err := netip.ParseAddr(s)
-			if err != nil {
-				return err
-			}
-
-			addr = addr.Unmap()
-			p = netip.PrefixFrom(addr, addr.BitLen())
-		}
-
-		if !p.IsValid() || p.Bits() == 0 || p.Addr().Is4In6() {
-			return fmt.Errorf("invalid trusted proxy %q", s)
-		}
-
-		e.trusted = append(e.trusted, p.Masked())
-	}
-
-	return nil
+	return e.trustProxies()
 }
 
 func (e *Engine) proxy(ip netip.Addr) bool {
 	return slices.ContainsFunc(e.trusted, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
 
-func (e *Engine) identity(ctx context.Context, m Metadata) (id string) {
-	defer func() {
-		if recover() != nil {
-			id = ""
-		}
-	}()
+func (e *Engine) identity(ctx context.Context, metadata Metadata) string {
+	var id string
 
-	id = m.ClientID
+	defer recoverCallback()
+
+	id = metadata.ClientID
 	if e.resolve != nil {
-		id = e.resolve(ctx, m)
+		id = e.resolve(ctx, metadata)
 	}
 
 	if len(id) > 128 || strings.ContainsAny(id, "\r\n") {
@@ -76,46 +55,7 @@ func (e *Engine) identity(ctx context.Context, m Metadata) (id string) {
 		return e.network(ip)
 	}
 
-	if e.hit != nil && len(e.trusted) == 0 {
-		return ""
-	}
-
-	ip, err := netip.ParseAddr(m.PeerIP)
-	if err != nil {
-		return ""
-	}
-
-	ip = ip.Unmap()
-	if e.hit != nil && !e.proxy(ip) {
-		return ""
-	}
-
-	if e.proxy(ip) {
-		if m.Header == nil {
-			return ""
-		}
-
-		chain := m.Header("X-Forwarded-For")
-		if len(chain) > 2048 || strings.Count(chain, ",") >= 32 {
-			return ""
-		}
-
-		hops := strings.Split(chain, ",")
-		for i := len(hops) - 1; i >= 0 && e.proxy(ip); i-- {
-			ip, err = netip.ParseAddr(strings.TrimSpace(hops[i]))
-			if err != nil || ip.Zone() != "" {
-				return ""
-			}
-
-			ip = ip.Unmap()
-		}
-
-		if e.proxy(ip) {
-			return ""
-		}
-	}
-
-	return e.network(ip)
+	return e.peer(metadata)
 }
 
 func (e *Engine) network(ip netip.Addr) string {
@@ -126,5 +66,85 @@ func (e *Engine) network(ip netip.Addr) string {
 		bits = e.ipv4
 	}
 
-	return enc.EncodeToString(sign(e.secret, "peer/"+netip.PrefixFrom(ip, bits).Masked().String()))
+	return enc().EncodeToString(sign(e.secret, "peer/"+netip.PrefixFrom(ip, bits).Masked().String()))
 }
+
+func (e *Engine) trustProxies() error {
+	for _, address := range e.proxies {
+		prefix, err := netip.ParsePrefix(address)
+		if err != nil {
+			addr, err := netip.ParseAddr(address)
+			if err != nil {
+				return fmt.Errorf("trusted proxy: %w", err)
+			}
+
+			addr = addr.Unmap()
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		}
+
+		if !validProxy(prefix) {
+			return fmt.Errorf("%w %q", configError("invalid trusted proxy"), address)
+		}
+
+		e.trusted = append(e.trusted, prefix.Masked())
+	}
+
+	return nil
+}
+
+func (e *Engine) peer(metadata Metadata) string {
+	if e.hit != nil && len(e.trusted) == 0 {
+		return ""
+	}
+
+	ip, err := netip.ParseAddr(metadata.PeerIP)
+	if err != nil {
+		return ""
+	}
+
+	ip = ip.Unmap()
+	if e.hit != nil && !e.proxy(ip) {
+		return ""
+	}
+
+	if e.proxy(ip) {
+		return e.forwardedPeer(ip, metadata)
+	}
+
+	return e.network(ip)
+}
+
+func (e *Engine) forwardedPeer(ip netip.Addr, metadata Metadata) string {
+	var err error
+
+	if metadata.Header == nil {
+		return ""
+	}
+
+	chain := metadata.Header("X-Forwarded-For")
+	if !validChain(chain) {
+		return ""
+	}
+
+	hops := strings.Split(chain, ",")
+	for i := len(hops) - 1; i >= 0 && e.proxy(ip); i-- {
+		ip, err = netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil || ip.Zone() != "" {
+			return ""
+		}
+
+		ip = ip.Unmap()
+	}
+
+	if e.proxy(ip) {
+		return ""
+	}
+
+	return e.network(ip)
+}
+
+func validProxy(prefix netip.Prefix) bool {
+	return prefix.IsValid() && prefix.Bits() != 0 && !prefix.Addr().Is4In6()
+}
+
+func validChain(chain string) bool { return len(chain) <= 2048 && strings.Count(chain, ",") < 32 }

@@ -22,7 +22,7 @@ func benchmarkMessaging(b *testing.B, history int, opts ...hp.Option) *hp.Engine
 	budget.MaxConcurrency = 1024
 	budget.Burst, budget.RequestsPerSecond = 1000000, 1000000
 
-	e, err := hp.New(append([]hp.Option{
+	decoy, err := hp.New(append([]hp.Option{
 		hp.WithSecret(strings.Repeat("x", 32)), hp.WithWarningHandler(nil),
 		hp.WithRoutes("admin"), hp.WithScenarios("messaging"),
 		hp.WithResponseProfile("classic"), hp.WithHistoryLimits(hp.HistoryLimits{PerClient: history}),
@@ -32,18 +32,18 @@ func benchmarkMessaging(b *testing.B, history int, opts ...hp.Option) *hp.Engine
 		b.Fatal(err)
 	}
 
-	return e
+	return decoy
 }
 
-func benchmarkVisit(b *testing.B, e *hp.Engine, path string, history int) {
+func benchmarkVisit(b *testing.B, decoy *hp.Engine, path string, history int) {
 	b.Helper()
 
 	ctx := b.Context()
-	r := hp.Request{Method: "GET", Path: path}
-	m := hp.Metadata{ClientID: "visitor"}
+	req := hp.Request{Method: "GET", Path: path}
+	metadata := hp.Metadata{ClientID: "visitor"}
 
 	for range history {
-		if resp, ok := e.HandleWithMetadata(ctx, r, m); !ok || resp.Status != 200 {
+		if resp, ok := decoy.HandleWithMetadata(ctx, req, metadata); !ok || resp.Status != 200 {
 			b.Fatal(resp.Status)
 		}
 	}
@@ -51,26 +51,14 @@ func benchmarkVisit(b *testing.B, e *hp.Engine, path string, history int) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if resp, ok := e.HandleWithMetadata(ctx, r, m); !ok || resp.Status != 200 {
+		if resp, ok := decoy.HandleWithMetadata(ctx, req, metadata); !ok || resp.Status != 200 {
 			b.Fatal(resp.Status)
 		}
 	}
 }
 
 func BenchmarkObservation(b *testing.B) {
-	b.Run("Pass", func(b *testing.B) {
-		e := benchmarkMessaging(b, 64)
-		ctx := b.Context()
-		r := hp.Request{Method: "GET", Path: "/health"}
-
-		b.ReportAllocs()
-
-		for b.Loop() {
-			if _, ok := e.Handle(ctx, r); ok {
-				b.Fatal("intercepted")
-			}
-		}
-	})
+	b.Run("Pass", benchmarkPass)
 
 	for _, history := range []int{1, 64, 256} {
 		b.Run(fmt.Sprintf("Identified/history%d", history), func(b *testing.B) {
@@ -78,75 +66,13 @@ func BenchmarkObservation(b *testing.B) {
 		})
 	}
 
-	b.Run("Follow", func(b *testing.B) {
-		e := benchmarkMessaging(b, 64)
-		resp, _ := e.HandleWithMetadata(b.Context(), hp.Request{Method: "GET", Path: "/api/admin"}, hp.Metadata{ClientID: "visitor"})
+	b.Run("Follow", benchmarkFollow)
 
-		var r hp.Record
-		if err := json.Unmarshal(resp.Body, &r); err != nil {
-			b.Fatal(err)
-		}
+	b.Run("Investigate", benchmarkInvestigate)
 
-		benchmarkVisit(b, e, r.Links["messages"], 64)
-	})
+	b.Run("Parallel", benchmarkParallel)
 
-	b.Run("Investigate", func(b *testing.B) {
-		e := benchmarkMessaging(b, 64)
-
-		ctx := b.Context()
-		for range 64 {
-			if resp, ok := e.HandleWithMetadata(ctx, hp.Request{Method: "GET", Path: "/api/admin"}, hp.Metadata{ClientID: "visitor"}); !ok || resp.Status != 200 {
-				b.Fatal(resp.Status)
-			}
-		}
-
-		b.ReportAllocs()
-
-		for b.Loop() {
-			if report, err := e.Investigate(ctx, "visitor"); err != nil || len(report.Activity) != 64 {
-				b.Fatal(len(report.Activity), err)
-			}
-		}
-	})
-
-	b.Run("Parallel", func(b *testing.B) {
-		e := benchmarkMessaging(b, 64)
-		ctx := b.Context()
-
-		var id atomic.Uint64
-
-		b.ReportAllocs()
-		b.ResetTimer()
-		b.RunParallel(func(pb *testing.PB) {
-			m := hp.Metadata{ClientID: fmt.Sprintf("client-%d", id.Add(1))}
-
-			r := hp.Request{Method: "GET", Path: "/api/admin"}
-			for pb.Next() {
-				if resp, ok := e.HandleWithMetadata(ctx, r, m); !ok || resp.Status != 200 {
-					b.Error(resp.Status)
-					return
-				}
-			}
-		})
-	})
-
-	b.Run("Alerts", func(b *testing.B) {
-		worker, err := alerts.New(alerts.Config{Notifiers: []alerts.Notifier{benchmarkSink{}}})
-		if err != nil {
-			b.Fatal(err)
-		}
-
-		worker.Start()
-		b.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-
-			if err := worker.Close(ctx); err != nil {
-				b.Error(err)
-			}
-		})
-		benchmarkVisit(b, benchmarkMessaging(b, 64, hp.WithObserver(worker)), "/api/admin", 64)
-	})
+	b.Run("Alerts", benchmarkAlerts)
 }
 
 type benchmarkSink struct{}
@@ -155,25 +81,124 @@ func (benchmarkSink) Destination() string                      { return "local" 
 func (benchmarkSink) Send(context.Context, alerts.Alert) error { return nil }
 
 func BenchmarkConcurrentInvestigation(b *testing.B) {
-	e := benchmarkMessaging(b, 64)
+	service := benchmarkMessaging(b, 64)
 
 	ctx := b.Context()
-	for range 64 {
-		resp, ok := e.HandleWithMetadata(ctx, hp.Request{Method: "GET", Path: "/api/admin"}, hp.Metadata{ClientID: "visitor"})
-		if !ok || resp.Status != 200 {
-			b.Fatal(resp.Status)
-		}
-	}
-
+	primeInvestigation(b, service)
 	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			report, err := e.Investigate(ctx, "visitor")
+			report, err := service.Investigate(ctx, "visitor")
 			if err != nil || len(report.Activity) != 64 {
 				b.Error("incomplete investigation", err)
+
 				return
 			}
 		}
 	})
+}
+
+func benchmarkPass(b *testing.B) {
+	service := benchmarkMessaging(b, 64)
+	ctx := b.Context()
+	r := hp.Request{Method: "GET", Path: "/health"}
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		if _, ok := service.Handle(ctx, r); ok {
+			b.Fatal("intercepted")
+		}
+	}
+}
+
+func benchmarkFollow(b *testing.B) {
+	service := benchmarkMessaging(b, 64)
+	resp, _ := service.HandleWithMetadata(
+		b.Context(),
+		hp.Request{Method: "GET", Path: "/api/admin"},
+		hp.Metadata{ClientID: "visitor"},
+	)
+
+	var record hp.Record
+
+	err := json.Unmarshal(resp.Body, &record)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	benchmarkVisit(b, service, record.Links["messages"], 64)
+}
+
+func benchmarkInvestigate(b *testing.B) {
+	service := benchmarkMessaging(b, 64)
+
+	ctx := b.Context()
+	primeInvestigation(b, service)
+	b.ReportAllocs()
+
+	for b.Loop() {
+		report, err := service.Investigate(ctx, "visitor")
+		if err != nil || len(report.Activity) != 64 {
+			b.Fatal(len(report.Activity), err)
+		}
+	}
+}
+
+func benchmarkParallel(b *testing.B) {
+	service := benchmarkMessaging(b, 64)
+	ctx := b.Context()
+
+	var id atomic.Uint64
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		m := hp.Metadata{ClientID: fmt.Sprintf("client-%d", id.Add(1))}
+
+		r := hp.Request{Method: "GET", Path: "/api/admin"}
+		for pb.Next() {
+			if resp, ok := service.HandleWithMetadata(ctx, r, m); !ok || resp.Status != 200 {
+				b.Error(resp.Status)
+
+				return
+			}
+		}
+	})
+}
+
+func benchmarkAlerts(b *testing.B) {
+	worker, err := alerts.New(alerts.Config{Notifiers: []alerts.Notifier{benchmarkSink{}}})
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	worker.Start()
+	b.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		err := worker.Close(ctx)
+		if err != nil {
+			b.Error(err)
+		}
+	})
+	benchmarkVisit(b, benchmarkMessaging(b, 64, hp.WithObserver(worker)), "/api/admin", 64)
+}
+
+func primeInvestigation(b *testing.B, service *hp.Engine) {
+	b.Helper()
+
+	ctx := b.Context()
+	for range 64 {
+		resp, ok := service.HandleWithMetadata(
+			ctx,
+			hp.Request{Method: "GET", Path: "/api/admin"},
+			hp.Metadata{ClientID: "visitor"},
+		)
+		if !ok || resp.Status != 200 {
+			b.Fatal(resp.Status)
+		}
+	}
 }

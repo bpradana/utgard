@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Some errors from alert shutdown, Redis and Prometheus now include operation details. Use `errors.Is` or `errors.As` when checking underlying errors.
+
 - Configure one shared [organization](docs/organization.md) with variable team sizes, career events, business record counts and conversation topics. Check the [coverage matrix](docs/scenarios/testing.md) before rollout.
 - Zap and Zerolog now emit `client_ref` in place of `client_id`. Slog clears the host identifier and user agent. Update log queries and dashboards before upgrading.
 - Credential observations no longer inflate request totals. HEAD requests add no delivered pages. Review [investigation counts and gaps](docs/investigations.md) when comparing historical measurements.

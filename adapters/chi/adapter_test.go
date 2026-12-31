@@ -1,9 +1,11 @@
-package chi
+package chi_test
 
 import (
 	"net/http"
 	"strings"
 	"testing"
+
+	subject "github.com/bpradana/utgard/adapters/chi"
 
 	hp "github.com/bpradana/utgard"
 	"github.com/bpradana/utgard/testkit"
@@ -11,25 +13,29 @@ import (
 )
 
 func TestAdapter(t *testing.T) {
-	e, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
+	t.Parallel()
+
+	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	r := chi.NewRouter()
-	r.Use(New(e))
-	r.Get("/real", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
+	r.Use(subject.New(decoy))
+	r.Get("/real", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	testkit.HTTP(t, r)
 }
 
 func TestRegistered(t *testing.T) {
-	e, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
+	t.Parallel()
+
+	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	r := chi.NewRouter()
-	Register(r, e)
-	r.Get("/real", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
+	subject.Register(r, decoy)
+	r.Get("/real", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	testkit.HTTP(t, r)
 }

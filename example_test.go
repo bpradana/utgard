@@ -1,6 +1,7 @@
 package utgard_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,22 +13,32 @@ import (
 )
 
 func ExampleNew() {
-	e, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(strings.Repeat("x", 32)))
+	service, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		panic(err)
 	}
 
 	w := httptest.NewRecorder()
-	e.Middleware(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/admin", nil))
+	service.Middleware(http.NotFoundHandler()).ServeHTTP(
+		w,
+		httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/admin", nil),
+	)
 	fmt.Println(w.Code)
 	// Output: 200
 }
 
 func TestMiddleware(t *testing.T) {
-	e, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(strings.Repeat("x", 32)))
+	t.Parallel()
+
+	service, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	testkit.HTTP(t, e.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })))
+	testkit.HTTP(
+		t,
+		service.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})),
+	)
 }

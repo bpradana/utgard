@@ -8,7 +8,9 @@ import (
 )
 
 func TestDeploymentCoverage(t *testing.T) {
-	for _, preset := range []string{"minimal", "enterprise", "commerce", "platform", "all"} {
+	t.Parallel()
+
+	for _, preset := range []string{"minimal", enterpriseProfile, commerceProfile, platformProfile, "all"} {
 		for _, seed := range []string{"north", "south"} {
 			e := engine(t, WithPreset(preset), WithOrganizationSeed(seed))
 
@@ -20,23 +22,31 @@ func TestDeploymentCoverage(t *testing.T) {
 	}
 
 	e := engine(t, WithScenarios("hr", "warehouses"), WithRoutes("admin"))
-	if audit := e.Audit(); audit.Reachable == audit.Resources || len(audit.Findings) == 0 {
-		t.Fatal("audit ignored disconnected entry routes")
+	{
+		audit := e.Audit()
+		require(t, audit.Reachable != audit.Resources, "audit ignored disconnected entry routes")
+		require(t, len(audit.Findings) != 0, "audit ignored disconnected entry routes")
 	}
 }
 
 func TestGroupedNavigation(t *testing.T) {
-	e := engine(t, WithScenarios("messaging"))
-	conversation := request(t, e, request(t, e, "/api/admin").Links["next"])
+	t.Parallel()
+	e := engine(t, WithScenarios(messagingScenario))
+	conversation := request(t, e, request(t, e, adminPath).Links[nextEdge])
 
-	message := request(t, e, conversation.Links["messages"])
+	message := request(t, e, conversation.Links[messagesResource])
 	for range 5 {
 		parent := request(t, e, message.Links["parent"])
-		if !reflect.DeepEqual(parent.Fields, conversation.Fields) || message.Fields["conversation_id"] != conversation.Fields["id"] || message.Fields["visibility"] != conversation.Fields["visibility"] {
+		if !reflect.DeepEqual(
+			parent.Fields,
+			conversation.Fields,
+		) ||
+			message.Fields["conversation_id"] != conversation.Fields["id"] ||
+			message.Fields["visibility"] != conversation.Fields["visibility"] {
 			t.Fatal(message, parent)
 		}
 
-		message = request(t, e, message.Links["next"])
+		message = request(t, e, message.Links[nextEdge])
 	}
 
 	if message.Fields["conversation_id"] == conversation.Fields["id"] {
@@ -45,77 +55,87 @@ func TestGroupedNavigation(t *testing.T) {
 }
 
 func TestBusinessCalendar(t *testing.T) {
+	t.Parallel()
+
 	at := time.Date(2032, 6, 18, 0, 0, 0, 0, time.UTC)
 	profile := WithOrganization(Organization{Timezone: "Asia/Jakarta", Workdays: []time.Weekday{time.Wednesday}})
 	e := engine(t, profile, WithPreset("all"), WithReferenceTime(at))
 
 	later := engine(t, profile, WithPreset("all"), WithReferenceTime(at.AddDate(1, 0, 0)))
-	for _, path := range []string{"/api/admin", "/api/backups", "/api/config"} {
+	for _, path := range []string{adminPath, "/api/backups", configPath} {
 		first := request(t, e, path)
 
 		second := request(t, later, path)
-		if !reflect.DeepEqual(first.Fields, second.Fields) {
-			t.Fatal("historical record drift", path)
-		}
+		require(t, reflect.DeepEqual(first.Fields, second.Fields), "historical record drift", path)
 
 		recent := request(t, e, first.Links["recent"])
 		fresh := request(t, later, second.Links["recent"])
 
-		stamp, err := time.Parse(time.RFC3339, recent.Fields["created_at"].(string))
-		if err != nil || stamp.In(e.zone).Weekday() != time.Wednesday || stamp.After(at) || at.Sub(stamp) > 8*24*time.Hour || recent.Fields["id"] == fresh.Fields["id"] {
-			t.Fatal(recent, fresh)
-		}
+		stamp, err := time.Parse(time.RFC3339, mustAs[string](t, recent.Fields["created_at"]))
+		requireOK(t, err)
+		requireEqual(t, stamp.In(e.zone).Weekday(), time.Wednesday)
+		require(t, !stamp.After(at), recent, fresh)
+		require(t, at.Sub(stamp) <= 8*24*time.Hour, recent, fresh)
+		require(t, recent.Fields["id"] != fresh.Fields["id"], recent, fresh)
 	}
 
 	for i := range uint64(24) {
 		fields := func(n, k string) map[string]string { return e.fields(state{N: n, R: k, Page: i, At: at.Unix()}) }
 
 		build, deploy := fields("pipelines", "builds"), fields("deployments", "rollouts")
-		if build["id"] != deploy["build_id"] || build["passed_at"] > deploy["created_at"] {
-			t.Fatal(build, deploy)
-		}
+		requireEqual(t, build["id"], deploy["build_id"])
+		require(t, build["passed_at"] <= deploy["created_at"], build, deploy)
 
-		order, invoice, receipt := fields("marketplace", "orders"), fields("invoicing", "invoices"), fields("invoicing", "receipts")
-		if invoice["order_id"] != order["id"] || order["created_at"] > invoice["created_at"] || receipt["invoice_id"] != invoice["id"] || receipt["created_at"] < invoice["paid_at"] || receipt["total"] != invoice["total"] {
-			t.Fatal(order, invoice, receipt)
-		}
+		order := fields("marketplace", "orders")
+		invoice := fields("invoicing", "invoices")
+		receipt := fields("invoicing", "receipts")
+
+		requireEqual(t, invoice["order_id"], order["id"])
+		require(t, order["created_at"] <= invoice["created_at"], order, invoice, receipt)
+		requireEqual(t, receipt["invoice_id"], invoice["id"])
+		require(t, receipt["created_at"] >= invoice["paid_at"], order, invoice, receipt)
+		requireEqual(t, receipt["total"], invoice["total"])
 	}
 }
 
 func TestWindowOutlivesHistory(t *testing.T) {
+	t.Parallel()
 	e := engine(t, WithHistoryLimits(HistoryLimits{PerClient: 2}), WithClientLimit(200, 200))
 	now := time.Now()
 	e.now = func() time.Time { return now }
 
-	for i := range 100 {
-		path := "/api/admin"
-		if i == 0 {
-			path = "/api/config"
+	for index := range 100 {
+		path := adminPath
+		if index == 0 {
+			path = configPath
 		}
 
-		if i == 1 {
+		if index == 1 {
 			path = "/api/backups"
 		}
 
 		e.HandleWithMetadata(t.Context(), Request{"GET", path, ""}, Metadata{ClientID: "operator"})
 	}
 
-	s, err := e.ClientSummary(t.Context(), "operator")
-	if err != nil || s.Requests != 100 || s.Journeys != 3 || s.Incomplete || !s.HistoryTruncated || !slices.Contains(s.Signals, Signal("broad_discovery")) || len(s.Evidence) != len(s.Signals) {
-		t.Fatal(s, err)
-	}
+	summary, err := e.ClientSummary(t.Context(), "operator")
+	requireOK(t, err)
+	requireEqual(t, summary.Requests, 100)
+	requireEqual(t, summary.Journeys, 3)
+	require(t, !summary.Incomplete, summary, err)
+	require(t, summary.HistoryTruncated, summary, err)
+	require(t, slices.Contains(summary.Signals, Signal("broad_discovery")), summary, err)
+	requireEqual(t, len(summary.Evidence), len(summary.Signals))
 
 	now = now.Add(5 * time.Minute)
 
-	s, _ = e.ClientSummary(t.Context(), "operator")
-	if s.Requests != 100 || slices.Contains(s.Signals, Signal("broad_discovery")) {
-		t.Fatal(s)
-	}
+	summary, err = e.ClientSummary(t.Context(), "operator")
+	requireOK(t, err)
+	requireEqual(t, summary.Requests, 100)
+	require(t, !slices.Contains(summary.Signals, Signal("broad_discovery")), summary)
 
 	now = now.Add(10 * time.Minute)
 
-	s, _ = e.ClientSummary(t.Context(), "operator")
-	if s.Requests != 0 {
-		t.Fatal(s)
-	}
+	summary, err = e.ClientSummary(t.Context(), "operator")
+	requireOK(t, err)
+	requireEqual(t, summary.Requests, 0)
 }

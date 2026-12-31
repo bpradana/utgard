@@ -1,16 +1,20 @@
-package prometheus
+package prometheus_test
 
 import (
 	"testing"
+
+	subject "github.com/bpradana/utgard/integrations/prometheus"
 
 	hp "github.com/bpradana/utgard"
 	p "github.com/prometheus/client_golang/prometheus"
 )
 
 func TestAuxiliaryEvent(t *testing.T) {
+	t.Parallel()
+
 	reg := p.NewRegistry()
 
-	obs, err := New(reg)
+	obs, err := subject.New(reg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +30,7 @@ func TestAuxiliaryEvent(t *testing.T) {
 	counts := map[string]float64{}
 
 	for _, f := range families {
-		for _, m := range f.Metric {
+		for _, m := range f.GetMetric() {
 			counts[f.GetName()] += m.GetCounter().GetValue() + float64(m.GetHistogram().GetSampleCount())
 		}
 	}

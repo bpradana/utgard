@@ -11,56 +11,74 @@ import (
 )
 
 func TestOperatorTrackingSaturation(t *testing.T) {
+	t.Parallel()
+
 	var events []Event
 
 	now := time.Now()
 
-	e := engine(t, WithClock(func() time.Time { return now }), WithBudget(Budget{100, 100, 1, 8192}), WithObserver(ObserverFunc(func(_ context.Context, v Event) { events = append(events, v) })))
+	e := engine(
+		t,
+		WithClock(func() time.Time { return now }),
+		WithBudget(Budget{100, 100, 1, 8192}),
+		WithObserver(ObserverFunc(func(_ context.Context, v Event) { events = append(events, v) })),
+	)
 	e.tracking <- struct{}{}
 
-	res, handled := e.HandleWithMetadata(t.Context(), Request{"GET", "/api/admin", ""}, Metadata{ClientID: "visitor"})
+	res, handled := e.HandleWithMetadata(t.Context(), Request{"GET", adminPath, ""}, Metadata{ClientID: testVisitor})
 	<-e.tracking
 
-	if !handled || res.Status != 200 || len(events) != 2 {
-		t.Fatal(res.Status, len(events))
-	}
+	require(t, handled, res.Status, len(events))
+	requireEqual(t, res.Status, 200)
+	requireEqual(t, len(events), 2)
 
 	drop, visit := events[0], events[1]
-	if drop.Kind != "history_dropped" || drop.ClientRef != e.ClientRef("visitor") || drop.Journey == "" || drop.Journey != visit.Journey || drop.Step != visit.Step || !drop.Behavior.Incomplete || !visit.Behavior.Incomplete {
-		t.Fatal(events)
-	}
+	requireEqual(t, drop.Kind, "history_dropped")
+	requireEqual(t, drop.ClientRef, e.ClientRef(testVisitor))
+	require(t, drop.Journey != "", events)
+	requireEqual(t, drop.Journey, visit.Journey)
+	requireEqual(t, drop.Step, visit.Step)
+	require(t, drop.Behavior.Incomplete, events)
+	require(t, visit.Behavior.Incomplete, events)
 
-	s, err := e.ClientSummary(t.Context(), "visitor")
-	if err != nil || !s.Incomplete || s.Requests != 0 {
-		t.Fatal(s, err)
-	}
+	summary, err := e.ClientSummary(t.Context(), testVisitor)
+	requireOK(t, err)
+	require(t, summary.Incomplete, summary, err)
+	requireEqual(t, summary.Requests, 0)
 
 	now = now.Add(horizon + time.Second)
 
-	s, err = e.ClientSummary(t.Context(), "visitor")
-	if err != nil || s.Incomplete {
-		t.Fatal(s, err)
-	}
+	summary, err = e.ClientSummary(t.Context(), testVisitor)
+	requireOK(t, err)
+	require(t, !summary.Incomplete, summary, err)
 }
 
 func TestOperatorReplayPriming(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
-	e := engine(t, WithClock(func() time.Time { return now }), WithClientLimit(100, 100), WithScenarios("configuration"))
+	e := engine(
+		t,
+		WithClock(func() time.Time { return now }),
+		WithClientLimit(100, 100),
+		WithScenarios("configuration"),
+	)
 	get := func(path string) string {
 		t.Helper()
-		resp, ok := e.HandleWithMetadata(t.Context(), Request{"GET", path, ""}, Metadata{ClientID: "visitor"})
+		resp, ok := e.HandleWithMetadata(t.Context(), Request{"GET", path, ""}, Metadata{ClientID: testVisitor})
 
 		var rec Record
-		if !ok || resp.Status != 200 || json.Unmarshal(resp.Body, &rec) != nil {
-			t.Fatal(resp.Status)
-		}
 
-		return rec.Links["next"]
+		require(t, ok, resp.Status)
+		requireEqual(t, resp.Status, 200)
+		require(t, json.Unmarshal(resp.Body, &rec) == nil, resp.Status)
+
+		return rec.Links[nextEdge]
 	}
 
-	var paths []string
+	paths := make([]string, 0, 5)
 
-	path := get("/api/config")
+	path := get(configPath)
 	for range 5 {
 		paths = append(paths, path)
 		path = get(path)
@@ -74,83 +92,104 @@ func TestOperatorReplayPriming(t *testing.T) {
 
 	now = now.Add(2 * time.Minute)
 
-	report, err := e.Investigate(t.Context(), "visitor")
-	if err != nil || len(report.Activity) != 11 {
-		t.Fatal(err, len(report.Activity))
-	}
+	report, err := e.Investigate(t.Context(), testVisitor)
+	requireOK(t, err)
+	requireEqual(t, len(report.Activity), 11)
 
-	replayed := e.Replay("visitor", report.Activity, now)
+	replayed := e.Replay(testVisitor, report.Activity, now)
 	for _, s := range []ClientSummary{report.Summary, replayed.Summary} {
-		if s.Revisits != 5 || s.Pages != 0 || s.Requests != 5 || slices.Contains(s.Signals, "systematic_enumeration") {
-			t.Fatal(s)
-		}
+		requireEqual(t, s.Revisits, 5)
+		requireEqual(t, s.Pages, 0)
+		requireEqual(t, s.Requests, 5)
+		require(t, !slices.Contains(s.Signals, "systematic_enumeration"), s)
 	}
 }
 
 func TestOperatorSeenCap(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().Unix()
 
-	w := window{Seen: map[string]int64{}}
+	writer := window{Seen: map[string]int64{}}
 	for i := range 512 {
-		w.Seen["e"+strconv.Itoa(i)] = now
+		writer.Seen["e"+strconv.Itoa(i)] = now
 	}
 
 	for range 5 {
-		w.add(Activity{Status: 200, Journey: "one", Edge: "next", EntityRef: "new"}, now)
+		writer.add(Activity{Status: 200, Journey: "one", Edge: nextEdge, EntityRef: "new"}, now)
 	}
 
-	s := w.summarize("visitor", Thresholds{}, now)
+	s := writer.summarize(testVisitor, Thresholds{}, now)
 	if !s.Incomplete || s.Pages != 0 || slices.Contains(s.Signals, "systematic_enumeration") {
 		t.Fatal(s)
 	}
 }
 
 func TestOperatorCredentialOrigin(t *testing.T) {
+	t.Parallel()
+
 	var events []Event
 
-	e := engine(t, WithJourneyReuse(0), WithHoneytokens("configuration"), WithObserver(ObserverFunc(func(_ context.Context, v Event) { events = append(events, v) })))
-	m := Metadata{ClientID: "issuer"}
-	doc, _ := e.HandleWithMetadata(t.Context(), Request{"GET", "/api/config", "application/vnd.oai.openapi+json"}, m)
-	resp, _ := e.HandleWithMetadata(t.Context(), Request{"GET", "/api/config", "application/json"}, m)
+	e := engine(
+		t,
+		WithJourneyReuse(0),
+		WithHoneytokens("configuration"),
+		WithObserver(ObserverFunc(func(_ context.Context, v Event) { events = append(events, v) })),
+	)
+	metadata := Metadata{ClientID: "issuer"}
+	doc, _ := e.HandleWithMetadata(
+		t.Context(),
+		Request{"GET", configPath, "application/vnd.oai.openapi+json"},
+		metadata,
+	)
+	resp, _ := e.HandleWithMetadata(t.Context(), Request{"GET", configPath, fallback}, metadata)
 
 	var rec Record
-	if doc.Status != 200 || resp.Status != 200 || json.Unmarshal(resp.Body, &rec) != nil || len(events) != 2 || events[0].Journey == events[1].Journey {
-		t.Fatal(doc.Status, resp.Status, len(events))
-	}
+
+	requireEqual(t, doc.Status, 200)
+	requireEqual(t, resp.Status, 200)
+	require(t, json.Unmarshal(resp.Body, &rec) == nil, doc.Status, resp.Status, len(events))
+	requireEqual(t, len(events), 2)
+	require(t, events[0].Journey != events[1].Journey, doc.Status, resp.Status, len(events))
 
 	token, ok := rec.Fields["api_key"].(string)
-	if !ok || token == "" || strings.Contains(string(doc.Body), token) {
-		t.Fatal("expected credential in JSON only")
-	}
+	require(t, ok, "expected credential in JSON only")
+	require(t, token != "", "expected credential in JSON only")
+	require(t, !strings.Contains(string(doc.Body), token), "expected credential in JSON only")
 
-	m.Header = func(k string) string {
+	metadata.Header = func(k string) string {
 		if k == "X-API-Key" {
 			return token
 		}
 
 		return ""
 	}
-	if _, handled := e.HandleWithMetadata(t.Context(), Request{"GET", "/health", ""}, m); handled {
-		t.Fatal("intercepted host path")
+	{
+		_, handled := e.HandleWithMetadata(t.Context(), Request{"GET", "/health", ""}, metadata)
+		require(t, !handled, "intercepted host path")
 	}
 
-	if len(events) != 3 || events[2].Kind != "honeytoken_used" || events[2].Journey != events[1].Journey {
-		t.Fatal("incorrect credential attribution")
-	}
+	requireEqual(t, len(events), 3)
+	requireEqual(t, events[2].Kind, eventTokenUsed)
+	requireEqual(t, events[2].Journey, events[1].Journey)
 }
 
 func TestOperatorExpiryAtCapacity(t *testing.T) {
+	t.Parallel()
+
 	for _, reference := range []bool{true, false} {
 		store := newMemory(2)
 		save := func(key string, ttl time.Duration) {
 			t.Helper()
 
 			if reference {
-				if _, err := store.LoadOrStore(t.Context(), key, key, ttl); err != nil {
-					t.Fatal(err)
+				{
+					_, err := store.LoadOrStore(t.Context(), key, key, ttl)
+					requireOK(t, err)
 				}
-			} else if err := store.Save(t.Context(), key, key, ttl); err != nil {
-				t.Fatal(err)
+			} else {
+				err := store.Save(t.Context(), key, key, ttl)
+				requireOK(t, err)
 			}
 		}
 		save("live", time.Hour)
@@ -158,23 +197,30 @@ func TestOperatorExpiryAtCapacity(t *testing.T) {
 		time.Sleep(time.Millisecond)
 		save("new", time.Hour)
 
-		if got, err := store.Lookup(t.Context(), "live"); err != nil || got != "live" || store.evictions != 0 {
-			t.Fatal(got, err)
+		{
+			got, err := store.Lookup(t.Context(), "live")
+			requireOK(t, err)
+			requireEqual(t, got, "live")
+			requireEqual(t, store.evictions, 0)
 		}
 	}
 }
 
 func TestOperatorRendererPrecedence(t *testing.T) {
-	for _, shape := range []string{"classic", "data", "result", "auto"} {
-		for _, mime := range []string{"application/json", "text/plain"} {
-			opts := []Option{WithResponseProfile(shape), WithRenderer(mime, func(Record) ([]byte, error) { return []byte("custom"), nil })}
+	t.Parallel()
+
+	for _, shape := range []string{"classic", dataProfile, "result", "auto"} {
+		for _, mime := range []string{fallback, "text/plain"} {
+			opts := []Option{
+				WithResponseProfile(shape),
+				WithRenderer(mime, func(Record) ([]byte, error) { return []byte("custom"), nil }),
+			}
 			for range 2 {
 				e := engine(t, opts...)
 
-				resp, _ := e.Handle(t.Context(), Request{"GET", "/api/admin", mime})
-				if resp.Status != 200 || string(resp.Body) != "custom" {
-					t.Fatal(shape, mime, resp.Status)
-				}
+				resp, _ := e.Handle(t.Context(), Request{"GET", adminPath, mime})
+				requireEqual(t, resp.Status, 200)
+				requireEqual(t, string(resp.Body), "custom")
 
 				slices.Reverse(opts)
 			}
@@ -183,10 +229,16 @@ func TestOperatorRendererPrecedence(t *testing.T) {
 }
 
 func TestOperatorQualifiedEdge(t *testing.T) {
+	t.Parallel()
+
 	var events []Event
 
-	e := engine(t, WithPreset("enterprise"), WithObserver(ObserverFunc(func(_ context.Context, v Event) { events = append(events, v) })))
-	root := request(t, e, "/api/admin")
+	e := engine(
+		t,
+		WithPreset(enterpriseProfile),
+		WithObserver(ObserverFunc(func(_ context.Context, v Event) { events = append(events, v) })),
+	)
+	root := request(t, e, adminPath)
 	request(t, e, root.Links["crm.leads"])
 
 	if len(events) != 2 || events[1].Edge != "crm.leads" || events[1].Parent != events[0].Step {
@@ -195,11 +247,13 @@ func TestOperatorQualifiedEdge(t *testing.T) {
 }
 
 func TestNegotiationAndMethodBounds(t *testing.T) {
+	t.Parallel()
+
 	e := engine(t)
 	for header, want := range map[string]string{
 		"text/html;q=0.1, APPLICATION/XML; charset=utf-8": "application/xml",
 		"application/*;q=0.4, text/plain;q=0.8":           "text/plain",
-		"*/*":                                             "application/json",
+		"*/*":                                             fallback,
 		"application/json;q=0, text/csv":                  "text/csv",
 	} {
 		if got := e.mediaType(header); got != want {
@@ -213,24 +267,32 @@ func TestNegotiationAndMethodBounds(t *testing.T) {
 }
 
 func TestInvalidHookStatus(t *testing.T) {
+	t.Parallel()
 	e := engine(t, WithResponseHook(func(_ Request, r *Response) { r.Status = 0 }))
 
-	res, _ := e.Handle(t.Context(), Request{"HEAD", "/api/admin", ""})
+	res, _ := e.Handle(t.Context(), Request{methodHead, adminPath, ""})
 	if res.Status != 500 || len(res.Body) > 0 {
 		t.Fatal(res)
 	}
 }
 
 func TestSuppressedCredential(t *testing.T) {
-	e := engine(t, WithHoneytokens("configuration"), WithResponseHook(func(_ Request, r *Response) { r.Body = []byte("{}") }))
-	e.HandleWithMetadata(t.Context(), Request{"GET", "/api/config", ""}, Metadata{ClientID: "visitor"})
+	t.Parallel()
+	e := engine(
+		t,
+		WithHoneytokens("configuration"),
+		WithResponseHook(func(_ Request, r *Response) { r.Body = []byte("{}") }),
+	)
+	e.HandleWithMetadata(t.Context(), Request{"GET", configPath, ""}, Metadata{ClientID: testVisitor})
 
-	if len(e.origins.(*memoryState).items) != 0 {
+	if len(mustAs[*memoryState](t, e.origins).items) != 0 {
 		t.Fatal("origin recorded for hidden token")
 	}
 }
 
 func TestSignalAfterScenarioExpiry(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
 	e := engine(t, WithClock(func() time.Time { return now }))
 	visit := func(scenario, id string) Event {
@@ -249,7 +311,13 @@ func TestSignalAfterScenarioExpiry(t *testing.T) {
 
 	now = now.Add(14 * time.Minute)
 
-	if !slices.Contains(visit("b", "next").Signals, "focused_exploration") || slices.Contains(visit("b", "again").Signals, "focused_exploration") {
+	if !slices.Contains(
+		visit("b", nextEdge).Signals,
+		"focused_exploration",
+	) || slices.Contains(
+		visit("b", "again").Signals,
+		"focused_exploration",
+	) {
 		t.Fatal("missed or repeated crossing")
 	}
 }

@@ -19,20 +19,21 @@ type console struct{ log *slog.Logger }
 
 func (console) Destination() string { return "local-console" }
 
-func (c console) Send(ctx context.Context, a alerts.Alert) error {
-	c.log.InfoContext(ctx, "alert", "kind", a.Kind, "signal", a.Signal,
-		"severity", [...]string{"info", "warning", "high", "critical"}[a.Severity],
-		"client", a.Event.ClientRef, "journey", a.Event.Journey, "depth", a.Event.Depth,
-		"evidence", a.Evidence, "guidance", a.Guidance, "reason", a.Reason, "count", a.Count, "window", a.Window)
+func (command console) Send(ctx context.Context, alert alerts.Alert) error {
+	command.log.InfoContext(ctx, "alert", "kind", alert.Kind, "signal", alert.Signal,
+		"severity", [...]string{"info", "warning", "high", "critical"}[alert.Severity],
+		"client", alert.Event.ClientRef, "journey", alert.Event.Journey, "depth", alert.Event.Depth,
+		"evidence", alert.Evidence, "guidance", alert.Guidance, "reason", alert.Reason, "count",
+		alert.Count, "window", alert.Window)
 
 	return nil
 }
 
-func (c console) Observe(ctx context.Context, v hp.Event) {
-	c.log.InfoContext(ctx, "event", "kind", v.Kind, "method", v.Method, "status", v.Status,
-		"client", v.ClientRef, "journey", v.Journey, "step", v.Step, "parent", v.Parent,
-		"edge", v.Edge, "depth", v.Depth, "scenario", v.Scenario, "resource", v.Resource,
-		"entity", v.EntityRef, "signals", v.Signals, "behavior", v.Behavior)
+func (command console) Observe(ctx context.Context, event hp.Event) {
+	command.log.InfoContext(ctx, "event", "kind", event.Kind, "method", event.Method, "status", event.Status,
+		"client", event.ClientRef, "journey", event.Journey, "step", event.Step, "parent", event.Parent,
+		"edge", event.Edge, "depth", event.Depth, "scenario", event.Scenario, "resource", event.Resource,
+		"entity", event.EntityRef, "signals", event.Signals, "behavior", event.Behavior)
 }
 
 // These two untrusted labels exist only in the loopback preview.
@@ -50,21 +51,21 @@ func demoClient(_ context.Context, m hp.Metadata) string {
 }
 
 func observation(out io.Writer) ([]hp.Option, *alerts.Engine, error) {
-	c := console{slog.New(slog.NewJSONHandler(out, nil))}
+	command := console{slog.New(slog.NewJSONHandler(out, nil))}
 
-	w, err := alerts.New(alerts.Config{
-		Service: "utgard", Environment: "preview", Notifiers: []alerts.Notifier{c},
+	worker, err := alerts.New(alerts.Config{
+		Service: "utgard", Environment: "preview", Notifiers: []alerts.Notifier{command},
 		Metric: func(kind string, _ time.Duration) {
 			if kind != "delivered" {
-				c.log.Info("delivery", "outcome", kind)
+				command.log.Info("delivery", "outcome", kind)
 			}
 		},
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, cliFailure("create alert engine", err)
 	}
 
-	return []hp.Option{hp.WithClientID(demoClient), hp.WithObserver(hp.Multi(c, w))}, w, nil
+	return []hp.Option{hp.WithClientID(demoClient), hp.WithObserver(hp.Multi(command, worker))}, worker, nil
 }
 
 func serve(parent context.Context, out io.Writer, opts []hp.Option, observe bool) (err error) {
@@ -81,16 +82,16 @@ func serve(parent context.Context, out io.Writer, opts []hp.Option, observe bool
 		opts = append(opts, extra...)
 	}
 
-	e, err := hp.New(opts...)
+	engine, err := hp.New(opts...)
 	if err != nil {
-		return err
+		return cliFailure("create engine", err)
 	}
 
 	if worker != nil {
-		worker.Start()
+		worker.StartContext(parent)
 
 		defer func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)
 			defer cancel()
 
 			err = errors.Join(err, worker.Close(ctx))
@@ -100,7 +101,10 @@ func serve(parent context.Context, out io.Writer, opts []hp.Option, observe bool
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv := http.Server{Addr: "127.0.0.1:9080", Handler: e, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+	srv := http.Server{
+		Addr: "127.0.0.1:9080", Handler: engine, ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout: 5 * time.Second,
+	}
 	done := make(chan error, 1)
 
 	go func() { done <- srv.ListenAndServe() }()
@@ -109,9 +113,9 @@ func serve(parent context.Context, out io.Writer, opts []hp.Option, observe bool
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(parent), 6*time.Second)
 		defer cancel()
 
-		return srv.Shutdown(shutdown)
+		return cliFailure("shutdown", srv.Shutdown(shutdown))
 	}
 }

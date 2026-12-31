@@ -34,39 +34,22 @@ func (e *Engine) Warnings() []string {
 
 func (e *Engine) configureProfile() error {
 	if e.reuse < 0 {
-		return fmt.Errorf("negative journey reuse")
+		return configError("negative journey reuse")
 	}
 
 	if e.responseProfile == "" || e.responseProfile == "auto" {
-		e.responseProfile = []string{"classic", "data", "result"}[fieldSeed(e.worldSeed, "profile", 0, "shape")%3]
+		e.responseProfile = []string{"classic", dataProfile, "result"}[fieldSeed(e.worldSeed, "profile", 0, "shape")%3]
 	}
 
 	switch e.responseProfile {
 	case "classic":
-	case "data", "result":
-		render := func(r Record) ([]byte, error) {
-			if e.responseProfile == "data" {
-				return json.Marshal(map[string]any{"data": r.Fields, "links": r.Links})
-			}
-
-			return json.Marshal(map[string]any{"result": r.Fields, "navigation": r.Links})
-		}
-		if !e.customJSON {
-			e.renderers["application/json"] = render
-		}
-
-		if !e.customText {
-			e.renderers["text/plain"] = render
-		}
+	case dataProfile, "result":
+		e.setJSONRenderers()
 	default:
-		return fmt.Errorf("unknown response profile %q", e.responseProfile)
+		return fmt.Errorf("%w %q", configError("unknown response profile"), e.responseProfile)
 	}
 
-	if e.warnings != nil {
-		for _, msg := range e.Warnings() {
-			e.warnings(msg)
-		}
-	}
+	e.emitWarnings()
 
 	return nil
 }
@@ -75,25 +58,53 @@ func (e *Engine) configureProfile() error {
 func (r *Record) UnmarshalJSON(raw []byte) error {
 	type plain Record
 
-	var v struct {
+	var envelope struct {
 		plain
-		Data       map[string]any
-		Result     map[string]any
-		Navigation map[string]string
-	}
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return err
+
+		Data       map[string]any    `json:"data"`
+		Result     map[string]any    `json:"result"`
+		Navigation map[string]string `json:"navigation"`
 	}
 
-	*r = Record(v.plain)
-	if v.Data != nil {
-		r.Fields = v.Data
+	err := json.Unmarshal(raw, &envelope)
+	if err != nil {
+		return fmt.Errorf("decode record: %w", err)
 	}
 
-	if v.Result != nil {
-		r.Fields = v.Result
-		r.Links = v.Navigation
+	*r = Record(envelope.plain)
+	if envelope.Data != nil {
+		r.Fields = envelope.Data
+	}
+
+	if envelope.Result != nil {
+		r.Fields = envelope.Result
+		r.Links = envelope.Navigation
 	}
 
 	return nil
+}
+
+func (e *Engine) setJSONRenderers() {
+	render := func(r Record) ([]byte, error) {
+		if e.responseProfile == dataProfile {
+			return json.Marshal(map[string]any{dataProfile: r.Fields, "links": r.Links})
+		}
+
+		return json.Marshal(map[string]any{"result": r.Fields, "navigation": r.Links})
+	}
+	if !e.customJSON {
+		e.renderers[fallback] = render
+	}
+
+	if !e.customText {
+		e.renderers["text/plain"] = render
+	}
+}
+
+func (e *Engine) emitWarnings() {
+	if e.warnings != nil {
+		for _, msg := range e.Warnings() {
+			e.warnings(msg)
+		}
+	}
 }

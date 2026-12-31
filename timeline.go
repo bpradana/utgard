@@ -7,46 +7,50 @@ import (
 )
 
 // Each offset is measured in minutes from a shared business event.
-var eventOffsets = map[string]struct {
+type eventOffset struct {
 	root    string
 	minutes int
-}{
-	"documents_folders":         {"document", 0},
-	"documents_revisions":       {"document", 10},
-	"esignature_envelopes":      {"document", 20},
-	"esignature_signers":        {"document", 25},
-	"esignature_signatures":     {"document", 40},
-	"invoice":                   {"order", 10},
-	"invoicing_items":           {"order", 11},
-	"parcel":                    {"order", 30},
-	"shipment":                  {"order", 45},
-	"shipments_tracking":        {"order", 50},
-	"fulfillment_deliveries":    {"order", 60},
-	"invoicing_receipts":        {"order", 90},
-	"reconciliation_statements": {"order", 100},
-	"reconciliation_entries":    {"order", 110},
-	"reconciliation_matches":    {"order", 120},
-	"pipelines_stages":          {"build", 1},
-	"pipelines_artifacts":       {"build", 25},
-	"registry_packages":         {"build", 27},
-	"registry_versions":         {"build", 29},
-	"registry_releases":         {"build", 32},
-	"deployments_environments":  {"build", 35},
-	"deployments_rollouts":      {"build", 40},
-	"deployments_revisions":     {"build", 60},
-	"analytics_dimensions":      {"analytics_datasets", 2},
-	"analytics_reports":         {"analytics_datasets", 5},
-	"reporting_reports":         {"analytics_datasets", 15},
-	"reporting_schedules":       {"analytics_datasets", 20},
-	"reporting_runs":            {"analytics_datasets", 25},
-	"exports_exports":           {"analytics_datasets", 30},
-	"exports_jobs":              {"analytics_datasets", 31},
-	"exports_files":             {"analytics_datasets", 35},
-	"collaboration_boards":      {"collaboration_workspaces", 10},
-	"collaboration_tasks":       {"collaboration_workspaces", 15},
-	"projects_issues":           {"projects_milestones", 10},
-	"support_tickets":           {"support_queues", 10},
-	"support_replies":           {"support_queues", 20},
+}
+
+func eventOffsets() map[string]eventOffset {
+	return map[string]eventOffset{
+		"documents_folders":         {entityDocument, 0},
+		"documents_revisions":       {entityDocument, 10},
+		entityEsignatureEnvelopes:   {entityDocument, 20},
+		"esignature_signers":        {entityDocument, 25},
+		"esignature_signatures":     {entityDocument, 40},
+		entityInvoice:               {entityOrder, 10},
+		"invoicing_items":           {entityOrder, 11},
+		"parcel":                    {entityOrder, 30},
+		"shipment":                  {entityOrder, 45},
+		"shipments_tracking":        {entityOrder, 50},
+		entityFulfillmentDeliveries: {entityOrder, 60},
+		"invoicing_receipts":        {entityOrder, 90},
+		"reconciliation_statements": {entityOrder, 100},
+		"reconciliation_entries":    {entityOrder, 110},
+		"reconciliation_matches":    {entityOrder, 120},
+		"pipelines_stages":          {entityBuild, 1},
+		"pipelines_artifacts":       {entityBuild, 25},
+		"registry_packages":         {entityBuild, 27},
+		"registry_versions":         {entityBuild, 29},
+		"registry_releases":         {entityBuild, 32},
+		"deployments_environments":  {entityBuild, 35},
+		entityDeploymentsRollouts:   {entityBuild, 40},
+		entityDeploymentsRevisions:  {entityBuild, 60},
+		"analytics_dimensions":      {entityAnalyticsDatasets, 2},
+		"analytics_reports":         {entityAnalyticsDatasets, 5},
+		"reporting_reports":         {entityAnalyticsDatasets, 15},
+		"reporting_schedules":       {entityAnalyticsDatasets, 20},
+		"reporting_runs":            {entityAnalyticsDatasets, 25},
+		"exports_exports":           {entityAnalyticsDatasets, 30},
+		"exports_jobs":              {entityAnalyticsDatasets, 31},
+		"exports_files":             {entityAnalyticsDatasets, 35},
+		"collaboration_boards":      {entityCollaborationWorkspaces, 10},
+		"collaboration_tasks":       {entityCollaborationWorkspaces, 15},
+		entityProjectsIssues:        {entityProjectsMilestones, 10},
+		entitySupportTickets:        {"support_queues", 10},
+		entitySupportReplies:        {"support_queues", 20},
+	}
 }
 
 func (e *Engine) workingDay(day time.Time) bool {
@@ -73,10 +77,7 @@ func (e *Engine) older(s state) (state, bool) {
 		end := time.Date(day.Year(), day.Month(), day.Day(), e.org.EndHour, 0, 0, 0, e.zone)
 		if e.workingDay(day) && day.Unix() != 0 && end.Add(3*time.Hour).Unix() <= s.At {
 			s.Day = day.Unix()
-			if entity == "messaging_conversations" && e.org.Employees > 5 {
-				// A new day opens another thread while preserving its participants on child links.
-				s.Page += 1 + fieldSeed(e.daySeed(s), entity, 0, "thread")%uint64((e.org.Employees-1)/5)
-			}
+			e.selectThread(&s, entity)
 
 			return s, true
 		}
@@ -88,56 +89,155 @@ func (e *Engine) older(s state) (state, bool) {
 }
 
 // Related events use a common business date with ordered offsets.
-func (e *Engine) creation(s state, entity string, i uint64) time.Time {
+func (e *Engine) creation(s state, entity string, index uint64) time.Time {
+	if e.existsAtOpening(entity, index) {
+		return e.opening
+	}
+
+	group, index, offset := e.eventRoot(entity, index)
+
 	if persistentEntity(entity) {
 		s.Day = 0
 	}
 
+	variation := fieldSeed(e.daySeed(s), group, index, "created_at")
+	offset += offset * time.Duration(variation%25) / percentScale
+	at := e.businessTime(s, eventDays(entity, group, variation), variation)
+
+	// A project is persistent across dated views. Keep its children on a
+	// common clock, including when a short company history compresses dates.
+	switch group {
+	case entityBuild, entityProjectsMilestones, entityCollaborationWorkspaces:
+		start := e.creation(s, entityProject, e.entityIndex(group, entityProject, index))
+		if group == entityBuild {
+			start = start.Add(time.Duration(2+index%37) * time.Minute)
+		}
+
+		if at.Before(start) {
+			at = start
+		}
+	}
+
+	return at.Add(offset).UTC()
+}
+
+func (e *Engine) daySeed(s state) string {
+	if s.Day == 0 {
+		return e.worldSeed
+	}
+
+	return e.worldSeed + "/" + strconv.FormatInt(s.Day, 10)
+}
+
+// Tenure is fixed by the roster, independent of the observation clock.
+func (e *Engine) employeeTermination(index uint64, created time.Time) time.Time {
+	if e.employeeRole(index) != roleMember {
+		return time.Time{}
+	}
+
+	variation := fieldSeed(e.worldSeed, entityEmployee, index, "status")
+
+	leaves := variation%turnoverBuckets == leavingBucket
+	if rate := e.org.Workforce.TurnoverRate; rate != nil {
+		leaves = float64(variation>>11)/(1<<floatPrecision) < *rate
+	}
+
+	if !leaves {
+		return time.Time{}
+	}
+
+	end := created.In(e.zone).AddDate(0, 0, 30+int(fieldSeed(e.worldSeed, entityEmployee, index, "tenure")%730))
+	for !e.workingDay(end) {
+		end = end.AddDate(0, 0, 1)
+	}
+
+	return end.UTC()
+}
+
+func (e *Engine) lifecycle(s state, resource Resource, fields map[string]string) {
+	created, err := time.Parse(time.RFC3339, fields["created_at"])
+	if err != nil || len(resource.Fields["status"].Values) == 0 {
+		return
+	}
+
+	age := time.Unix(s.At, 0).Sub(created)
+
+	seed := e.daySeed(s)
+	if fieldSeed(seed, entityOrder, s.Page, "cancelled")%11 == 0 && applyCancellation(resource.Entity, fields, created) {
+		return
+	}
+
+	event := progress{
+		engine:    e,
+		view:      s,
+		spec:      resource,
+		fields:    fields,
+		created:   created,
+		age:       age,
+		seed:      seed,
+		variation: fieldSeed(seed, resource.Entity, s.Page, "elapsed"),
+		failed:    fieldSeed(seed, entityBuild, s.Page, "outcome")%7 == 0,
+		duration:  0,
+	}
+	event.advance()
+	elapsed := event.duration
+
+	if status := fields["status"]; slices.Contains(resource.Dated, status) && age > 0 {
+		fields[status+"_at"] = created.Add(min(elapsed, age)).Format(time.RFC3339)
+	}
+}
+
+func (e *Engine) selectThread(s *state, entity string) {
+	if entity == entityMessagingConversations && e.org.Employees > messagesPerThread {
+		s.Page += 1 + fieldSeed(e.daySeed(*s), entity, 0, "thread")%nonnegative((e.org.Employees-1)/messagesPerThread)
+	}
+}
+
+func (e *Engine) eventRoot(entity string, index uint64) (string, uint64, time.Duration) {
 	group := entity
 	offset := time.Duration(0)
 
-	if event, ok := eventOffsets[entity]; ok {
+	if event, ok := e.events[entity]; ok {
 		group = event.root
 		offset = time.Duration(event.minutes) * time.Minute
 	}
 
 	switch entity {
-	case "messaging_messages", "messaging_attachments":
-		group = "messaging_conversations"
-		offset = time.Duration(i%5+1) * time.Minute
-		i /= 5
-	case "department", "organization":
-		s.Day = 0
+	case entityMessagingMessages, "messaging_attachments":
+		group = entityMessagingConversations
+		offset = time.Duration(index%5+1) * time.Minute
+		index /= 5
 	}
 
-	x := fieldSeed(e.daySeed(s), group, i, "created_at")
-	// Related steps share the same variation to preserve their order.
-	offset += offset * time.Duration(x%25) / 100
-	// The historical baseline never moves when the observation clock advances.
-	days := int(x % 730)
-	if entity == "employee" || entity == "project" {
-		days = int(x % 45)
+	return group, index, offset
+}
+
+func eventDays(entity, group string, variation uint64) int {
+	days := int(variation % 730)
+	if entity == entityEmployee || entity == entityProject {
+		days = int(variation % 45)
 	}
 
-	if entity == "organization" || entity == "department" || entity == "organizations_teams" || entity == "employee" && e.employeeRole(i) != "member" {
-		return e.opening
-	}
-
-	if group == "document" || group == "order" || group == "build" {
+	if group == entityDocument || group == entityOrder || group == entityBuild {
 		days += 60
-		if group == "order" && x%4 == 0 {
+		if group == entityOrder && variation%4 == 0 {
 			// Seasonal sales concentrate part of the volume near the year end.
-			days = 300 + int(x>>16%60) + 365*int(x>>22%2)
+			days = seasonStart + int(variation>>16%60) + yearLength*int(variation>>22%2)
 		}
 	}
 
+	return days
+}
+
+func (e *Engine) businessTime(s state, days int, variation uint64) time.Time {
 	day := e.established.AddDate(0, 0, days)
 	if s.Day != 0 {
 		day = time.Unix(s.Day, 0).UTC()
 	}
 
 	day = day.In(e.zone)
-	at := time.Date(day.Year(), day.Month(), day.Day(), e.org.StartHour+int((x>>12)%65536)%(e.org.EndHour-e.org.StartHour), int(x>>20%60), int(x>>32%60), 0, e.zone)
+	hour := e.org.StartHour + int((variation>>hourShift)%65536)%(e.org.EndHour-e.org.StartHour)
+	at := time.Date(day.Year(), day.Month(), day.Day(), hour, int(variation>>20%60), int(variation>>32%60), 0, e.zone)
 
 	// Anchor historical records to the date the world was initialized.
 	cutoff := min(s.At, e.reference.Unix())
@@ -158,218 +258,252 @@ func (e *Engine) creation(s state, entity string, i uint64) time.Time {
 		at = at.AddDate(0, 0, 1)
 	}
 
-	// A project is persistent across dated views. Keep its children on a
-	// common clock, including when a short company history compresses dates.
-	switch group {
-	case "build", "projects_milestones", "collaboration_workspaces":
-		start := e.creation(s, "project", e.entityIndex(group, "project", i))
-		if group == "build" {
-			start = start.Add(time.Duration(2+i%37) * time.Minute)
-		}
-
-		if at.Before(start) {
-			at = start
-		}
-	}
-
-	return at.Add(offset).UTC()
+	return at
 }
 
-func (e *Engine) daySeed(s state) string {
-	if s.Day == 0 {
-		return e.worldSeed
+func applyCancellation(entity string, fields map[string]string, created time.Time) bool {
+	switch entity {
+	case entityOrder, "parcel", "shipment", entityFulfillmentDeliveries, "shipments_tracking":
+		fields["status"] = "cancelled"
+		fields["cancelled_at"] = created.Add(time.Minute).Format(time.RFC3339)
+
+		return true
+	case entityInvoice, "invoicing_receipts":
+		fields["status"] = statusVoid
+
+		return true
+	case "invoicing_items":
+		fields["status"] = "credited"
+
+		return true
 	}
 
-	return e.worldSeed + "/" + strconv.FormatInt(s.Day, 10)
+	return false
 }
 
-// Tenure is fixed by the roster, independent of the observation clock.
-func (e *Engine) employeeTermination(i uint64, created time.Time) time.Time {
-	if e.employeeRole(i) != "member" {
-		return time.Time{}
-	}
-
-	x := fieldSeed(e.worldSeed, "employee", i, "status")
-
-	leaves := x%4 == 3
-	if rate := e.org.Workforce.TurnoverRate; rate != nil {
-		leaves = float64(x>>11)/(1<<53) < *rate
-	}
-
-	if !leaves {
-		return time.Time{}
-	}
-
-	end := created.In(e.zone).AddDate(0, 0, 30+int(fieldSeed(e.worldSeed, "employee", i, "tenure")%730))
-	for !e.workingDay(end) {
-		end = end.AddDate(0, 0, 1)
-	}
-
-	return end.UTC()
+type progress struct {
+	engine    *Engine
+	view      state
+	spec      Resource
+	fields    map[string]string
+	created   time.Time
+	age       time.Duration
+	seed      string
+	variation uint64
+	failed    bool
+	duration  time.Duration
 }
 
-func (e *Engine) lifecycle(s state, r Resource, f map[string]string) {
-	created, err := time.Parse(time.RFC3339, f["created_at"])
-	if err != nil || len(r.Fields["status"].Values) == 0 {
-		return
+func (event *progress) advance() {
+	event.duration = time.Duration(1+event.variation%480) * time.Hour
+	if event.view.Day != 0 {
+		event.duration = time.Duration(1+event.variation%90) * time.Minute
 	}
 
-	age := time.Unix(s.At, 0).Sub(created)
-	seed := e.daySeed(s)
-	x := fieldSeed(seed, r.Entity, s.Page, "elapsed")
-
-	elapsed := time.Duration(1+x%480) * time.Hour
-	if s.Day != 0 {
-		elapsed = time.Duration(1+x%90) * time.Minute
+	switch event.spec.Entity {
+	case entityOrganization, entityOrganizationsTeams, entityProject, entityDepartment, entityEmployee:
+		event.workforce()
+	case entitySupportTickets, entityMessagingConversations, entityCollaborationWorkspaces:
+		event.duration = time.Duration(30+event.variation%120) * time.Minute
+	case entityMessagingMessages, entitySupportReplies:
+		event.duration = time.Duration(1+event.variation%15) * time.Minute
+	case entityEsignatureEnvelopes, "esignature_signers", "esignature_signatures":
+		event.signature()
+	case entityBuild, "pipelines_stages", "registry_packages", "registry_versions", "registry_releases",
+		entityDeploymentsRevisions, entityDeploymentsRollouts, "backups_backups":
+		event.delivery()
+	default:
+		event.commerce()
 	}
+}
 
-	cancelled := fieldSeed(seed, "order", s.Page, "cancelled")%11 == 0
-	if cancelled {
-		switch r.Entity {
-		case "order", "parcel", "shipment", "fulfillment_deliveries", "shipments_tracking":
-			f["status"] = "cancelled"
-			f["cancelled_at"] = created.Add(time.Minute).Format(time.RFC3339)
-
-			return
-		case "invoice", "invoicing_receipts":
-			f["status"] = "void"
-			return
-		case "invoicing_items":
-			f["status"] = "credited"
-			return
-		}
+func (event *progress) delivery() {
+	switch event.spec.Entity {
+	case entityBuild, "pipelines_stages":
+		event.pipeline()
+	case entityDeploymentsRollouts:
+		event.rollout()
+	case "backups_backups":
+		event.backup()
+	default:
+		event.release()
 	}
+}
 
-	buildFailed := fieldSeed(seed, "build", s.Page, "outcome")%7 == 0
-
-	switch r.Entity {
-	case "organization", "organizations_teams", "project":
-		f["status"] = "active"
-	case "department":
-		f["status"] = "staffed"
-		if s.Page >= e.teamCount() {
-			f["status"] = "vacant"
+func (event *progress) workforce() {
+	switch event.spec.Entity {
+	case entityOrganization, entityOrganizationsTeams, entityProject:
+		event.fields["status"] = statusActive
+	case entityDepartment:
+		event.fields["status"] = "staffed"
+		if event.view.Page >= event.engine.teamCount() {
+			event.fields["status"] = "vacant"
 		}
-	case "support_tickets":
-		elapsed = time.Duration(30+x%120) * time.Minute
-	case "messaging_messages", "support_replies":
-		elapsed = time.Duration(1+x%15) * time.Minute
-	case "messaging_conversations":
-		elapsed = time.Duration(30+x%120) * time.Minute
-	case "collaboration_workspaces":
-		elapsed = time.Duration(30+x%120) * time.Minute
-	case "esignature_envelopes", "esignature_signers", "esignature_signatures":
-		f["status"] = "signed"
+	case entityEmployee:
+		event.employment()
+	}
+}
 
-		// The signer and the signature describe the same event. The
-		// envelope is closed only once that signature has been recorded.
-		signed := e.creation(s, "esignature_signatures", s.Page).Add(time.Duration(5+fieldSeed(seed, "esignature_signatures", s.Page, "elapsed")%65) * time.Minute)
-		if r.Entity == "esignature_envelopes" {
-			signed = signed.Add(time.Minute)
-		}
+func (event *progress) commerce() {
+	switch event.spec.Entity {
+	case entityInvoice:
+		event.fields["status"] = "issued"
 
-		elapsed = signed.Sub(created)
-		if age < elapsed {
-			f["status"] = r.Fields["status"].Values[0]
-			elapsed = 0
-		}
-	case "build", "pipelines_stages":
-		f["status"] = "passed"
-		if buildFailed {
-			f["status"] = "failed"
-		}
-
-		elapsed = time.Duration(3+fieldSeed(seed, "pipelines_stages", s.Page, "elapsed")%14) * time.Minute
-		if r.Entity == "build" {
-			elapsed += e.creation(s, "pipelines_stages", s.Page).Sub(created) + time.Minute
-		}
-
-		if age < elapsed {
-			f["status"] = "running"
-		}
-	case "registry_packages", "registry_versions", "registry_releases", "deployments_revisions":
-		elapsed = time.Minute
-
-		switch r.Entity {
-		case "registry_packages":
-			f["status"] = "published"
-			if buildFailed {
-				f["status"] = "retired"
-			}
-		case "registry_versions":
-			f["status"] = "released"
-			if buildFailed {
-				f["status"] = "draft"
-			}
-		default:
-			f["status"] = "released"
-			if buildFailed || r.Entity == "deployments_revisions" && fieldSeed(seed, "deployments_rollouts", s.Page, "elapsed")%9 == 0 {
-				f["status"] = "staged"
-			}
-		}
-	case "deployments_rollouts":
-		f["status"] = "deployed"
-		elapsed = 10 * time.Minute
-
-		if buildFailed {
-			f["status"] = "blocked"
-		} else if x%9 == 0 {
-			f["status"] = "failed"
-		}
-	case "invoice":
-		f["status"] = "issued"
-
-		elapsed = time.Duration(25+x%50) * time.Minute
-		if age >= elapsed {
-			f["status"] = "paid"
+		event.duration = time.Duration(25+event.variation%50) * time.Minute
+		if event.age >= event.duration {
+			event.fields["status"] = "paid"
 		}
 	case "invoicing_receipts":
-		f["status"] = "settled"
-		elapsed = time.Minute
-	case "order":
-		f["status"] = "pending"
+		event.fields["status"] = "settled"
+		event.duration = time.Minute
+	case entityOrder:
+		event.fields["status"] = "pending"
 
-		elapsed = 48 * time.Hour
-		if age >= elapsed {
-			f["status"] = "fulfilled"
+		event.duration = orderDuration
+		if event.age >= event.duration {
+			event.fields["status"] = "fulfilled"
 		}
 	case "parcel":
-		f["status"] = "dispatched"
-		elapsed = time.Duration(3+x%14) * time.Minute
-	case "shipment", "fulfillment_deliveries", "shipments_tracking":
-		f["status"] = "delivered"
-
-		elapsed = 36 * time.Hour
-		if age < elapsed {
-			f["status"] = r.Fields["status"].Values[0]
-			elapsed = time.Minute
-		}
-	case "employee":
-		end := e.employeeTermination(s.Page, created)
-		switch {
-		case e.employeeRole(s.Page) != "member":
-			f["status"] = "employed"
-		case age < 7*24*time.Hour:
-			f["status"] = "onboarding"
-		case !end.IsZero() && end.Unix() <= s.At:
-			f["status"] = "terminated"
-			elapsed = end.Sub(created)
-		case f["status"] != "on_leave":
-			f["status"] = "employed"
-		}
-	case "backups_backups":
-		f["status"] = "running"
-
-		elapsed = time.Duration(5+x%90) * time.Minute
-		if age >= elapsed {
-			f["status"] = "completed"
-			if x%23 == 0 {
-				f["status"] = "failed"
-			}
-		}
-	}
-
-	if status := f["status"]; slices.Contains(r.Dated, status) && age > 0 {
-		f[status+"_at"] = created.Add(min(elapsed, age)).Format(time.RFC3339)
+		event.fields["status"] = "dispatched"
+		event.duration = time.Duration(3+event.variation%14) * time.Minute
+	case "shipment", entityFulfillmentDeliveries, "shipments_tracking":
+		event.shipment()
 	}
 }
+
+func (event *progress) shipment() {
+	event.fields["status"] = "delivered"
+
+	event.duration = deliveryDuration
+	if event.age < event.duration {
+		event.fields["status"] = event.spec.Fields["status"].Values[0]
+		event.duration = time.Minute
+	}
+}
+
+func (event *progress) signature() {
+	event.fields["status"] = "signed"
+
+	// The signer and the signature describe the same event. The
+	// envelope is closed only once that signature has been recorded.
+	variation := fieldSeed(event.seed, "esignature_signatures", event.view.Page, "elapsed")
+	signed := event.engine.creation(event.view, "esignature_signatures", event.view.Page)
+
+	signed = signed.Add(time.Duration(5+variation%65) * time.Minute)
+	if event.spec.Entity == entityEsignatureEnvelopes {
+		signed = signed.Add(time.Minute)
+	}
+
+	event.duration = signed.Sub(event.created)
+	if event.age < event.duration {
+		event.fields["status"] = event.spec.Fields["status"].Values[0]
+		event.duration = 0
+	}
+}
+
+func (event *progress) pipeline() {
+	event.fields["status"] = "passed"
+	if event.failed {
+		event.fields["status"] = statusFailed
+	}
+
+	variation := fieldSeed(event.seed, "pipelines_stages", event.view.Page, "elapsed")
+
+	event.duration = time.Duration(3+variation%14) * time.Minute
+	if event.spec.Entity == entityBuild {
+		stage := event.engine.creation(event.view, "pipelines_stages", event.view.Page)
+		event.duration += stage.Sub(event.created) + time.Minute
+	}
+
+	if event.age < event.duration {
+		event.fields["status"] = "running"
+	}
+}
+
+func (event *progress) release() {
+	event.duration = time.Minute
+
+	switch event.spec.Entity {
+	case "registry_packages":
+		event.fields["status"] = "published"
+		if event.failed {
+			event.fields["status"] = "retired"
+		}
+	case "registry_versions":
+		event.fields["status"] = "released"
+		if event.failed {
+			event.fields["status"] = "draft"
+		}
+	default:
+		event.fields["status"] = "released"
+		if event.failed || event.rolloutFailed() {
+			event.fields["status"] = "staged"
+		}
+	}
+}
+
+func (event *progress) rollout() {
+	event.fields["status"] = "deployed"
+	event.duration = rolloutDuration
+
+	if event.failed {
+		event.fields["status"] = "blocked"
+	} else if event.variation%9 == 0 {
+		event.fields["status"] = statusFailed
+	}
+}
+
+func (event *progress) employment() {
+	end := event.engine.employeeTermination(event.view.Page, event.created)
+	switch {
+	case event.engine.employeeRole(event.view.Page) != roleMember:
+		event.fields["status"] = statusEmployed
+	case event.age < 7*24*time.Hour:
+		event.fields["status"] = "onboarding"
+	case !end.IsZero() && end.Unix() <= event.view.At:
+		event.fields["status"] = "terminated"
+		event.duration = end.Sub(event.created)
+	case event.fields["status"] != "on_leave":
+		event.fields["status"] = statusEmployed
+	}
+}
+
+func (event *progress) backup() {
+	event.fields["status"] = "running"
+
+	event.duration = time.Duration(5+event.variation%90) * time.Minute
+	if event.age >= event.duration {
+		event.fields["status"] = "completed"
+		if event.variation%23 == 0 {
+			event.fields["status"] = statusFailed
+		}
+	}
+}
+
+const messagesPerThread = 5
+
+func (e *Engine) existsAtOpening(entity string, index uint64) bool {
+	return entity == entityOrganization ||
+		entity == entityDepartment ||
+		entity == entityOrganizationsTeams ||
+		entity == entityEmployee &&
+			e.employeeRole(index) != roleMember
+}
+
+func (event *progress) rolloutFailed() bool {
+	return event.spec.Entity == entityDeploymentsRevisions &&
+		fieldSeed(event.seed, entityDeploymentsRollouts, event.view.Page, "elapsed")%9 == 0
+}
+
+const (
+	percentScale     = 100
+	turnoverBuckets  = 4
+	leavingBucket    = 3
+	floatPrecision   = 53
+	seasonStart      = 300
+	yearLength       = 365
+	hourShift        = 12
+	orderDuration    = 48 * time.Hour
+	deliveryDuration = 36 * time.Hour
+	rolloutDuration  = 10 * time.Minute
+)

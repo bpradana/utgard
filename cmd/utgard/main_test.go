@@ -7,6 +7,8 @@ import (
 )
 
 func TestCLI(t *testing.T) {
+	t.Parallel()
+
 	for _, tt := range []struct {
 		args string
 		want string
@@ -30,13 +32,16 @@ func TestCLI(t *testing.T) {
 		{"completion zsh", "#compdef utgard"},
 	} {
 		t.Run(tt.args, func(t *testing.T) {
+			t.Parallel()
+
 			var out bytes.Buffer
 
 			root := newRoot()
 			root.SetOut(&out)
 			root.SetArgs(strings.Fields(tt.args))
 
-			if err := root.Execute(); err != nil || !strings.Contains(out.String(), tt.want) {
+			err := root.Execute()
+			if err != nil || !strings.Contains(out.String(), tt.want) {
 				t.Fatalf("unexpected output %q, error %v", out.String()[:min(150, out.Len())], err)
 			}
 		})
@@ -44,8 +49,14 @@ func TestCLI(t *testing.T) {
 }
 
 func TestInvalidCLI(t *testing.T) {
-	for _, args := range []string{"init", "list extra", "unknown", "completion invalid", "serve --seed demo", "simulate --steps 0", "routes --unknown"} {
-		if err := run(strings.Fields(args)); err == nil {
+	t.Parallel()
+
+	for _, args := range []string{
+		"init", "list extra", "unknown", "completion invalid",
+		"serve --seed demo", "simulate --steps 0", "routes --unknown",
+	} {
+		err := run(strings.Fields(args))
+		if err == nil {
 			t.Error(args)
 		}
 	}

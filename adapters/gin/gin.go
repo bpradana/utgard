@@ -10,13 +10,14 @@ import (
 
 // New returns middleware that forwards unrelated requests.
 func New(e *hp.Engine) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if e.Serve(c.Writer, c.Request) {
-			c.Abort()
+	return func(client *gin.Context) {
+		if e.Serve(client.Writer, client.Request) {
+			client.Abort()
+
 			return
 		}
 
-		c.Next()
+		client.Next()
 	}
 }
 

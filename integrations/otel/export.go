@@ -11,7 +11,9 @@ import (
 )
 
 // NewMeterProvider builds an OTLP periodic exporter owned by the caller.
-func NewMeterProvider(ctx context.Context, protocol, endpoint string, insecure bool, headers map[string]string, res *resource.Resource) (*metric.MeterProvider, error) {
+func NewMeterProvider(ctx context.Context, protocol, endpoint string,
+	insecure bool, headers map[string]string, res *resource.Resource,
+) (*metric.MeterProvider, error) {
 	var (
 		exp metric.Exporter
 		err error
@@ -33,12 +35,18 @@ func NewMeterProvider(ctx context.Context, protocol, endpoint string, insecure b
 
 		exp, err = otlpmetrichttp.New(ctx, opts...)
 	default:
-		return nil, fmt.Errorf("unsupported OTLP metric protocol %q", protocol)
+		return nil, unsupportedProtocolError(protocol)
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create OTLP exporter: %w", err)
 	}
 
 	return metric.NewMeterProvider(metric.WithReader(metric.NewPeriodicReader(exp)), metric.WithResource(res)), nil
+}
+
+type unsupportedProtocolError string
+
+func (protocol unsupportedProtocolError) Error() string {
+	return fmt.Sprintf("unsupported OTLP metric protocol %q", string(protocol))
 }

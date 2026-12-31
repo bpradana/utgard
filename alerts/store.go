@@ -4,17 +4,16 @@ package alerts
 import (
 	"container/heap"
 	"context"
-	"errors"
 	"sync"
 	"time"
 )
 
-var errStoreFull = errors.New("alert store full")
+const errStoreFull = alertError("alert store full")
 
 // Store implements atomic fixed-expiration counters. A zero delta reads the value.
 type (
 	Store interface {
-		Add(context.Context, string, int64, time.Duration) (int64, error)
+		Add(ctx context.Context, key string, delta int64, ttl time.Duration) (int64, error)
 	}
 
 	counter struct {
@@ -33,56 +32,83 @@ type (
 
 // NewMemoryStore returns a process-local store with separate 65536-key pools for first follows and other counters.
 func NewMemoryStore() Store {
-	m := &memory{entries: make(map[string]counter), now: time.Now}
-	m.follows = &memory{entries: make(map[string]counter), now: func() time.Time { return m.now() }}
+	store := &memory{mu: sync.Mutex{}, keys: nil, follows: nil, entries: make(map[string]counter), now: time.Now}
+	store.follows = &memory{
+		mu: sync.Mutex{}, keys: nil, follows: nil, entries: make(map[string]counter),
+		now: func() time.Time { return store.now() },
+	}
 
-	return m
+	return store
 }
 
-func (m *memory) Add(_ context.Context, key string, n int64, ttl time.Duration) (int64, error) {
+func (m *memory) Add(_ context.Context, key string, delta int64, ttl time.Duration) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	now := m.now()
-	for len(m.keys) > 0 && !now.Before(m.entries[m.keys[0]].until) {
-		key := heap.Pop(m).(string)
-		delete(m.entries, key)
+
+	err := m.expire(now)
+	if err != nil {
+		return 0, err
 	}
 
-	c, found := m.entries[key]
+	count, found := m.entries[key]
 	if !found {
-		if n == 0 {
+		if delta == 0 {
 			return 0, nil
 		}
 
-		if len(m.entries) >= 65536 {
+		if len(m.entries) >= queueLimit {
 			return 0, errStoreFull
 		}
 
-		c = counter{until: now.Add(ttl)}
-		m.entries[key] = c
+		count = counter{value: 0, until: now.Add(ttl)}
+		m.entries[key] = count
 		heap.Push(m, key)
 	}
 
-	c.value += n
-	m.entries[key] = c
+	count.value += delta
+	m.entries[key] = count
 
-	return c.value, nil
+	return count.value, nil
 }
 
 // Fixed expiry means increments never change a key's position in the heap.
 func (m *memory) Len() int { return len(m.keys) }
 
-func (m *memory) Less(i, j int) bool {
-	return m.entries[m.keys[i]].until.Before(m.entries[m.keys[j]].until)
+func (m *memory) Less(index, j int) bool {
+	return m.entries[m.keys[index]].until.Before(m.entries[m.keys[j]].until)
 }
-func (m *memory) Swap(i, j int) { m.keys[i], m.keys[j] = m.keys[j], m.keys[i] }
-func (m *memory) Push(v any)    { m.keys = append(m.keys, v.(string)) }
+
+func (m *memory) Swap(index, j int) { m.keys[index], m.keys[j] = m.keys[j], m.keys[index] }
+
+func (m *memory) Push(event any) {
+	key, ok := event.(string)
+	if !ok {
+		panic("invalid heap key")
+	}
+
+	m.keys = append(m.keys, key)
+}
+
 func (m *memory) Pop() any {
-	i := len(m.keys) - 1
-	k := m.keys[i]
-	m.keys[i] = ""
-	m.keys = m.keys[:i]
+	index := len(m.keys) - 1
+	k := m.keys[index]
+	m.keys[index] = ""
+	m.keys = m.keys[:index]
 
 	return k
+}
+
+func (m *memory) expire(now time.Time) error {
+	for len(m.keys) > 0 && !now.Before(m.entries[m.keys[0]].until) {
+		key, ok := heap.Pop(m).(string)
+		if !ok {
+			return alertError("invalid heap key")
+		}
+
+		delete(m.entries, key)
+	}
+
+	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,43 +25,57 @@ var nameRE = regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$")
 
 // Field selects a generator, optional prefix and enum choices.
 type Field struct {
-	Type      string
-	Entity    string
-	Generator string
-	Prefix    string
-	Values    []string
+	Type      string   `json:"Type"`
+	Entity    string   `json:"Entity"`
+	Generator string   `json:"Generator"`
+	Prefix    string   `json:"Prefix"`
+	Values    []string `json:"Values"`
 }
 
 type (
 	// Relation links to a resource in the same scenario with cardinality one or many.
 	Relation struct {
-		Resource    string
-		Cardinality string
+		Resource    string `json:"Resource"`
+		Cardinality string `json:"Cardinality"`
 	}
 
 	// Resource defines the fields and outgoing links of one node type.
 	Resource struct {
-		Groups    map[string]uint64
-		Dated     []string
-		Entity    string
-		Related   []string
-		Fields    map[string]Field
-		Relations map[string]Relation
+		Groups    map[string]uint64   `json:"Groups"`
+		Dated     []string            `json:"Dated"`
+		Entity    string              `json:"Entity"`
+		Related   []string            `json:"Related"`
+		Fields    map[string]Field    `json:"Fields"`
+		Relations map[string]Relation `json:"Relations"`
 	}
 )
 
 // Scenario describes a versioned entry resource and its graph.
 type Scenario struct {
-	APIVersion string `yaml:"apiVersion"`
-	Kind       string
+	APIVersion string `json:"APIVersion" yaml:"apiVersion"`
+	Kind       string `json:"Kind"`
 	Metadata   struct {
 		Name        string
 		Description string
-	}
+	} `json:"Metadata"`
 	Spec struct {
 		Entry     string
 		Resources map[string]Resource
-	}
+	} `json:"Spec"`
+}
+
+// Keep the serialized revision stable without changing the public anonymous field types.
+type scenarioRevision struct {
+	APIVersion string `json:"APIVersion"`
+	Kind       string `json:"Kind"`
+	Metadata   struct {
+		Name        string `json:"Name"`
+		Description string `json:"Description"`
+	} `json:"Metadata"`
+	Spec struct {
+		Entry     string              `json:"Entry"`
+		Resources map[string]Resource `json:"Resources"`
+	} `json:"Spec"`
 }
 
 type (
@@ -69,124 +84,61 @@ type (
 
 	pack struct {
 		Scenario
+
 		revision string
 	}
 )
 
 // LoadScenario decodes one JSON or YAML document up to 256 KiB. New validates relationships.
 func LoadScenario(reader io.Reader) (Scenario, error) {
-	var s Scenario
+	var scenario Scenario
 
-	b, err := io.ReadAll(io.LimitReader(reader, 262145))
+	data, err := io.ReadAll(io.LimitReader(reader, 262145))
 	if err != nil {
-		return s, err
+		return scenario, fmt.Errorf("decode scenario: %w", err)
 	}
 
-	if len(b) > 262144 {
-		return s, fmt.Errorf("scenario exceeds 256 KiB")
+	const maxScenarioBytes = 262144
+	if len(data) > maxScenarioBytes {
+		return scenario, configError("scenario exceeds 256 KiB")
 	}
 
-	d := yaml.NewDecoder(bytes.NewReader(b))
-	d.KnownFields(true)
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
 
-	if err = d.Decode(&s); err != nil {
-		return s, err
+	err = decoder.Decode(&scenario)
+	if err != nil {
+		return scenario, fmt.Errorf("decode scenario: %w", err)
 	}
 
-	if !errors.Is(d.Decode(new(any)), io.EOF) {
-		return s, fmt.Errorf("expected a single document")
+	if !errors.Is(decoder.Decode(new(any)), io.EOF) {
+		return scenario, configError("expected a single document")
 	}
 
-	return s, nil
+	return scenario, nil
 }
 
-func (e *Engine) load(f fs.FS) error {
-	return fs.WalkDir(f, ".", func(p string, d fs.DirEntry, err error) error {
+func (e *Engine) load(files fs.FS) error {
+	err := fs.WalkDir(files, ".", func(filename string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 
-		if d.IsDir() || !slices.Contains([]string{".json", ".yaml", ".yml"}, path.Ext(p)) {
+		if entry.IsDir() || !slices.Contains([]string{".json", ".yaml", ".yml"}, path.Ext(filename)) {
 			return nil
 		}
 
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("%s: expected regular file", p)
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("%s: %w", filename, configError("expected regular file"))
 		}
 
-		file, err := f.Open(p)
-		if err != nil {
-			return err
-		}
-
-		defer func() { _ = file.Close() }()
-
-		s, err := LoadScenario(file)
-		if err != nil {
-			return fmt.Errorf("%s: %w", p, err)
-		}
-
-		n := s.Metadata.Name
-		if s.Kind != "Scenario" || s.APIVersion != "utgard/v1" || !nameRE.MatchString(n) || len(s.Spec.Resources) > 128 || len(e.catalog) >= 256 {
-			return fmt.Errorf("%s: invalid metadata or resource limit", p)
-		}
-
-		if _, ok := e.catalog[n]; ok {
-			return fmt.Errorf("%s: duplicate scenario %s", p, n)
-		}
-
-		if _, ok := s.Spec.Resources[s.Spec.Entry]; !ok {
-			return fmt.Errorf("%s: unknown entry", p)
-		}
-
-		for k, r := range s.Spec.Resources {
-			if !nameRE.MatchString(k) || len(r.Fields) > 64 || len(r.Relations) > 3 {
-				return fmt.Errorf("%s: invalid resource %s", p, k)
-			}
-
-			for key, v := range r.Fields {
-				if !nameRE.MatchString(key) || len(v.Prefix) > 64 || len(v.Values) > 128 || v.Generator == "enum" && len(v.Values) == 0 || e.generators[v.Generator] == nil && v.Generator != "enum" && !slices.Contains(worldGenerators, v.Generator) {
-					return fmt.Errorf("%s: invalid field %s.%s (%s)", p, k, key, v.Generator)
-				}
-
-				switch v.Type {
-				case "", "string":
-				case "number":
-					if !strings.HasPrefix(v.Generator, "invoice.") || v.Prefix != "" {
-						return fmt.Errorf("%s: number requires an invoice generator", key)
-					}
-				case "json":
-					if v.Generator != "enum" || v.Prefix != "" {
-						return fmt.Errorf("%s: json requires literal choices", key)
-					}
-				default:
-					return fmt.Errorf("%s: unknown field type", key)
-				}
-
-				for _, value := range v.Values {
-					if v.Type == "json" && json.Unmarshal([]byte(value), new(any)) != nil {
-						return fmt.Errorf("%s: invalid JSON choice", key)
-					}
-
-					if len(value) > 128 {
-						return fmt.Errorf("%s: oversized enum", p)
-					}
-				}
-			}
-
-			for key, v := range r.Relations {
-				if _, ok := s.Spec.Resources[v.Resource]; key == "previous_day" || key == "recent" || key == "next" || key == "related" || !ok || !nameRE.MatchString(key) || v.Cardinality != "one" && v.Cardinality != "many" {
-					return fmt.Errorf("%s: invalid relation %s.%s", p, k, key)
-				}
-			}
-		}
-
-		data, _ := json.Marshal(s)
-		sum := sha256.Sum256(data)
-		e.catalog[n] = pack{s, fmt.Sprintf("%x", sum[:6])}
-
-		return nil
+		return e.loadFile(files, filename)
 	})
+	if err != nil {
+		return fmt.Errorf("load catalog: %w", err)
+	}
+
+	return nil
 }
 
 // Scenarios returns a copy of the enabled names in selection order.
@@ -202,19 +154,175 @@ func (e *Engine) Graph(names ...string) string {
 
 	for _, n := range names {
 		for k, r := range e.catalog[n].Spec.Resources {
-			for _, target := range r.Related {
-				if e.enabled[strings.Split(target, ".")[0]] {
-					lines = append(lines, n+"_"+k+" -->|related| "+strings.ReplaceAll(target, ".", "_"))
-				}
-			}
-
-			for label, v := range r.Relations {
-				lines = append(lines, n+"_"+k+" -->|"+label+"| "+n+"_"+v.Resource)
-			}
+			lines = append(lines, e.resourceEdges(n, k, r)...)
 		}
 	}
 
 	slices.Sort(lines)
 
 	return "graph LR\n" + strings.Join(lines, "\n")
+}
+
+func (e *Engine) loadFile(files fs.FS, filename string) error {
+	file, err := files.Open(filename)
+	if err != nil {
+		return fmt.Errorf("open scenario: %w", err)
+	}
+
+	scenario, parseErr := LoadScenario(file)
+	closeErr := file.Close()
+
+	if parseErr != nil {
+		return fmt.Errorf("%s: %w", filename, parseErr)
+	}
+
+	if closeErr != nil {
+		return fmt.Errorf("%s: %w", filename, closeErr)
+	}
+
+	err = e.validateScenario(filename, scenario)
+	if err != nil {
+		return err
+	}
+
+	data, err := json.Marshal(scenarioRevision(scenario))
+	if err != nil {
+		return fmt.Errorf("serialize scenario: %w", err)
+	}
+
+	sum := sha256.Sum256(data)
+	e.catalog[scenario.Metadata.Name] = pack{scenario, hex.EncodeToString(sum[:6])}
+
+	return nil
+}
+
+func (e *Engine) validateScenario(filename string, scenario Scenario) error {
+	name := scenario.Metadata.Name
+	if !validScenarioHeader(scenario) || len(scenario.Spec.Resources) > 128 || len(e.catalog) >= 256 {
+		return fmt.Errorf("%s: %w", filename, configError("invalid metadata or resource limit"))
+	}
+
+	if _, ok := e.catalog[name]; ok {
+		return fmt.Errorf("%s: %w %s", filename, configError("duplicate scenario"), name)
+	}
+
+	if _, ok := scenario.Spec.Resources[scenario.Spec.Entry]; !ok {
+		return fmt.Errorf("%s: %w", filename, configError("unknown entry"))
+	}
+
+	for name, resource := range scenario.Spec.Resources {
+		err := e.validateResource(filename, name, resource, scenario)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func validScenarioHeader(s Scenario) bool {
+	return s.Kind == "Scenario" && s.APIVersion == "utgard/v1" && nameRE.MatchString(s.Metadata.Name)
+}
+
+func (e *Engine) validateResource(filename, resourceName string, resource Resource, scenario Scenario) error {
+	if !nameRE.MatchString(resourceName) || len(resource.Fields) > 64 || len(resource.Relations) > 3 {
+		return fmt.Errorf("%s: %w %s", filename, configError("invalid resource"), resourceName)
+	}
+
+	for key, v := range resource.Fields {
+		err := e.validateField(filename, resourceName, key, v)
+		if err != nil {
+			return err
+		}
+	}
+
+	for key, v := range resource.Relations {
+		if !validRelation(scenario, key, v) {
+			return fmt.Errorf("%s: %w %s.%s", filename, configError("invalid relation"), resourceName, key)
+		}
+	}
+
+	return nil
+}
+
+func validRelation(s Scenario, key string, v Relation) bool {
+	_, exists := s.Spec.Resources[v.Resource]
+	reserved := []string{"previous_day", "recent", "next", "related"}
+
+	return exists && nameRE.MatchString(key) && !slices.Contains(reserved, key) &&
+		(v.Cardinality == "one" || v.Cardinality == "many")
+}
+
+func (e *Engine) validateField(filename, k, key string, field Field) error {
+	if !nameRE.MatchString(key) || len(field.Prefix) > 64 || len(field.Values) > 128 || !e.knownFieldGenerator(field) {
+		return fmt.Errorf("%s: %w %s.%s (%s)", filename, configError("invalid field"), k, key, field.Generator)
+	}
+
+	err := validateFieldType(key, field)
+	if err != nil {
+		return err
+	}
+
+	return validateChoices(filename, key, field)
+}
+
+func (e *Engine) knownFieldGenerator(v Field) bool {
+	if v.Generator == "enum" {
+		return len(v.Values) > 0
+	}
+
+	return e.generators[v.Generator] != nil || slices.Contains(worldGenerators(), v.Generator)
+}
+
+func validateFieldType(key string, field Field) error {
+	switch field.Type {
+	case "", "string":
+	case "number":
+		if !validNumberField(field) {
+			return fmt.Errorf("%s: %w", key, configError("number requires an invoice generator"))
+		}
+	case "json":
+		if field.Generator != "enum" || field.Prefix != "" {
+			return fmt.Errorf("%s: %w", key, configError("json requires literal choices"))
+		}
+	default:
+		return fmt.Errorf("%s: %w", key, configError("unknown field type"))
+	}
+
+	return nil
+}
+
+func validateChoices(filename, key string, v Field) error {
+	for _, value := range v.Values {
+		if v.Type == "json" && json.Unmarshal([]byte(value), new(any)) != nil {
+			return fmt.Errorf("%s: %w", key, configError("invalid JSON choice"))
+		}
+
+		const maxChoiceBytes = 128
+		if len(value) > maxChoiceBytes {
+			return fmt.Errorf("%s: %w", filename, configError("oversized enum"))
+		}
+	}
+
+	return nil
+}
+
+func validNumberField(v Field) bool {
+	return strings.HasPrefix(v.Generator, "invoice.") && v.Prefix == ""
+}
+
+func (e *Engine) resourceEdges(name, resourceName string, resource Resource) []string {
+	var lines []string
+
+	for _, target := range resource.Related {
+		if e.enabled[strings.Split(target, ".")[0]] {
+			lines = append(lines, name+"_"+resourceName+" -->|related| "+strings.ReplaceAll(target, ".", "_"))
+		}
+	}
+
+	for label, v := range resource.Relations {
+		lines = append(lines, name+"_"+resourceName+" -->|"+label+"| "+name+"_"+v.Resource)
+	}
+
+	return lines
 }

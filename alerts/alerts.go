@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -62,7 +64,7 @@ type (
 
 	// Notifier must respect cancellation and return a stable destination key.
 	Notifier interface {
-		Send(context.Context, Alert) error
+		Send(ctx context.Context, alert Alert) error
 		Destination() string
 	}
 
@@ -107,183 +109,303 @@ type (
 	}
 )
 
+type alertError string
+
+func (reason alertError) Error() string { return string(reason) }
+
+const (
+	queueLimit        = 65536
+	secondsPerMinute  = 60
+	maxTrafficWindows = 60
+)
+
+func (config *Config) defaults() {
+	if config.Policy == (Policy{}) {
+		config.Policy = DefaultPolicy()
+	}
+
+	if config.Policy.DiscoveryCooldown == 0 {
+		config.Policy.DiscoveryCooldown = DefaultPolicy().DiscoveryCooldown
+	}
+
+	if config.CriticalQueueSize == 0 {
+		config.CriticalQueueSize = 32
+	}
+
+	if config.Policy.CriticalMaxPerMinute == 0 {
+		config.Policy.CriticalMaxPerMinute = DefaultPolicy().CriticalMaxPerMinute
+	}
+
+	if config.QueueSize == 0 {
+		config.QueueSize = 256
+	}
+
+	if config.Store == nil {
+		config.Store = NewMemoryStore()
+	}
+
+	if config.Timezone == "" {
+		config.Timezone = "UTC"
+	}
+}
+
+func (policy Policy) valid() bool {
+	return policy.Depth >= 1 && policy.TrafficThreshold >= 1 && policy.TrafficWindows >= 1 &&
+		policy.TrafficWindows <= maxTrafficWindows &&
+		policy.MaxPerMinute >= 1 && policy.validTimers()
+}
+
+func (policy Policy) validTimers() bool {
+	return min(policy.DiscoveryCooldown, policy.DepthCooldown, policy.BudgetWindow,
+		policy.FailureCooldown, policy.TrafficCooldown) >= time.Second &&
+		policy.BudgetWindow%time.Second == 0
+}
+
+func (config *Config) validate() error {
+	err := config.validateFilters()
+	if err != nil {
+		return err
+	}
+
+	if !validQueueSize(config.CriticalQueueSize) || config.Policy.CriticalMaxPerMinute < 1 {
+		return alertError("invalid critical alert limits")
+	}
+
+	if !validQueueSize(config.QueueSize) || !config.Policy.valid() || len(config.Notifiers) == 0 {
+		return alertError("invalid alert policy or missing notifier")
+	}
+
+	return nil
+}
+
 // New validates settings without starting workers.
-func New(c Config) (*Engine, error) {
-	if c.Policy == (Policy{}) {
-		c.Policy = DefaultPolicy()
-	}
+func New(config Config) (*Engine, error) {
+	config.defaults()
 
-	if c.Policy.DiscoveryCooldown == 0 {
-		c.Policy.DiscoveryCooldown = 15 * time.Minute
-	}
-
-	if err := c.validateFilters(); err != nil {
-		return nil, err
-	}
-
-	if c.CriticalQueueSize == 0 {
-		c.CriticalQueueSize = 32
-	}
-
-	if c.Policy.CriticalMaxPerMinute == 0 {
-		c.Policy.CriticalMaxPerMinute = DefaultPolicy().CriticalMaxPerMinute
-	}
-
-	if c.CriticalQueueSize < 1 || c.CriticalQueueSize > 65536 || c.Policy.CriticalMaxPerMinute < 1 {
-		return nil, errors.New("invalid critical alert limits")
-	}
-
-	p := c.Policy
-	if c.QueueSize == 0 {
-		c.QueueSize = 256
-	}
-
-	if c.Store == nil {
-		c.Store = NewMemoryStore()
-	}
-
-	if c.Timezone == "" {
-		c.Timezone = "UTC"
-	}
-
-	loc, err := time.LoadLocation(c.Timezone)
+	err := config.validate()
 	if err != nil {
 		return nil, err
 	}
 
-	if c.QueueSize < 1 || c.QueueSize > 65536 || p.Depth < 1 || p.DiscoveryCooldown < time.Second || p.TrafficThreshold < 1 || p.TrafficWindows < 1 || p.TrafficWindows > 60 || p.MaxPerMinute < 1 || p.DepthCooldown < time.Second || p.BudgetWindow < time.Second || p.BudgetWindow%time.Second != 0 || p.FailureCooldown < time.Second || p.TrafficCooldown < time.Second || len(c.Notifiers) == 0 {
-		return nil, errors.New("invalid alert policy or missing notifier")
+	loc, err := time.LoadLocation(config.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("load timezone: %w", err)
 	}
 
-	destinations := make([]string, len(c.Notifiers))
-	for i, n := range c.Notifiers {
-		destinations[i] = destination(n)
-		if strings.TrimSpace(destinations[i]) == "" {
-			return nil, errors.New("invalid notifier or empty destination")
+	destinations := make([]string, len(config.Notifiers))
+	for index, notifier := range config.Notifiers {
+		destinations[index] = destination(notifier)
+		if strings.TrimSpace(destinations[index]) == "" {
+			return nil, alertError("invalid notifier or empty destination")
 		}
 	}
 
 	return &Engine{
 		destinations:   destinations,
 		counts:         make(map[bucket]int64),
-		cfg:            c,
+		cfg:            config,
 		loc:            loc,
-		prefix:         fmt.Sprintf("utgard:alerts:%q:%q:", c.Service, c.Environment),
+		prefix:         fmt.Sprintf("utgard:alerts:%q:%q:", config.Service, config.Environment),
 		local:          NewMemoryStore(),
-		events:         make(chan pending, c.QueueSize),
-		criticalEvents: make(chan pending, c.CriticalQueueSize),
-		criticalQueue:  make(chan Alert, c.CriticalQueueSize),
-		queue:          make(chan Alert, c.QueueSize),
+		events:         make(chan pending, config.QueueSize),
+		criticalEvents: make(chan pending, config.CriticalQueueSize),
+		criticalQueue:  make(chan Alert, config.CriticalQueueSize),
+		queue:          make(chan Alert, config.QueueSize),
 		stop:           make(chan struct{}),
 		done:           make(chan struct{}),
 	}, nil
 }
 
 // Resolve once at startup. Destination is supplied by the host.
-func destination(n Notifier) (key string) {
-	defer func() { _ = recover() }()
-
-	v := reflect.ValueOf(n)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
-		if v.IsNil() {
-			return ""
+func destination(notifier Notifier) string {
+	defer func() {
+		if recover() != nil {
+			return
 		}
+	}()
+
+	candidate := reflect.ValueOf(notifier)
+	if slices.Contains([]reflect.Kind{
+		reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer,
+		reflect.Slice,
+	}, candidate.Kind()) && candidate.IsNil() {
+		return ""
 	}
 
-	return n.Destination()
+	return notifier.Destination()
 }
 
-func (e *Engine) metric(kind string, d time.Duration) {
-	if e.cfg.Metric != nil {
-		defer func() { _ = recover() }()
+// Start launches one evaluator and one sender.
+func (e *Engine) Start() { e.StartContext(context.Background()) }
 
-		e.cfg.Metric(kind, d)
+// StartContext launches the workers with a lifetime independent of request cancellation.
+func (e *Engine) StartContext(parent context.Context) {
+	e.once.Do(func() {
+		ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
+		e.cancel = cancel
+		now := time.Now()
+		e.lastMinute = now.Unix() / secondsPerMinute
+
+		e.lastBudget = now.Unix() / int64(e.cfg.Policy.BudgetWindow.Seconds())
+		go e.deliver(ctx)
+		go e.run(ctx)
+	})
+}
+
+// Close drains queued work until the deadline. Stop producers first.
+func (e *Engine) Close(ctx context.Context) error {
+	e.StartContext(ctx)
+	e.closeOnce.Do(func() { close(e.stop) })
+
+	select {
+	case <-ctx.Done():
+		e.cancel()
+
+		return fmt.Errorf("close alerts: %w", ctx.Err())
+	case <-e.done:
+		e.cancel()
+
+		return nil
 	}
 }
 
 // Observe never waits for storage or a network operation.
-func (e *Engine) Observe(_ context.Context, v hp.Event) {
-	if v.Status != 0 {
-		e.count(v)
+func (e *Engine) Observe(_ context.Context, event hp.Event) {
+	if event.Status != 0 {
+		e.count(event)
 	}
 
-	rejectedEntry := v.Kind == "method_not_allowed" && v.Route != "" && v.Method != "OPTIONS"
-	signals := v.Signals
+	rejectedEntry := event.Kind == "method_not_allowed" && event.Route != "" && event.Method != http.MethodOptions
+	signals := event.Signals
 
-	client := v.ClientRef
-	if client == "" && v.ClientID != "" {
-		client = fmt.Sprintf("%x", sha256.Sum256([]byte(v.ClientID)))
+	client := event.ClientRef
+	if client == "" && event.ClientID != "" {
+		client = fmt.Sprintf("%x", sha256.Sum256([]byte(event.ClientID)))
 	}
 	// Only derived references and scalar measurements cross the queue boundary.
-	measurements := v.Behavior.Evidence
-	v.Behavior.Evidence = nil
-	v.ClientID, v.UserAgent, v.Route = "", "", ""
-	v.Signals, v.Offered = nil, nil
-	p := e.cfg.Policy
+	measurements := event.Behavior.Evidence
+	event.Behavior.Evidence = nil
+	event.ClientID, event.UserAgent, event.Route = "", "", ""
+	event.Signals, event.Offered = nil, nil
 
-	notify := func(sig hp.Signal, kind, key string, ttl time.Duration) {
-		r, enabled := e.cfg.classify(sig)
-		if !enabled {
-			e.metric("filtered", 0)
-			return
-		}
+	notice := notification{engine: e, event: event, evidence: measurements, client: client}
+	notice.firstFollow()
+	notice.notifyEvent(rejectedEntry)
+	notice.behavior(signals)
+}
 
-		a := Alert{Kind: kind, Signal: sig, Severity: r.level, Guidance: r.step, Event: v}
-		if kind == "behavior" {
-			a.Reason = string(sig)
-		}
-
-		for _, m := range measurements {
-			if m.Signal == sig {
-				m.Journeys = nil
-				a.Evidence = m
-
-				break
+func (e *Engine) metric(kind string, duration time.Duration) {
+	if e.cfg.Metric != nil {
+		defer func() {
+			if recover() != nil {
+				return
 			}
-		}
+		}()
 
-		if kind == "deep" {
-			a.Evidence = hp.Evidence{Signal: sig, Count: v.Depth, Threshold: p.Depth}
-		}
+		e.cfg.Metric(kind, duration)
+	}
+}
 
-		e.enqueue(pending{a, key, ttl})
+type notification struct {
+	engine   *Engine
+	event    hp.Event
+	evidence []hp.Evidence
+	client   string
+}
+
+func (notice *notification) notify(sig hp.Signal, kind, key string, ttl time.Duration) {
+	e, event, measurements := notice.engine, notice.event, notice.evidence
+
+	classification, enabled := e.cfg.classify(sig)
+	if !enabled {
+		e.metric("filtered", 0)
+
+		return
 	}
 
+	alert := Alert{
+		Kind: kind, Signal: sig, Severity: classification.level,
+		Guidance: classification.step, Event: event,
+	}
+	if kind == "behavior" {
+		alert.Reason = string(sig)
+	}
+
+	for _, m := range measurements {
+		if m.Signal == sig {
+			m.Journeys = nil
+			alert.Evidence = m
+
+			break
+		}
+	}
+
+	if kind == "deep" {
+		alert.Evidence = hp.Evidence{Signal: sig, Count: event.Depth, Threshold: e.cfg.Policy.Depth}
+	}
+
+	e.enqueue(pending{alert, key, ttl})
+}
+
+func (notice *notification) firstFollow() {
+	event, client := notice.event, notice.client
 	// A shared link may be the first step this client has ever taken.
-	if v.Method == "GET" && v.Status == 200 && v.Depth > 0 && v.Journey != "" {
-		ttl := 24 * time.Hour
-		if !v.JourneyExpires.IsZero() {
-			ttl = max(time.Second, time.Until(v.JourneyExpires))
+	if event.Method == http.MethodGet && event.Status == 200 && event.Depth > 0 && event.Journey != "" {
+		const fallbackTTL = 24 * time.Hour
+
+		ttl := fallbackTTL
+		if !event.JourneyExpires.IsZero() {
+			ttl = max(time.Second, time.Until(event.JourneyExpires))
 		}
 
-		notify("first_exploration", "exploration", "follow:"+client+":"+v.Journey, ttl)
+		notice.notify(signalFollow, eventExploration, "follow:"+client+":"+event.Journey, ttl)
 	}
+}
+
+func (notice *notification) deep() bool {
+	event := notice.event
+
+	return event.Depth >= notice.engine.cfg.Policy.Depth && event.Status == 200 && event.Journey != "" &&
+		(event.Method == http.MethodGet || event.Method == "")
+}
+
+func (notice *notification) notifyEvent(rejectedEntry bool) {
+	event, e, client := notice.event, notice.engine, notice.client
+	policy := e.cfg.Policy
 
 	switch {
-	case v.Kind == "discovery" && v.Status == 200, rejectedEntry:
-		notify("first_touch", "discovery", "client:"+client, p.DiscoveryCooldown)
-	case v.Kind == "honeytoken_used":
-		sig := hp.Signal("honeytoken_used")
-		if _, enabled := e.cfg.classify("cross_client_credential"); v.CrossClient && enabled {
-			sig = "cross_client_credential"
+	case event.Kind == eventDiscovery && event.Status == 200, rejectedEntry:
+		notice.notify(signalDiscovery, eventDiscovery, "client:"+client, policy.DiscoveryCooldown)
+	case event.Kind == signalToken:
+		sig := hp.Signal(signalToken)
+		if _, enabled := e.cfg.classify(signalShared); event.CrossClient && enabled {
+			sig = signalShared
 		}
 
-		notify(sig, v.Kind, string(sig)+":"+v.Journey+":"+client, p.DiscoveryCooldown)
-	case v.Kind == "render_failed":
-		a := Alert{Kind: "failure", Severity: High, Guidance: "Check the renderer, response size and recent scenario changes.", Reason: fmt.Sprintf("HTTP %d", v.Status), Event: v}
-		e.enqueue(pending{a, fmt.Sprintf("error:%d:%s:%s", v.Status, v.Scenario, v.Resource), p.FailureCooldown})
-	case v.Depth >= p.Depth && v.Status == 200 && v.Journey != "" && (v.Method == "GET" || v.Method == ""):
-		notify("deep_exploration", "deep", "journey:"+v.Journey, p.DepthCooldown)
+		notice.notify(sig, event.Kind, string(sig)+":"+event.Journey+":"+client, policy.DiscoveryCooldown)
+	case event.Kind == "render_failed":
+		alert := Alert{
+			Kind: "failure", Severity: High,
+			Guidance: "Check the renderer, response size and recent scenario changes.",
+			Reason:   fmt.Sprintf("HTTP %d", event.Status), Event: event,
+		}
+		e.enqueue(pending{alert, fmt.Sprintf("error:%d:%s:%s", event.Status, event.Scenario,
+			event.Resource), policy.FailureCooldown})
+	case notice.deep():
+		notice.notify(signalDepth, "deep", "journey:"+event.Journey, policy.DepthCooldown)
 	}
+}
+
+func (notice *notification) behavior(signals []hp.Signal) {
+	client, policy := notice.client, notice.engine.cfg.Policy
 
 	for _, sig := range signals {
 		switch sig {
-		case "first_touch", "first_exploration", "deep_exploration", "honeytoken_used", "cross_client_credential":
+		case signalDiscovery, signalFollow, signalDepth, signalToken, signalShared:
 			continue
 		}
 
-		notify(sig, "behavior", "behavior:"+string(sig)+":"+client, p.DiscoveryCooldown)
+		notice.notify(sig, "behavior", "behavior:"+string(sig)+":"+client, policy.DiscoveryCooldown)
 	}
 }
 
@@ -296,47 +418,19 @@ type pending struct {
 func (e *Engine) enqueue(item pending) {
 	if item.alert.Severity < e.cfg.MinSeverity {
 		e.metric("filtered", 0)
+
 		return
 	}
 
-	q, drop := e.events, "event_drop"
+	queue, drop := e.events, "event_drop"
 	if item.alert.Severity == Critical {
-		q, drop = e.criticalEvents, "critical_event_drop"
+		queue, drop = e.criticalEvents, "critical_event_drop"
 	}
 
 	select {
-	case q <- item:
+	case queue <- item:
 	default:
 		e.metric(drop, 0)
-	}
-}
-
-// Start launches one evaluator and one sender.
-func (e *Engine) Start() {
-	e.once.Do(func() {
-		ctx, cancel := context.WithCancel(context.Background())
-		e.cancel = cancel
-		now := time.Now()
-		e.lastMinute = now.Unix() / 60
-
-		e.lastBudget = now.Unix() / int64(e.cfg.Policy.BudgetWindow.Seconds())
-		go e.deliver(ctx)
-		go e.run(ctx)
-	})
-}
-
-// Close drains queued work until the deadline. Stop producers first.
-func (e *Engine) Close(ctx context.Context) error {
-	e.Start()
-	e.closeOnce.Do(func() { close(e.stop) })
-
-	select {
-	case <-ctx.Done():
-		e.cancel()
-		return ctx.Err()
-	case <-e.done:
-		e.cancel()
-		return nil
 	}
 }
 
@@ -348,56 +442,53 @@ func (e *Engine) run(ctx context.Context) {
 	defer tick.Stop()
 
 	for ctx.Err() == nil {
-		select {
-		case now := <-tick.C:
-			e.persist(ctx)
-			e.flush(ctx, now)
-
+		if e.priority(ctx, tick.C) {
 			continue
-		case v := <-e.criticalEvents:
-			e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
-			continue
-		default:
 		}
 
 		select {
-		case v := <-e.criticalEvents:
-			e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
+		case event := <-e.criticalEvents:
+			e.emit(ctx, event.alert, event.key, event.ttl, time.Now())
 		case <-ctx.Done():
 			return
-		case v := <-e.events:
-			e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
+		case event := <-e.events:
+			e.emit(ctx, event.alert, event.key, event.ttl, time.Now())
 		case now := <-tick.C:
 			e.persist(ctx)
 			e.flush(ctx, now)
 		case <-e.stop:
-			e.persist(ctx)
-
-			for _, q := range []chan pending{e.criticalEvents, e.events} {
-				for len(q) > 0 && ctx.Err() == nil {
-					v := <-q
-					e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
-				}
-			}
+			e.drain(ctx)
 
 			return
+		}
+	}
+}
+
+func (e *Engine) drain(ctx context.Context) {
+	e.persist(ctx)
+
+	for _, queue := range []chan pending{e.criticalEvents, e.events} {
+		for len(queue) > 0 && ctx.Err() == nil {
+			event := <-queue
+			e.emit(ctx, event.alert, event.key, event.ttl, time.Now())
 		}
 	}
 }
 
 // Keep long-lived follow cooldowns out of the shared pool used by critical alerts.
 func (e *Engine) counterStore(store Store, key string) Store {
-	if m, ok := store.(*memory); ok && m != nil && m.follows != nil && strings.HasPrefix(key, e.prefix+"sent:follow:") {
+	if m, ok := store.(*memory); ok && m != nil && m.follows != nil &&
+		strings.HasPrefix(key, e.prefix+"sent:follow:") {
 		return m.follows
 	}
 
 	return store
 }
 
-func (e *Engine) add(ctx context.Context, key string, n int64, ttl time.Duration) int64 {
+func (e *Engine) add(ctx context.Context, key string, delta int64, ttl time.Duration) int64 {
 	if time.Now().After(e.fallbackUntil) {
 		sub, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-		result, err := safeAdd(sub, e.counterStore(e.cfg.Store, key), key, n, ttl)
+		result, err := safeAdd(sub, e.counterStore(e.cfg.Store, key), key, delta, ttl)
 
 		cancel()
 
@@ -414,7 +505,7 @@ func (e *Engine) add(ctx context.Context, key string, n int64, ttl time.Duration
 
 	e.metric("degraded", 0)
 
-	result, err := e.counterStore(e.local, key).Add(ctx, key, n, ttl)
+	result, err := e.counterStore(e.local, key).Add(ctx, key, delta, ttl)
 	if err != nil {
 		e.metric("store_full", 0)
 	}
@@ -422,14 +513,31 @@ func (e *Engine) add(ctx context.Context, key string, n int64, ttl time.Duration
 	return result
 }
 
-func safeAdd(ctx context.Context, s Store, key string, n int64, ttl time.Duration) (count int64, err error) {
+func safeAdd(ctx context.Context, store Store, key string, delta int64, ttl time.Duration) (int64, error) {
+	var count int64
+
+	err := guardStore(func() error {
+		var failure error
+
+		count, failure = store.Add(ctx, key, delta, ttl)
+		if failure != nil {
+			return fmt.Errorf("alert counter: %w", failure)
+		}
+
+		return nil
+	})
+
+	return count, err
+}
+
+func guardStore(add func() error) (err error) {
 	defer func() {
 		if recover() != nil {
-			err = errors.New("alert store failed")
+			err = alertError("alert store failed")
 		}
 	}()
 
-	return s.Add(ctx, key, n, ttl)
+	return add()
 }
 
 type bucket struct {
@@ -438,16 +546,18 @@ type bucket struct {
 }
 
 // Assign counts before batching so a tick spanning a boundary never moves events.
-func (e *Engine) count(v hp.Event) {
-	at := v.Timestamp
+func (e *Engine) count(event hp.Event) {
+	at := event.Timestamp
 	if at.IsZero() {
 		at = time.Now()
 	}
 
-	key := bucket{index: at.Unix() / 60}
+	key := bucket{index: at.Unix() / secondsPerMinute}
 
 	e.countMu.Lock()
-	if len(e.counts) >= 512 {
+
+	const counterLimit = 512
+	if len(e.counts) >= counterLimit {
 		e.countMu.Unlock()
 		e.metric("counter_drop", 0)
 
@@ -456,8 +566,8 @@ func (e *Engine) count(v hp.Event) {
 
 	e.counts[key]++
 
-	if v.Kind == "rate_limited" {
-		reason := v.BudgetReason
+	if event.Kind == "rate_limited" {
+		reason := event.BudgetReason
 		switch reason {
 		case "client_rate", "client_concurrency", "concurrency":
 		default:
@@ -470,88 +580,99 @@ func (e *Engine) count(v hp.Event) {
 }
 
 func (e *Engine) persist(ctx context.Context) {
-	p := e.cfg.Policy
+	policy := e.cfg.Policy
 	e.countMu.Lock()
 	counts := e.counts
 	e.counts = make(map[bucket]int64)
 	e.countMu.Unlock()
 
-	for b, n := range counts {
+	for b, delta := range counts {
 		if b.reason == "" {
-			e.add(ctx, e.prefix+fmt.Sprintf("minute:%d", b.index), n, time.Duration(p.TrafficWindows+2)*time.Minute)
+			e.add(ctx, e.prefix+fmt.Sprintf("minute:%d", b.index), delta,
+				time.Duration(policy.TrafficWindows+2)*time.Minute)
 		} else {
-			e.add(ctx, e.prefix+fmt.Sprintf("budget:%s:%d", b.reason, b.index), n, 3*p.BudgetWindow)
+			e.add(ctx, e.prefix+fmt.Sprintf("budget:%s:%d", b.reason, b.index), delta, 3*policy.BudgetWindow)
 		}
 	}
 }
 
 func (e *Engine) flush(ctx context.Context, now time.Time) {
-	p := e.cfg.Policy
-	// Allow replicas a short grace period to finish processing boundary events.
 	stamp := now.Add(-time.Second).Unix()
-	for minute := max(e.lastMinute+1, stamp/60-1); minute <= stamp/60 && ctx.Err() == nil; minute++ {
+	e.flushTraffic(ctx, now, stamp)
+	e.flushBudget(ctx, now, stamp)
+}
+
+func (e *Engine) flushTraffic(ctx context.Context, now time.Time, stamp int64) {
+	policy := e.cfg.Policy
+	// Allow replicas a short grace period to finish processing boundary events.
+	latest := stamp / secondsPerMinute
+	for minute := max(e.lastMinute+1, latest-1); minute <= latest && ctx.Err() == nil; minute++ {
 		e.lastMinute = minute
 
-		var total int64
-
-		for i := 1; i <= p.TrafficWindows; i++ {
-			n := e.add(ctx, e.prefix+fmt.Sprintf("minute:%d", minute-int64(i)), 0, time.Minute)
-			if n < p.TrafficThreshold {
-				total = 0
-				break
-			}
-
-			total += n
-		}
-
+		total := e.trafficCount(ctx, minute)
 		if total > 0 {
-			e.emit(ctx, Alert{Kind: "traffic", Severity: Warning, Guidance: "Compare traffic with scheduled scans and normal request rates.", Count: total, Window: time.Duration(p.TrafficWindows) * time.Minute}, "traffic", p.TrafficCooldown, now)
+			e.emit(ctx, Alert{
+				Kind: "traffic", Severity: Warning,
+				Guidance: "Compare traffic with scheduled scans and normal request rates.", Count: total,
+				Window: time.Duration(policy.TrafficWindows) * time.Minute,
+			}, "traffic", policy.TrafficCooldown, now)
 		}
 	}
+}
 
-	current := stamp / int64(p.BudgetWindow/time.Second)
+func (e *Engine) flushBudget(ctx context.Context, now time.Time, stamp int64) {
+	policy := e.cfg.Policy
+
+	current := stamp / int64(policy.BudgetWindow/time.Second)
 	for index := max(e.lastBudget+1, current-1); index <= current && ctx.Err() == nil; index++ {
 		e.lastBudget = index
 		for _, reason := range []string{"rate", "concurrency", "client_rate", "client_concurrency"} {
 			key := fmt.Sprintf("budget:%s:%d", reason, index-1)
-			if n := e.add(ctx, e.prefix+key, 0, time.Minute); n > 0 {
-				e.emit(ctx, Alert{Kind: "budget", Severity: High, Guidance: "Inspect rejection reasons and available generation capacity.", Count: n, Reason: reason, Window: p.BudgetWindow}, key, 2*p.BudgetWindow, now)
+			if delta := e.add(ctx, e.prefix+key, 0, time.Minute); delta > 0 {
+				e.emit(ctx, Alert{
+					Kind: "budget", Severity: High,
+					Guidance: "Inspect rejection reasons and available generation capacity.", Count: delta,
+					Reason: reason, Window: policy.BudgetWindow,
+				}, key, 2*policy.BudgetWindow, now)
 			}
 		}
 	}
 }
 
-func (e *Engine) emit(ctx context.Context, a Alert, key string, ttl time.Duration, now time.Time) {
-	if a.Severity < e.cfg.MinSeverity {
+func (e *Engine) emit(ctx context.Context, alert Alert, key string, ttl time.Duration, now time.Time) {
+	if alert.Severity < e.cfg.MinSeverity {
 		e.metric("filtered", 0)
+
 		return
 	}
 
-	q, drop := e.queue, "notification_drop"
-	if a.Severity == Critical {
-		q, drop = e.criticalQueue, "critical_notification_drop"
+	queue, drop := e.queue, "notification_drop"
+	if alert.Severity == Critical {
+		queue, drop = e.criticalQueue, "critical_notification_drop"
 	}
 
-	if len(q) == cap(q) {
+	if len(queue) == cap(queue) {
 		e.metric(drop, 0)
+
 		return
 	}
 
 	if e.add(ctx, e.prefix+"sent:"+key, 1, ttl) != 1 {
 		e.metric("cooldown", 0)
+
 		return
 	}
 
-	a.Service = e.cfg.Service
+	alert.Service = e.cfg.Service
 
-	a.Environment = e.cfg.Environment
-	if !a.Event.Timestamp.IsZero() {
-		now = a.Event.Timestamp
+	alert.Environment = e.cfg.Environment
+	if !alert.Event.Timestamp.IsZero() {
+		now = alert.Event.Timestamp
 	}
 
-	a.Time = now.In(e.loc)
+	alert.Time = now.In(e.loc)
 	// The evaluator is the only producer and checked capacity before claiming the cooldown.
-	q <- a
+	queue <- alert
 }
 
 func (e *Engine) deliver(ctx context.Context) {
@@ -561,8 +682,9 @@ func (e *Engine) deliver(ctx context.Context) {
 
 	for ctx.Err() == nil {
 		select {
-		case a := <-e.criticalQueue:
-			limiter.send(ctx, a, time.Now())
+		case alert := <-e.criticalQueue:
+			limiter.send(ctx, alert, time.Now())
+
 			continue
 		default:
 		}
@@ -570,37 +692,37 @@ func (e *Engine) deliver(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case a := <-e.criticalQueue:
-			limiter.send(ctx, a, time.Now())
-		case a, ok := <-e.queue:
+		case alert := <-e.criticalQueue:
+			limiter.send(ctx, alert, time.Now())
+		case alert, ok := <-e.queue:
 			if !ok {
-				for len(e.criticalQueue) > 0 && ctx.Err() == nil {
-					limiter.send(ctx, <-e.criticalQueue, time.Now())
-				}
+				e.drainCritical(ctx, &limiter)
 
 				return
 			}
 
-			limiter.send(ctx, a, time.Now())
+			limiter.send(ctx, alert, time.Now())
 		}
 	}
 }
 
-func (e *Engine) send(ctx context.Context, a Alert, now time.Time) {
-	for i, n := range e.cfg.Notifiers {
+func (e *Engine) send(ctx context.Context, alert Alert, now time.Time) {
+	for index, notifier := range e.cfg.Notifiers {
 		class, limit := "standard", e.cfg.Policy.MaxPerMinute
-		if a.Severity == Critical {
+		if alert.Severity == Critical {
 			class, limit = "critical", e.cfg.Policy.CriticalMaxPerMinute
 		}
 
-		key := fmt.Sprintf("utgard:alerts:destination:%s:%s:%d", class, e.destinations[i], now.Unix()/60)
+		key := fmt.Sprintf("utgard:alerts:destination:%s:%s:%d", class, e.destinations[index],
+			now.Unix()/secondsPerMinute)
 		if count := e.add(ctx, key, 1, 2*time.Minute); count < 1 || count > limit {
 			e.metric(class+"_limited", 0)
+
 			continue
 		}
 
 		start := time.Now()
-		err := safeSend(ctx, n, a)
+		err := safeSend(ctx, notifier, alert)
 
 		result := "delivered"
 		if err != nil {
@@ -611,12 +733,71 @@ func (e *Engine) send(ctx context.Context, a Alert, now time.Time) {
 	}
 }
 
-func safeSend(ctx context.Context, n Notifier, a Alert) (err error) {
+func safeSend(ctx context.Context, notifier Notifier, alert Alert) (err error) {
 	defer func() {
 		if recover() != nil {
-			err = errors.New("notifier failed")
+			err = alertError("notifier failed")
 		}
 	}()
 
-	return n.Send(ctx, a)
+	err = notifier.Send(ctx, alert)
+	if err != nil {
+		return fmt.Errorf("notify: %w", err)
+	}
+
+	return nil
 }
+
+func validQueueSize(size int) bool { return size >= 1 && size <= queueLimit }
+
+func (e *Engine) priority(ctx context.Context, ticks <-chan time.Time) bool {
+	select {
+	case now := <-ticks:
+		e.persist(ctx)
+		e.flush(ctx, now)
+
+		return true
+	case event := <-e.criticalEvents:
+		e.emit(ctx, event.alert, event.key, event.ttl, time.Now())
+
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *Engine) trafficCount(ctx context.Context, minute int64) int64 {
+	policy := e.cfg.Policy
+
+	var total int64
+
+	for index := 1; index <= policy.TrafficWindows; index++ {
+		delta := e.add(ctx, e.prefix+fmt.Sprintf("minute:%d", minute-int64(index)), 0, time.Minute)
+		if delta < policy.TrafficThreshold {
+			total = 0
+
+			break
+		}
+
+		total += delta
+	}
+
+	return total
+}
+
+func (e *Engine) drainCritical(ctx context.Context, limiter *Engine) {
+	for len(e.criticalQueue) > 0 && ctx.Err() == nil {
+		limiter.send(ctx, <-e.criticalQueue, time.Now())
+	}
+}
+
+const (
+	eventExploration = "exploration"
+	eventDiscovery   = "discovery"
+	signalBudget     = "budget_pressure"
+	signalDiscovery  = "first_touch"
+	signalToken      = "honeytoken_used"
+	signalFollow     = "first_exploration"
+	signalDepth      = "deep_exploration"
+	signalShared     = "cross_client_credential"
+)

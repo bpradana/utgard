@@ -1,25 +1,28 @@
 package utgard
 
-import (
-	"encoding/json"
+import "encoding/json"
+
+const (
+	repositoriesPerProject = 2
+	buildsPerProject       = 8
 )
 
 // entityIndex maps both directions of relationships with multiple children.
 // One-to-one projections (including order, invoice and parcel) share an index.
-func (e *Engine) entityIndex(from, to string, i uint64) uint64 {
-	index := e.groupIndex(from, to, i)
+func (e *Engine) entityIndex(from, to string, page uint64) uint64 {
+	index := e.groupIndex(from, to, page)
 	if count := e.businessCount(to); count > 0 {
 		return index % count
 	}
 
 	switch to {
-	case "organization":
+	case entityOrganization:
 		return 0
-	case "department":
+	case entityDepartment:
 		return index % uint64(len(e.org.Departments))
-	case "organizations_teams":
+	case entityOrganizationsTeams:
 		return index % e.teamCount()
-	case "employee":
+	case entityEmployee:
 		return index % uint64(max(1, e.org.Employees))
 	}
 
@@ -27,68 +30,94 @@ func (e *Engine) entityIndex(from, to string, i uint64) uint64 {
 }
 
 func (e *Engine) businessCount(entity string) uint64 {
-	b := e.org.Business
+	business := e.org.Business
 
 	switch entity {
 	case "customer":
-		return nonnegative(b.Customers)
+		return nonnegative(business.Customers)
 	case "supplier":
-		return nonnegative(b.Suppliers)
-	case "project":
-		return nonnegative(b.ActiveProjects)
+		return nonnegative(business.Suppliers)
+	case entityProject:
+		return nonnegative(business.ActiveProjects)
 	case "repository":
-		return nonnegative(b.ActiveProjects) * 2
+		return nonnegative(business.ActiveProjects) * repositoriesPerProject
 	}
 
 	return 0
 }
 
-func (e *Engine) groupIndex(from, to string, i uint64) uint64 {
+func (e *Engine) groupIndex(from, to string, page uint64) uint64 {
 	switch from {
-	case "project", "projects_milestones", "projects_issues", "collaboration_workspaces", "collaboration_boards", "collaboration_tasks":
-		switch to {
-		case "organizations_teams":
-			return e.teamOf(i % nonnegative(e.org.Employees))
-		case "repository":
-			return i * 2
-		case "build":
-			return i * 8
-		}
+	case entityProject,
+		entityProjectsMilestones,
+		entityProjectsIssues,
+		entityCollaborationWorkspaces,
+		"collaboration_boards",
+		"collaboration_tasks":
+		return e.projectIndex(from, to, page)
+	case entityEmployee, "hr_reviews", "hr_benefits":
+		return e.staffIndex(from, to, page)
+	default:
+		return e.directoryIndex(from, to, page)
+	}
+}
 
-	case "employee", "hr_reviews", "hr_benefits":
-		if to == "employee" || to == "organizations_teams" || to == "department" {
-			i %= uint64(max(1, e.org.Employees))
-			if to != "employee" {
-				return e.teamOf(i)
-			}
-		}
-	case "organizations_teams":
-		i %= e.teamCount()
-		if to == "employee" {
-			return e.teamStart(i)
+func (e *Engine) projectIndex(from, to string, page uint64) uint64 {
+	switch to {
+	case entityOrganizationsTeams:
+		return e.teamOf(page % nonnegative(e.org.Employees))
+	case "repository":
+		return page * repositoriesPerProject
+	case entityBuild:
+		return page * buildsPerProject
+	}
+
+	return e.groupedIndex(from, to, page)
+}
+
+func (e *Engine) staffIndex(from, to string, page uint64) uint64 {
+	if to == entityEmployee || to == entityOrganizationsTeams || to == entityDepartment {
+		page %= uint64(max(1, e.org.Employees))
+		if to != entityEmployee {
+			return e.teamOf(page)
 		}
 	}
 
-	if from == "organization" {
-		i = 0
-	}
+	return e.groupedIndex(from, to, page)
+}
 
-	if from == "department" {
-		i %= uint64(len(e.org.Departments))
-		if to == "employee" {
-			return e.teamStart(i % e.teamCount())
+func (e *Engine) directoryIndex(from, to string, page uint64) uint64 {
+	if from == entityOrganizationsTeams {
+		page %= e.teamCount()
+		if to == entityEmployee {
+			return e.teamStart(page)
 		}
 	}
 
+	if from == entityOrganization {
+		page = 0
+	}
+
+	if from == entityDepartment {
+		page %= uint64(len(e.org.Departments))
+		if to == entityEmployee {
+			return e.teamStart(page % e.teamCount())
+		}
+	}
+
+	return e.groupedIndex(from, to, page)
+}
+
+func (e *Engine) groupedIndex(from, to string, page uint64) uint64 {
 	if size := e.groups[from][to]; size != 0 {
-		return i / size
+		return page / size
 	}
 
 	if size := e.groups[to][from]; size != 0 {
-		return i * size
+		return page * size
 	}
 
-	return i
+	return page
 }
 
 func (e *Engine) values(s state) map[string]any {
@@ -100,7 +129,9 @@ func (e *Engine) values(s state) map[string]any {
 		switch spec.Fields[key].Type {
 		case "json", "number":
 			var typed any
-			if err := json.Unmarshal([]byte(value), &typed); err != nil {
+
+			err := json.Unmarshal([]byte(value), &typed)
+			if err != nil {
 				panic(err)
 			}
 
@@ -120,10 +151,15 @@ func textFields(fields map[string]any) map[string]string {
 	for key, value := range fields {
 		if str, ok := value.(string); ok {
 			out[key] = str
+
 			continue
 		}
 
-		data, _ := json.Marshal(value)
+		data, err := json.Marshal(value)
+		if err != nil {
+			panic(err)
+		}
+
 		out[key] = string(data)
 	}
 
@@ -136,9 +172,9 @@ func (e *Engine) hasNext(s state) bool {
 	}
 
 	switch e.catalog[s.N].Spec.Resources[s.R].Entity {
-	case "employee":
+	case entityEmployee:
 		return s.Page+1 < uint64(max(1, e.org.Employees))
-	case "organizations_teams":
+	case entityOrganizationsTeams:
 		return s.Page+1 < e.teamCount()
 	}
 

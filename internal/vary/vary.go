@@ -13,18 +13,16 @@ func Merge(existing, added string) string {
 
 	seen := make(map[string]bool)
 
-	for _, value := range []string{existing, added} {
-		for field := range strings.SplitSeq(value, ",") {
-			field = strings.TrimSpace(field)
-			if field == "*" {
-				return "*"
-			}
+	for field := range strings.SplitSeq(existing+","+added, ",") {
+		field = strings.TrimSpace(field)
+		if field == "*" {
+			return "*"
+		}
 
-			key := strings.ToLower(field)
-			if field != "" && !seen[key] {
-				fields = append(fields, field)
-				seen[key] = true
-			}
+		key := strings.ToLower(field)
+		if field != "" && !seen[key] {
+			fields = append(fields, field)
+			seen[key] = true
 		}
 	}
 

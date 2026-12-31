@@ -34,7 +34,9 @@ Add a test that demonstrates the behavior. For scenario changes, check [the grap
 |---|---|
 | `workspace`, `tools` | Prepare the workspace, then optionally install the hook |
 | `fmt`, `fmt --check` | Apply gofumpt and goimports or inspect formatting differences |
-| `lint`, `lint --ci` | Run vet or the configured golangci-lint suite |
+| `vet` | Run go vet across all modules |
+| `lint`, `lint --ci` | Verify configuration and run the full golangci-lint suite |
+| `lint --fix` | Apply safe formatting and spelling fixes, then run all rules |
 | `test --race --coverage` | Test all modules and write coverage.out |
 | `scenarios` | Run deep audit, adaptive simulation, deployment and catalog walks |
 | `check --quality` | Run formatting checks, vet, lint, race coverage and scenario checks |
@@ -42,6 +44,8 @@ Add a test that demonstrates the behavior. For scenario changes, check [the grap
 | `security`, `security --vuln` | Run gosec or query the vulnerability database over the network |
 | `bench`, `docs` | Benchmark generation or print the Go API |
 | `build`, `run`, `install-cli` | Build bin/utgard, serve a local preview or install the CLI |
+
+Keep cyclomatic and cognitive complexity at 8 or less in every function, including tests and benchmarks. Limit functions to 60 lines and 40 statements. Use 120 columns or fewer. Extract domain operations and test helpers when a function does too much. Check the result of automatic changes with `git diff`. The fix task avoids rewriting scoped error checks because that can change variable scope.
 
 Run `mise run check --quality` before submitting. [CI](.github/workflows/ci.yml) also builds and installs the CLI, checks the library scenario, tests the isolated core and fuzzes link and scenario decoding.
 

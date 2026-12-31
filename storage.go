@@ -2,21 +2,20 @@ package utgard
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 )
 
 // DecisionStore persists temporary actions.
 type DecisionStore interface {
-	Lookup(context.Context, string) (string, error)
-	Save(context.Context, string, string, time.Duration) error
+	Lookup(ctx context.Context, key string) (string, error)
+	Save(ctx context.Context, key, value string, ttl time.Duration) error
 }
 
 // ReferenceStore atomically retains the first live value and returns it.
 type ReferenceStore interface {
-	Lookup(context.Context, string) (string, error)
-	LoadOrStore(context.Context, string, string, time.Duration) (string, error)
+	Lookup(ctx context.Context, key string) (string, error)
+	LoadOrStore(ctx context.Context, key, value string, ttl time.Duration) (string, error)
 }
 
 // WithDecisionStore shares temporary actions.
@@ -67,38 +66,6 @@ func (s *memoryState) Lookup(_ context.Context, key string) (string, error) {
 	return "", nil
 }
 
-// expire only scans when an item can have expired. The caller holds mu.
-func (s *memoryState) expire(now time.Time) {
-	if s.nextExpiry.IsZero() || now.Before(s.nextExpiry) {
-		return
-	}
-
-	s.nextExpiry = time.Time{}
-	for k, v := range s.items {
-		if !now.Before(v.until) {
-			delete(s.items, k)
-		} else {
-			s.schedule(v.until)
-		}
-	}
-
-	live := s.order[:0]
-	for _, k := range s.order {
-		if _, ok := s.items[k]; ok {
-			live = append(live, k)
-		}
-	}
-
-	clear(s.order[len(live):])
-	s.order = live
-}
-
-func (s *memoryState) schedule(until time.Time) {
-	if s.nextExpiry.IsZero() || until.Before(s.nextExpiry) {
-		s.nextExpiry = until
-	}
-}
-
 func (s *memoryState) Save(_ context.Context, key, value string, ttl time.Duration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -107,7 +74,7 @@ func (s *memoryState) Save(_ context.Context, key, value string, ttl time.Durati
 	s.expire(now)
 
 	if _, ok := s.items[key]; !ok && len(s.items) >= s.capacity {
-		return errors.New("decision store full")
+		return configError("decision store full")
 	}
 
 	s.schedule(now.Add(ttl))
@@ -138,4 +105,40 @@ func (s *memoryState) LoadOrStore(_ context.Context, key, value string, ttl time
 	s.items[key] = item{value, now.Add(ttl)}
 
 	return value, nil
+}
+
+// expire only scans when an item can have expired. The caller holds mu.
+func (s *memoryState) expire(now time.Time) {
+	if s.nextExpiry.IsZero() || now.Before(s.nextExpiry) {
+		return
+	}
+
+	s.nextExpiry = time.Time{}
+	for k, v := range s.items {
+		if !now.Before(v.until) {
+			delete(s.items, k)
+		} else {
+			s.schedule(v.until)
+		}
+	}
+
+	s.retainLive()
+}
+
+func (s *memoryState) retainLive() {
+	live := s.order[:0]
+	for _, k := range s.order {
+		if _, ok := s.items[k]; ok {
+			live = append(live, k)
+		}
+	}
+
+	clear(s.order[len(live):])
+	s.order = live
+}
+
+func (s *memoryState) schedule(until time.Time) {
+	if s.nextExpiry.IsZero() || until.Before(s.nextExpiry) {
+		s.nextExpiry = until
+	}
 }

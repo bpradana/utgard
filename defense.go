@@ -29,48 +29,41 @@ func (e *Engine) reserve(id string, now time.Time) (*bucket, string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	if !now.Before(e.sweep) {
-		for k, b := range e.clients {
-			if b.active == 0 && now.Sub(b.last) >= 5*time.Minute {
-				delete(e.clients, k)
-			}
-		}
+	e.sweepClients(now)
 
-		e.sweep = now.Add(time.Minute)
-	}
-
-	b := e.clients[id]
-	if b == nil {
-		if len(e.clients) >= 65536 {
+	client := e.clients[id]
+	if client == nil {
+		const clientCapacity = 65536
+		if len(e.clients) >= clientCapacity {
 			return nil, "client_rate"
 		}
 
-		b = &bucket{limiter: rate.NewLimiter(rate.Limit(e.rps), e.burst)}
-		e.clients[id] = b
+		client = &bucket{limiter: rate.NewLimiter(rate.Limit(e.rps), e.burst)}
+		e.clients[id] = client
 	}
 
-	b.last = now
+	client.last = now
 
-	if b.active >= e.parallel {
+	if client.active >= e.parallel {
 		return nil, "client_concurrency"
 	}
 
-	if !b.limiter.Allow() {
+	if !client.limiter.Allow() {
 		return nil, "client_rate"
 	}
 
-	b.active++
+	client.active++
 
-	return b, ""
+	return client, ""
 }
 
-func (e *Engine) release(b *bucket) {
-	if b == nil {
+func (e *Engine) release(client *bucket) {
+	if client == nil {
 		return
 	}
 
 	e.mu.Lock()
-	b.active--
+	client.active--
 	e.mu.Unlock()
 }
 
@@ -96,7 +89,7 @@ func WithClientID(f func(context.Context, Metadata) string) Option {
 	return func(e *Engine) { e.resolve = f }
 }
 
-// WithOnHit enables application-wide decisions for entry visits, rejected entry methods except OPTIONS, and honeytoken use.
+// WithOnHit enables application-wide decisions for discoveries, rejected methods and token use.
 func WithOnHit(f func(context.Context, Event) Decision) Option { return func(e *Engine) { e.hit = f } }
 
 // WithAllowlist exempts matching identities from active responses.
@@ -125,7 +118,7 @@ func (e *Engine) stateKey(kind, value string) string {
 }
 
 func (e *Engine) credential(s state, id string) string {
-	return enc.EncodeToString(sign(e.secret, "credential/"+e.ClientRef(id)+"/"+s.Entry+"/"+s.N))
+	return enc().EncodeToString(sign(e.secret, "credential/"+e.ClientRef(id)+"/"+s.Entry+"/"+s.N))
 }
 
 func (e *Engine) issue(ctx context.Context, s state, id string) string {
@@ -138,39 +131,49 @@ func (e *Engine) issue(ctx context.Context, s state, id string) string {
 	sub, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 
-	origin, _ := json.Marshal(tokenOrigin{Journey: s.ID, Scenario: s.N, Client: e.ClientRef(id), Route: s.Entry, Issued: time.Now().UTC()})
-	if _, err := e.origins.LoadOrStore(sub, e.stateKey("token", token), string(origin), e.ttl+7*24*time.Hour); err != nil {
+	origin, err := json.Marshal(tokenOrigin{
+		Journey: s.ID, Scenario: s.N, Client: e.ClientRef(id),
+		Route: s.Entry, Issued: time.Now().UTC(),
+	})
+	if err != nil {
+		return ""
+	}
+
+	_, err = e.origins.LoadOrStore(sub, e.stateKey("token", token), string(origin), e.ttl+7*24*time.Hour)
+	if err != nil {
 		e.observe(ctx, Event{Kind: "token_store_failed", Timestamp: time.Now().UTC()})
+
 		return ""
 	}
 
 	return token
 }
 
-func (e *Engine) react(ctx context.Context, v Event) (action Action) {
-	defer func() { _ = recover() }()
+func (e *Engine) react(ctx context.Context, event Event) Action {
+	defer recoverCallback()
 
-	if e.hit == nil || v.ClientID == "" || e.allowed != nil && e.allowed(v.ClientID) {
-		return
+	if e.hit == nil || event.ClientID == "" || e.allowed != nil && e.allowed(event.ClientID) {
+		return ""
 	}
 
-	d := e.hit(ctx, v)
-	if d.Action == "" {
-		return
+	decision := e.hit(ctx, event)
+	if decision.Action == "" {
+		return ""
 	}
 
-	if d.TTL <= 0 {
-		d.TTL = 15 * time.Minute
+	if decision.TTL <= 0 {
+		decision.TTL = horizon
 	}
 
 	sub, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 
-	if err := e.decisions.Save(sub, e.stateKey("decision", v.ClientID), string(d.Action), d.TTL); err != nil {
+	err := e.decisions.Save(sub, e.stateKey("decision", event.ClientID), string(decision.Action), decision.TTL)
+	if err != nil {
 		e.observe(ctx, Event{Kind: "state_failed", Timestamp: time.Now().UTC()})
 	}
 
-	return d.Action
+	return decision.Action
 }
 
 func waitContext(ctx context.Context, d time.Duration) error {
@@ -181,25 +184,20 @@ func waitContext(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("wait: %w", ctx.Err())
 	}
 }
 
-func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (out Response, ok bool) {
+func (e *Engine) guard(ctx context.Context, r Request, metadata Metadata, id string) (Response, bool) {
 	if e.hit == nil && len(e.tokens) == 0 {
-		return
+		return Response{}, false
 	}
 
-	defer func() {
-		if recover() != nil {
-			out = Response{}
-			ok = false
-		}
-	}()
+	defer recoverCallback()
 
-	action := e.checkCredentials(ctx, m, id)
-	if e.hit == nil || id == "" || e.allowed != nil && e.allowed(id) {
-		return
+	action := e.checkCredentials(ctx, metadata, id)
+	if !e.enforce(id) {
+		return Response{}, false
 	}
 
 	if action == "" {
@@ -209,11 +207,39 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 		value, err := e.decisions.Lookup(sub, e.stateKey("decision", id))
 		if err != nil {
 			e.observe(ctx, Event{Kind: "state_failed", Timestamp: time.Now().UTC()})
-			return
+
+			return Response{}, false
 		}
 
 		action = Action(value)
 	}
+
+	return e.respondToAction(ctx, r, action)
+}
+
+// ClientRef returns an opaque reference for comparing credential origins.
+func (e *Engine) ClientRef(id string) string {
+	return enc().EncodeToString(sign(e.secret, "origin/"+e.base+"/"+id))
+}
+
+func (e *Engine) sweepClients(now time.Time) {
+	if !now.Before(e.sweep) {
+		for k, b := range e.clients {
+			if b.active == 0 && now.Sub(b.last) >= 5*time.Minute {
+				delete(e.clients, k)
+			}
+		}
+
+		e.sweep = now.Add(time.Minute)
+	}
+}
+
+func (e *Engine) enforce(id string) bool {
+	return e.hit != nil && id != "" && (e.allowed == nil || !e.allowed(id))
+}
+
+func (e *Engine) respondToAction(ctx context.Context, r Request, action Action) (Response, bool) {
+	var out Response
 
 	switch action {
 	case Block:
@@ -224,22 +250,9 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 		out = e.response(429)
 		out.Headers["Retry-After"] = "1"
 	case Delay:
-		select {
-		case e.held <- struct{}{}:
-			defer func() { <-e.held }()
-			// Jitter is for scheduling only.
-			if e.wait(ctx, 2*time.Second+time.Duration(rand.Int64N(int64(2*time.Second)))) != nil { //nolint:gosec // Scheduling jitter carries no secrets.
-				out = e.response(408)
-				e.finish(r, &out)
-
-				return out, true
-			}
-		default:
-		}
-
-		return
+		return e.delayAction(ctx, r)
 	default:
-		return
+		return Response{}, false
 	}
 
 	e.finish(r, &out)
@@ -247,7 +260,22 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 	return out, true
 }
 
-// ClientRef returns an opaque reference for comparing credential origins.
-func (e *Engine) ClientRef(id string) string {
-	return enc.EncodeToString(sign(e.secret, "origin/"+e.base+"/"+id))
+func (e *Engine) delayAction(ctx context.Context, r Request) (Response, bool) {
+	var out Response
+
+	select {
+	case e.held <- struct{}{}:
+		defer func() { <-e.held }()
+		// Jitter is for scheduling only.
+		delay := rand.Int64N(int64(2 * time.Second)) //nolint:gosec // Scheduling jitter carries no secrets.
+		if e.wait(ctx, 2*time.Second+time.Duration(delay)) != nil {
+			out = e.response(408)
+			e.finish(r, &out)
+
+			return out, true
+		}
+	default:
+	}
+
+	return Response{}, false
 }
