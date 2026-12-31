@@ -31,7 +31,7 @@ func TestNotificationText(t *testing.T) {
 	}{
 		{"first_touch", alerts.Info, "fictional API endpoint"},
 		{"broad_discovery", alerts.Warning, "7 distinct entry routes"},
-		{"repeated_discovery", alerts.Warning, "7 journeys"},
+		{"repeated_discovery", alerts.Warning, "7 entry attempts"},
 		{"sustained_exploration", alerts.Warning, "depth of 7 links"},
 		{"repeated_traversal", alerts.Warning, "7 return visits"},
 		{"invalid_references", alerts.Warning, "7 invalid continuation links"},
@@ -169,7 +169,14 @@ func TestBoundedText(t *testing.T) {
 	}
 
 	a.Evidence = hp.Evidence{Count: 1, Threshold: 1, Window: time.Minute}
-	if !strings.Contains(Format(a), "1 journey within 1 minute.") {
+	if !strings.Contains(Format(a), "1 entry attempt within 1 minute.") {
 		t.Fatal(Format(a))
+	}
+}
+
+func TestFirstFollowText(t *testing.T) {
+	text := Format(alerts.Alert{Signal: "first_exploration", Kind: "exploration", Severity: alerts.Warning})
+	if !strings.Contains(text, "First link followed") || strings.Contains(text, "Deep exploration") {
+		t.Fatal(text)
 	}
 }

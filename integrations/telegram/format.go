@@ -136,6 +136,8 @@ func describe(a alerts.Alert) (string, string) {
 	}
 
 	switch a.Signal {
+	case "first_exploration":
+		return "First link followed", "This client followed a link in the journey for the first time."
 	case "first_touch":
 		if a.Event.Kind == "method_not_allowed" {
 			return "Decoy method rejected", fmt.Sprintf("The client attempted %s on a decoy (HTTP %d).", clean(a.Event.Method, 16), a.Event.Status)
@@ -145,7 +147,7 @@ func describe(a alerts.Alert) (string, string) {
 	case "broad_discovery":
 		return "Broad discovery", observed("visited " + quantity(m.Count, "distinct entry route"))
 	case "repeated_discovery":
-		return "Repeated discovery", observed("started " + quantity(m.Count, "journey"))
+		return "Repeated discovery", observed("made " + quantity(m.Count, "entry attempt"))
 	case "sustained_exploration":
 		return "Sustained exploration", observed("reached a depth of " + quantity(m.Count, "link"))
 	case "repeated_traversal":
@@ -172,7 +174,7 @@ func describe(a alerts.Alert) (string, string) {
 	case "deep":
 		return "Deep exploration", "A request reached a journey depth of " + quantity(a.Event.Depth, "link") + "."
 	case "traffic":
-		return "Sustained traffic", fmt.Sprintf("Utgard observed %s over %s.", quantity(a.Count, "event"), duration(a.Window))
+		return "Sustained traffic", fmt.Sprintf("Utgard observed %s over %s.", quantity(a.Count, "request"), duration(a.Window))
 	case "budget":
 		return "Resource budget exhausted", fmt.Sprintf("Utgard rejected %s over %s due to %s.", quantity(a.Count, "request"), duration(a.Window), clean(a.Reason, 64))
 	case "failure":

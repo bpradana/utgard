@@ -1,6 +1,8 @@
 package redis
 
 import (
+	"context"
+	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -153,5 +155,26 @@ func TestReferences(t *testing.T) {
 		if srv.Exists(key) {
 			t.Fatal(key)
 		}
+	}
+}
+
+func TestStalledConnectionDeadline(t *testing.T) {
+	client, server := net.Pipe()
+	defer func() { _ = server.Close() }()
+
+	c := redis.NewClient(&redis.Options{
+		Dialer:                func(context.Context, string, string) (net.Conn, error) { return client, nil },
+		ContextTimeoutEnabled: true, MaxRetries: -1, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second,
+	})
+	defer func() { _ = c.Close() }()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+
+	_, err := (Store{c}).Lookup(ctx, "key")
+	if err == nil || time.Since(start) > time.Second {
+		t.Fatal("stalled Redis did not honor deadline", err)
 	}
 }

@@ -5,8 +5,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"reflect"
+	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	hp "github.com/bpradana/utgard"
@@ -84,27 +85,25 @@ type (
 
 	// Engine is an asynchronous observer. Call Start once and Close during shutdown.
 	Engine struct {
-		cfg              Config
-		prefix           string
-		loc              *time.Location
-		local            Store
-		events           chan pending
-		criticalEvents   chan pending
-		criticalQueue    chan Alert
-		queue            chan Alert
-		stop             chan struct{}
-		done             chan struct{}
-		once             sync.Once
-		closeOnce        sync.Once
-		cancel           context.CancelFunc
-		fallbackUntil    time.Time
-		lastMinute       int64
-		lastBudget       int64
-		matched          atomic.Int64
-		rate             atomic.Int64
-		concurrent       atomic.Int64
-		clientRate       atomic.Int64
-		clientConcurrent atomic.Int64
+		cfg            Config
+		prefix         string
+		loc            *time.Location
+		local          Store
+		events         chan pending
+		criticalEvents chan pending
+		criticalQueue  chan Alert
+		queue          chan Alert
+		stop           chan struct{}
+		done           chan struct{}
+		once           sync.Once
+		closeOnce      sync.Once
+		cancel         context.CancelFunc
+		fallbackUntil  time.Time
+		lastMinute     int64
+		lastBudget     int64
+		destinations   []string
+		countMu        sync.Mutex
+		counts         map[bucket]int64
 	}
 )
 
@@ -156,7 +155,17 @@ func New(c Config) (*Engine, error) {
 		return nil, errors.New("invalid alert policy or missing notifier")
 	}
 
+	destinations := make([]string, len(c.Notifiers))
+	for i, n := range c.Notifiers {
+		destinations[i] = destination(n)
+		if strings.TrimSpace(destinations[i]) == "" {
+			return nil, errors.New("invalid notifier or empty destination")
+		}
+	}
+
 	return &Engine{
+		destinations:   destinations,
+		counts:         make(map[bucket]int64),
 		cfg:            c,
 		loc:            loc,
 		prefix:         fmt.Sprintf("utgard:alerts:%q:%q:", c.Service, c.Environment),
@@ -170,27 +179,33 @@ func New(c Config) (*Engine, error) {
 	}, nil
 }
 
+// Resolve once at startup. Destination is supplied by the host.
+func destination(n Notifier) (key string) {
+	defer func() { _ = recover() }()
+
+	v := reflect.ValueOf(n)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+		if v.IsNil() {
+			return ""
+		}
+	}
+
+	return n.Destination()
+}
+
 func (e *Engine) metric(kind string, d time.Duration) {
 	if e.cfg.Metric != nil {
+		defer func() { _ = recover() }()
+
 		e.cfg.Metric(kind, d)
 	}
 }
 
 // Observe never waits for storage or a network operation.
 func (e *Engine) Observe(_ context.Context, v hp.Event) {
-	e.matched.Add(1)
-
-	if v.Kind == "rate_limited" {
-		switch v.BudgetReason {
-		case "client_rate":
-			e.clientRate.Add(1)
-		case "client_concurrency":
-			e.clientConcurrent.Add(1)
-		case "concurrency":
-			e.concurrent.Add(1)
-		default:
-			e.rate.Add(1)
-		}
+	if v.Status != 0 {
+		e.count(v)
 	}
 
 	rejectedEntry := v.Kind == "method_not_allowed" && v.Route != "" && v.Method != "OPTIONS"
@@ -235,6 +250,16 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 		e.enqueue(pending{a, key, ttl})
 	}
 
+	// A shared link may be the first step this client has ever taken.
+	if v.Method == "GET" && v.Status == 200 && v.Depth > 0 && v.Journey != "" {
+		ttl := 24 * time.Hour
+		if !v.JourneyExpires.IsZero() {
+			ttl = max(time.Second, time.Until(v.JourneyExpires))
+		}
+
+		notify("first_exploration", "exploration", "follow:"+client+":"+v.Journey, ttl)
+	}
+
 	switch {
 	case v.Kind == "discovery" && v.Status == 200, rejectedEntry:
 		notify("first_touch", "discovery", "client:"+client, p.DiscoveryCooldown)
@@ -254,7 +279,7 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 
 	for _, sig := range signals {
 		switch sig {
-		case "first_touch", "deep_exploration", "honeytoken_used", "cross_client_credential":
+		case "first_touch", "first_exploration", "deep_exploration", "honeytoken_used", "cross_client_credential":
 			continue
 		}
 
@@ -325,7 +350,7 @@ func (e *Engine) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		select {
 		case now := <-tick.C:
-			e.persist(ctx, now)
+			e.persist(ctx)
 			e.flush(ctx, now)
 
 			continue
@@ -343,10 +368,10 @@ func (e *Engine) run(ctx context.Context) {
 		case v := <-e.events:
 			e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
 		case now := <-tick.C:
-			e.persist(ctx, now)
+			e.persist(ctx)
 			e.flush(ctx, now)
 		case <-e.stop:
-			e.persist(ctx, time.Now())
+			e.persist(ctx)
 
 			for _, q := range []chan pending{e.criticalEvents, e.events} {
 				for len(q) > 0 && ctx.Err() == nil {
@@ -360,10 +385,19 @@ func (e *Engine) run(ctx context.Context) {
 	}
 }
 
+// Keep long-lived follow cooldowns out of the shared pool used by critical alerts.
+func (e *Engine) counterStore(store Store, key string) Store {
+	if m, ok := store.(*memory); ok && m != nil && m.follows != nil && strings.HasPrefix(key, e.prefix+"sent:follow:") {
+		return m.follows
+	}
+
+	return store
+}
+
 func (e *Engine) add(ctx context.Context, key string, n int64, ttl time.Duration) int64 {
 	if time.Now().After(e.fallbackUntil) {
 		sub, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-		result, err := e.cfg.Store.Add(sub, key, n, ttl)
+		result, err := safeAdd(sub, e.counterStore(e.cfg.Store, key), key, n, ttl)
 
 		cancel()
 
@@ -375,23 +409,74 @@ func (e *Engine) add(ctx context.Context, key string, n int64, ttl time.Duration
 	}
 
 	e.metric("degraded", 0)
-	result, _ := e.local.Add(ctx, key, n, ttl)
+
+	result, err := e.counterStore(e.local, key).Add(ctx, key, n, ttl)
+	if err != nil {
+		e.metric("store_full", 0)
+	}
 
 	return result
 }
 
-// Coalesce counters on each replica to bound Redis traffic even during floods.
-func (e *Engine) persist(ctx context.Context, now time.Time) {
-	p := e.cfg.Policy
+func safeAdd(ctx context.Context, s Store, key string, n int64, ttl time.Duration) (count int64, err error) {
+	defer func() {
+		if recover() != nil {
+			err = errors.New("alert store failed")
+		}
+	}()
 
-	stamp := now.Add(-125 * time.Millisecond).Unix()
-	if n := e.matched.Swap(0); n > 0 {
-		e.add(ctx, e.prefix+fmt.Sprintf("minute:%d", stamp/60), n, time.Duration(p.TrafficWindows+2)*time.Minute)
+	return s.Add(ctx, key, n, ttl)
+}
+
+type bucket struct {
+	reason string
+	index  int64
+}
+
+// Assign counts before batching so a tick spanning a boundary never moves events.
+func (e *Engine) count(v hp.Event) {
+	at := v.Timestamp
+	if at.IsZero() {
+		at = time.Now()
 	}
 
-	for reason, n := range map[string]int64{"client_rate": e.clientRate.Swap(0), "client_concurrency": e.clientConcurrent.Swap(0), "rate": e.rate.Swap(0), "concurrency": e.concurrent.Swap(0)} {
-		if n > 0 {
-			e.add(ctx, e.prefix+fmt.Sprintf("budget:%s:%d", reason, stamp/int64(p.BudgetWindow.Seconds())), n, 3*p.BudgetWindow)
+	key := bucket{index: at.Unix() / 60}
+
+	e.countMu.Lock()
+	if len(e.counts) >= 512 {
+		e.countMu.Unlock()
+		e.metric("counter_drop", 0)
+
+		return
+	}
+
+	e.counts[key]++
+
+	if v.Kind == "rate_limited" {
+		reason := v.BudgetReason
+		switch reason {
+		case "client_rate", "client_concurrency", "concurrency":
+		default:
+			reason = "rate"
+		}
+
+		e.counts[bucket{reason, at.Unix() / int64(e.cfg.Policy.BudgetWindow/time.Second)}]++
+	}
+	e.countMu.Unlock()
+}
+
+func (e *Engine) persist(ctx context.Context) {
+	p := e.cfg.Policy
+	e.countMu.Lock()
+	counts := e.counts
+	e.counts = make(map[bucket]int64)
+	e.countMu.Unlock()
+
+	for b, n := range counts {
+		if b.reason == "" {
+			e.add(ctx, e.prefix+fmt.Sprintf("minute:%d", b.index), n, time.Duration(p.TrafficWindows+2)*time.Minute)
+		} else {
+			e.add(ctx, e.prefix+fmt.Sprintf("budget:%s:%d", b.reason, b.index), n, 3*p.BudgetWindow)
 		}
 	}
 }
@@ -400,7 +485,7 @@ func (e *Engine) flush(ctx context.Context, now time.Time) {
 	p := e.cfg.Policy
 	// Allow replicas a short grace period to finish processing boundary events.
 	stamp := now.Add(-time.Second).Unix()
-	if minute := stamp / 60; minute > e.lastMinute {
+	for minute := max(e.lastMinute+1, stamp/60-1); minute <= stamp/60 && ctx.Err() == nil; minute++ {
 		e.lastMinute = minute
 
 		var total int64
@@ -420,10 +505,11 @@ func (e *Engine) flush(ctx context.Context, now time.Time) {
 		}
 	}
 
-	if bucket := stamp / int64(p.BudgetWindow.Seconds()); bucket > e.lastBudget {
-		e.lastBudget = bucket
+	current := stamp / int64(p.BudgetWindow/time.Second)
+	for index := max(e.lastBudget+1, current-1); index <= current && ctx.Err() == nil; index++ {
+		e.lastBudget = index
 		for _, reason := range []string{"rate", "concurrency", "client_rate", "client_concurrency"} {
-			key := fmt.Sprintf("budget:%s:%d", reason, bucket-1)
+			key := fmt.Sprintf("budget:%s:%d", reason, index-1)
 			if n := e.add(ctx, e.prefix+key, 0, time.Minute); n > 0 {
 				e.emit(ctx, Alert{Kind: "budget", Severity: High, Guidance: "Inspect rejection reasons and available generation capacity.", Count: n, Reason: reason, Window: p.BudgetWindow}, key, 2*p.BudgetWindow, now)
 			}
@@ -467,7 +553,7 @@ func (e *Engine) emit(ctx context.Context, a Alert, key string, ttl time.Duratio
 func (e *Engine) deliver(ctx context.Context) {
 	defer close(e.done)
 	// This worker has its own store circuit breaker.
-	limiter := Engine{cfg: e.cfg, local: e.local}
+	limiter := Engine{cfg: e.cfg, local: e.local, destinations: e.destinations}
 
 	for ctx.Err() == nil {
 		select {
@@ -497,13 +583,13 @@ func (e *Engine) deliver(ctx context.Context) {
 }
 
 func (e *Engine) send(ctx context.Context, a Alert, now time.Time) {
-	for _, n := range e.cfg.Notifiers {
+	for i, n := range e.cfg.Notifiers {
 		class, limit := "standard", e.cfg.Policy.MaxPerMinute
 		if a.Severity == Critical {
 			class, limit = "critical", e.cfg.Policy.CriticalMaxPerMinute
 		}
 
-		key := fmt.Sprintf("utgard:alerts:destination:%s:%s:%d", class, n.Destination(), now.Unix()/60)
+		key := fmt.Sprintf("utgard:alerts:destination:%s:%s:%d", class, e.destinations[i], now.Unix()/60)
 		if count := e.add(ctx, key, 1, 2*time.Minute); count < 1 || count > limit {
 			e.metric(class+"_limited", 0)
 			continue

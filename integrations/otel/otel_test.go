@@ -20,7 +20,9 @@ func TestSignals(t *testing.T) {
 	ctx, parent := tp.Tracer("test").Start(t.Context(), "parent")
 	defer parent.End()
 
-	New(Config{tp, mp}).Observe(ctx, hp.Event{Timestamp: time.Now(), Kind: "deep_exploration", Depth: 15, Journey: "private"})
+	observer := New(Config{tp, mp})
+	observer.Observe(ctx, hp.Event{Timestamp: time.Now(), Kind: "history_failed"})
+	observer.Observe(ctx, hp.Event{Timestamp: time.Now(), Status: 200, Kind: "deep_exploration", Depth: 15, Journey: "private"})
 
 	spans := recorder.Ended()
 	if len(spans) != 1 || !spans[0].Parent().Equal(parent.SpanContext()) || len(spans[0].Events()) != 1 {

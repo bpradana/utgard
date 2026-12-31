@@ -12,17 +12,31 @@ go get github.com/bpradana/utgard@v0.1.0 github.com/bpradana/utgard/integrations
 
 ## Example
 
-Reuse a host-owned go-redis client.
+Use a host-owned client configured for short request deadlines. For example, start with a dedicated client and adjust these limits to your network and service budget. Enabling context timeouts lets the client apply earlier request deadlines to socket operations. Disable retries to avoid extending outages on the request path. Check dial, pool and socket delays under failure before rollout.
 
 ```go
 package monitoring
 
 import (
+	"time"
+
 	"github.com/bpradana/utgard"
 	"github.com/bpradana/utgard/alerts"
 	shared "github.com/bpradana/utgard/integrations/redis"
 	"github.com/redis/go-redis/v9"
 )
+
+func NewClient(addr string) *redis.Client {
+	return redis.NewClient(&redis.Options{
+		Addr: addr,
+		ContextTimeoutEnabled: true,
+		MaxRetries: -1,
+		DialTimeout: 50*time.Millisecond,
+		ReadTimeout: 75*time.Millisecond,
+		WriteTimeout: 75*time.Millisecond,
+		PoolTimeout: 25*time.Millisecond,
+	})
+}
 
 func Shared(client redis.UniversalClient, cfg *alerts.Config) []utgard.Option {
 	store := shared.Store{Client: client}

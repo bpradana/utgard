@@ -63,10 +63,11 @@ func TestPolicies(t *testing.T) {
 
 	for _, n := range []int{60, 59, 60, 60, 60} {
 		for range n {
-			a.Observe(ctx, hp.Event{Kind: "discovery"})
+			a.Observe(ctx, hp.Event{Kind: "exploration", Timestamp: now, Status: 200})
 		}
 
-		a.persist(ctx, now.Add(time.Second))
+		a.persist(ctx)
+
 		now = now.Add(time.Minute)
 		a.flush(ctx, now.Add(2*time.Second))
 	}
@@ -76,10 +77,11 @@ func TestPolicies(t *testing.T) {
 	}
 
 	for range 2000 {
-		a.Observe(ctx, hp.Event{Kind: "rate_limited", BudgetReason: "rate"})
+		a.Observe(ctx, hp.Event{Kind: "rate_limited", BudgetReason: "rate", Timestamp: now, Status: 429})
 	}
 
-	a.persist(ctx, now.Add(time.Second))
+	a.persist(ctx)
+
 	now = now.Add(5 * time.Minute)
 	a.flush(ctx, now.Add(2*time.Second))
 
@@ -167,7 +169,7 @@ func TestBehaviorCooldown(t *testing.T) {
 	}
 
 	for _, id := range []string{"one", "one", "two"} {
-		a.Observe(t.Context(), hp.Event{Kind: "rate_limited", BudgetReason: "client_concurrency", ClientID: id, Signals: []hp.Signal{"budget_pressure"}})
+		a.Observe(t.Context(), hp.Event{Kind: "rate_limited", Status: 429, Timestamp: time.Unix(6000, 0), BudgetReason: "client_concurrency", ClientID: id, Signals: []hp.Signal{"budget_pressure"}})
 
 		select {
 		case ev := <-a.events:
@@ -177,7 +179,7 @@ func TestBehaviorCooldown(t *testing.T) {
 		}
 	}
 
-	if len(a.queue) != 2 || a.clientConcurrent.Load() != 3 {
+	if len(a.queue) != 2 || a.counts[bucket{"client_concurrency", 20}] != 3 {
 		t.Fatal("wrong deduplication or budget")
 	}
 }
@@ -318,5 +320,152 @@ func TestRejectedEntry(t *testing.T) {
 
 	if err := e.Close(t.Context()); err != nil || sink.calls.Load() != 1 {
 		t.Fatal(sink.calls.Load(), err)
+	}
+}
+
+func TestFirstExploration(t *testing.T) {
+	now := time.Now()
+	store := NewMemoryStore().(*memory)
+	store.now = func() time.Time { return now }
+	cfg := Config{Store: store, Notifiers: []Notifier{&fake{}}}
+
+	a, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, _ := New(cfg)
+	v := hp.Event{Kind: "exploration", Journey: "journey", ClientRef: "A", Depth: 1, Method: "HEAD", Status: 200, JourneyExpires: now.Add(2 * time.Hour)}
+	a.evaluate(t.Context(), v, now)
+	v.Method = "GET"
+	v.Status = 404
+	a.evaluate(t.Context(), v, now)
+
+	if len(a.queue) != 0 {
+		t.Fatal("unsuccessful follow")
+	}
+
+	v.Status = 200
+	a.evaluate(t.Context(), v, now)
+
+	if len(a.queue) != 1 {
+		t.Fatal("missing first follow")
+	}
+
+	first := <-a.queue
+	if first.Signal != "first_exploration" || first.Severity != Warning || first.Kind != "exploration" {
+		t.Fatal(first)
+	}
+
+	now = now.Add(time.Hour)
+	b.evaluate(t.Context(), v, now)
+
+	if len(b.queue) != 0 {
+		t.Fatal("repeated follow")
+	}
+
+	v.Depth = 10
+	v.Kind = "deep_exploration"
+	b.evaluate(t.Context(), v, now)
+
+	if len(b.queue) != 1 || (<-b.queue).Signal != "deep_exploration" {
+		t.Fatal("missing milestone")
+	}
+
+	v.ClientRef = "B"
+	b.evaluate(t.Context(), v, now)
+
+	if len(b.queue) != 1 || (<-b.queue).Signal != "first_exploration" {
+		t.Fatal("shared link")
+	}
+}
+
+type broken struct{}
+
+func (broken) Destination() string                                              { panic("broken") }
+func (broken) Send(context.Context, Alert) error                                { panic("broken") }
+func (broken) Add(context.Context, string, int64, time.Duration) (int64, error) { panic("broken") }
+
+func TestBadCallbacks(t *testing.T) {
+	for _, n := range []Notifier{nil, (*fake)(nil), broken{}} {
+		if _, err := New(Config{Notifiers: []Notifier{n}}); err == nil {
+			t.Fatal("bad notifier")
+		}
+	}
+
+	sink := new(fake)
+
+	e, err := New(Config{Notifiers: []Notifier{sink}, Store: broken{}, Metric: func(string, time.Duration) { panic("broken") }})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.Observe(t.Context(), hp.Event{Kind: "discovery", Status: 200})
+
+	if err = e.Close(t.Context()); err != nil || sink.calls.Load() != 1 {
+		t.Fatal(err, sink.calls.Load())
+	}
+}
+
+func TestBoundaryAggregation(t *testing.T) {
+	p := DefaultPolicy()
+	p.BudgetWindow = time.Minute
+	now := time.Unix(18000, 0)
+
+	e, err := New(Config{Notifiers: []Notifier{new(fake)}, Policy: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.lastBudget = now.Unix()/60 - 1
+	for _, offset := range []int{-1, 0, 1} {
+		e.Observe(t.Context(), hp.Event{Kind: "rate_limited", Timestamp: now.Add(time.Duration(offset) * time.Millisecond), Status: 429})
+	}
+
+	e.persist(t.Context())
+	e.flush(t.Context(), now.Add(61*time.Second))
+
+	if len(e.queue) != 2 || (<-e.queue).Count != 1 || (<-e.queue).Count != 2 {
+		t.Fatal("miscounted boundary")
+	}
+}
+
+func TestFixedExpiry(t *testing.T) {
+	now := time.Unix(20000, 0)
+	m := NewMemoryStore().(*memory)
+	m.now = func() time.Time { return now }
+
+	for _, key := range []string{"old", "young", "other"} {
+		ttl := time.Minute
+		if key == "young" {
+			ttl = time.Second
+		}
+
+		if _, err := m.Add(t.Context(), key, 1, ttl); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := m.Add(t.Context(), "young", 1, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+
+	now = now.Add(time.Second)
+	if n, err := m.Add(t.Context(), "young", 0, 0); err != nil || n != 0 || len(m.entries) != 2 {
+		t.Fatal(n, err, len(m.entries))
+	}
+}
+
+func TestFollowCapacityIsolation(t *testing.T) {
+	e, err := New(Config{Notifiers: []Notifier{new(fake)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.evaluate(t.Context(), hp.Event{Kind: "exploration", Journey: "one", ClientRef: "a", Depth: 1, Method: "GET", Status: 200}, time.Now())
+
+	m := e.cfg.Store.(*memory)
+	if len(m.follows.entries) != 1 || len(m.entries) != 0 {
+		t.Fatal("follow consumes critical alert capacity")
 	}
 }

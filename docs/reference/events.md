@@ -22,6 +22,8 @@
 
 Decoy events carry method, status, duration and bytes. Some failures occur before scenario or journey selection. Token and storage events may lack HTTP fields. A zero status on such an event is not an HTTP response.
 
+The alerts worker can send `first_exploration` even when `Event.Signals` is empty. This notification tracks the first successful GET continuation per client and journey. `JourneyExpires` gives the journey deadline when available.
+
 Use `Journey`, `Step`, `Parent` and `Edge` to [trace a path](../investigations/reconstructing-journeys.md). Use `ClientID` for host identity. Avoid per-client metric labels. [Choose an observer](../observability.md).
 
 ## Evidence at detection time

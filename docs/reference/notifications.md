@@ -40,6 +40,7 @@ Examples use default thresholds. Client totals cover 15 minutes even when the tr
 | Signal | Priority | Example evidence | First check |
 |---|---|---|---|
 | first_touch | 🔵 Info | One entry attempt except OPTIONS | Known scanners and internal tools |
+| first_exploration | 🟡 Warning | First successful GET continuation for this client and journey | Match the parent step and check the destination |
 | broad_discovery | 🟡 Warning | Three entry routes within five minutes | Inventory scan schedule |
 | repeated_discovery | 🟡 Warning | Five entry attempts within five minutes | Retry timing |
 | sustained_exploration | 🟡 Warning | Depth three | First links followed |
@@ -53,7 +54,7 @@ Examples use default thresholds. Client totals cover 15 minutes even when the tr
 | honeytoken_used | 🔴 Critical | One synthetic credential submitted | Issuing journey |
 | cross_client_credential | 🔴 Critical | Issuer and submitter references differ | Both histories and recent identity changes |
 
-Discovery and deep alerts use their own [notification rules](../operations/alerting.md). A deep alert reports the triggering journey's depth and configured alert threshold. Operational traffic summaries default to Warning. Budget summaries and rendering failures default to High.
+Discovery, first exploration and deep alerts use their own [notification rules](../operations/alerting.md). A deep alert reports the triggering journey's depth and configured alert threshold. Operational traffic summaries default to Warning. Budget summaries and rendering failures default to High.
 
 ## When a credential changes hands
 

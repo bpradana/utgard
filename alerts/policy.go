@@ -25,9 +25,10 @@ type rule struct {
 }
 
 var rules = map[hp.Signal]rule{
+	"first_exploration":       {Warning, "Review the first link followed by this client in the journey."},
 	"first_touch":             {Info, "Check whether a known scanner or internal tool visited this entry."},
 	"broad_discovery":         {Warning, "Compare the entry paths with your inventory scanner's schedule."},
-	"repeated_discovery":      {Warning, "Check the spacing of new journeys for refreshes or automated retries."},
+	"repeated_discovery":      {Warning, "Check the spacing of entry attempts for refreshes or automated retries."},
 	"sustained_exploration":   {Warning, "Trace the links followed after the first discovery."},
 	"repeated_traversal":      {Warning, "Compare repeated steps with browser backtracking or retries."},
 	"invalid_references":      {Warning, "Check recent key rotations and route changes before investigating malformed links."},

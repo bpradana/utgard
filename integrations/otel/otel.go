@@ -30,6 +30,7 @@ func New(c Config) hp.Observer {
 
 	t := c.TracerProvider.Tracer("utgard")
 	m := c.MeterProvider.Meter("utgard")
+	aux, _ := m.Int64Counter("utgard.auxiliary.events")
 	count, _ := m.Int64Counter("utgard.requests")
 	cont, _ := m.Int64Counter("utgard.continuations")
 	reject, _ := m.Int64Counter("utgard.rejections")
@@ -37,6 +38,13 @@ func New(c Config) hp.Observer {
 	size, _ := m.Int64Histogram("utgard.response.size", metric.WithUnit("By"))
 
 	return hp.ObserverFunc(func(ctx context.Context, v hp.Event) {
+		if v.Status == 0 {
+			aux.Add(ctx, 1, metric.WithAttributes(attribute.String("utgard.event", v.Kind)))
+			trace.SpanFromContext(ctx).AddEvent("utgard."+v.Kind, trace.WithTimestamp(v.Timestamp))
+
+			return
+		}
+
 		method := v.Method
 		switch method {
 		case "GET", "HEAD", "POST", "PUT", "OPTIONS", "PATCH", "DELETE", "CONNECT", "TRACE":
