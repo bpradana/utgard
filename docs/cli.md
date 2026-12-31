@@ -14,6 +14,8 @@
 | `utgard serve --scenario messaging` | Local preview on [127.0.0.1:9080](http://127.0.0.1:9080/api/admin). Stop with Ctrl-C. |
 | `utgard completion zsh` | Completion script on stdout. Also supports bash (default), fish and powershell. |
 
+Add `--observe` to `serve` for JSON events, local alerts and delivery diagnostics on stdout. Startup warnings go to stderr. [Try two clients](getting-started.md#observe-two-clients) without external credentials. Ctrl-C shuts down the server and drains queued alerts with a deadline.
+
 Serve always uses fresh random keys and rejects a seed. Preview links belong to a separate in-memory store. Use the running server's own links.
 
 ## Build and check scenarios
@@ -32,7 +34,7 @@ Run file examples from the checkout root.
 | `utgard simulate --catalog --scenario messaging --steps 100` | Start at a temporary route per selected scenario |
 | `utgard benchmark --scenario messaging --steps 100` | Report bytes and elapsed time for in-memory generation per scenario |
 
-The walker restarts every 20 steps and varies link choices. It does not exercise HTTP transport. `--steps` accepts 1 through 1,000,000, default 100 per entry. Preview always stops after one record per scenario. A fixed seed reuses a journey ID, so seeded simulations cannot measure distinct visitors.
+The walker varies link choices and restarts at the entry when a finite collection runs out of links. Adaptive simulation also restarts every 20 steps. It does not exercise HTTP transport. `--steps` accepts 1 through 1,000,000, default 100 per entry. Preview always stops after one record per scenario. A fixed seed reuses a journey ID, so seeded simulations cannot measure distinct visitors.
 
 ## Choose inputs
 

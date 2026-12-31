@@ -15,7 +15,7 @@ In your application module, run `go get github.com/bpradana/utgard@v0.1.0`. To i
 From the root of an Utgard checkout, with Go 1.25 or later, run this in a POSIX shell.
 
 ```sh
-GOWORK=off go run ./cmd/utgard serve --scenario messaging
+GOWORK=off go run ./cmd/utgard serve --scenario messaging --observe
 ```
 
 Open [the conversation](http://127.0.0.1:9080/api/admin) in a browser. Select **messages**, then **parent**. Check the conversation ID. You're back at the same conversation.
@@ -33,11 +33,13 @@ Prefer JSON? In another terminal, run `curl -s http://127.0.0.1:9080/api/admin`.
 }
 ```
 
-Use links from your own response. Stop the server with Ctrl-C. Restarting it gives the demo a new encryption key.
+Use links from your own response.
 
 ## See what the visitor did
 
-The demo shows the visitor's side. In your own service, attach an **observer** to see events. Opening the conversation produces a `discovery` event at depth 0. Following **messages** produces an `exploration` event at depth 1. Both share a journey ID.
+With `--observe`, watch the server terminal for JSON events and local alerts. Expect `first_touch` when you open the conversation and `first_exploration` when you follow **messages**. [Try two clients](docs/getting-started.md#observe-two-clients) on the same journey. When you finish, stop the server with Ctrl-C. Restarting it gives the demo a new encryption key.
+
+In your own service, attach an **observer** to see events. Opening the conversation produces a `discovery` event at depth 0. Following **messages** produces an `exploration` event at depth 1. Both share a journey ID.
 
 Here's a complete wrapper for a Go HTTP handler. [Install the module](docs/installation.md) first. Reserve `/api/legacy` and everything under `/api/v0/resources/` for this example.
 

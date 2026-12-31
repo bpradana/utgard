@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -122,6 +121,7 @@ func completion(c *cobra.Command, args []string) error {
 }
 
 type options struct {
+	observe      bool
 	shape        string
 	industry     string
 	deep         bool
@@ -150,6 +150,10 @@ func scenarioCommand(use, short string) *cobra.Command {
 	f := c.Flags()
 	f.StringVar(&o.shape, "shape", "classic", "response profile: auto, classic, data or result")
 	f.StringVar(&o.industry, "profile", "", "business profile")
+
+	if c.Name() == "serve" {
+		f.BoolVar(&o.observe, "observe", false, "emit local JSON events and alerts, and accept X-Demo-Client: alice or bob")
+	}
 
 	if c.Name() == "simulate" {
 		f.BoolVar(&o.adaptive, "adaptive", false, "enable per-client feedback")
@@ -203,10 +207,6 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 		opts = append(opts, hp.WithWarningHandler(nil))
 	}
 
-	if o.profile != "" {
-		opts = append(opts, hp.WithOrganizationFS(os.DirFS(filepath.Dir(o.profile)), filepath.Base(o.profile)))
-	}
-
 	if o.at != "" {
 		at, err := time.Parse(time.DateOnly, o.at)
 		if err != nil {
@@ -239,6 +239,14 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 
 		key := sha256.Sum256([]byte(o.seed))
 		opts = append(opts, hp.WithSecret(string(key[:])), hp.WithPreviewSeed(o.seed))
+	}
+
+	if o.profile != "" {
+		opts = append(opts, hp.WithOrganizationFS(os.DirFS(filepath.Dir(o.profile)), filepath.Base(o.profile)))
+	}
+
+	if cmd == "serve" {
+		return serve(c.Context(), c.OutOrStdout(), opts, o.observe)
 	}
 
 	e, err := hp.New(opts...)
@@ -293,10 +301,12 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 		show(e.Routes())
 	case "graph":
 		show(e.Graph())
-	case "serve":
-		srv := http.Server{Addr: "127.0.0.1:9080", Handler: e, ReadHeaderTimeout: 5 * time.Second}
-		return srv.ListenAndServe()
 	case "preview", "simulate", "benchmark":
+		if o.profile != "" {
+			// Reuse the resolved profile even when its source can only be read once.
+			opts[len(opts)-1] = hp.WithOrganization(e.Organization())
+		}
+
 		return o.walk(c, opts, e)
 	}
 
@@ -388,7 +398,8 @@ func (o *options) walk(c *cobra.Command, opts []hp.Option, engine *hp.Engine) er
 
 			p = nextLink(r.Links, i)
 			if p == "" {
-				return fmt.Errorf("%s step %d: missing continuation", name, i)
+				// A finite collection can end without any remaining links.
+				p = "/api/" + name
 			}
 		}
 
@@ -412,7 +423,7 @@ func nextLink(links map[string]string, step int) string {
 		return links["related"]
 	}
 
-	if step%2 == 1 {
+	if step%2 == 1 || links["next"] == "" {
 		for _, key := range slices.Sorted(maps.Keys(links)) {
 			if key != "next" {
 				return links[key]

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Run `utgard serve --scenario messaging --observe` to [observe two local visitors](docs/getting-started.md#observe-two-clients) with JSON events and console notifications.
+- The alerts worker now sends `first_exploration` at Warning on the first successful GET continuation per client and journey. Review explicit signal lists before upgrading. Keep deep exploration as a separate milestone.
+- Check for a missing `next` link at the end of finite collections.
+
+- Review active journeys before upgrading. Changed scenario revisions can invalidate old links. Historical activity now follows the organization's business calendar.
+- Custom JSON and text renderers take precedence in every profile. Accept negotiation supports repeated fields, quality weights and wildcards.
+- Local history appends no longer copy every retained record. Replay uses prior activity when classifying revisits. Dropped history marks measurements incomplete.
+- Update the development toolchain to Go 1.27.5 and the Fiber compression dependencies to Brotli 1.2.7 and Compress 1.20.2.
+
 ## v0.1.0
 
 ### Serving fictional APIs
