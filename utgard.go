@@ -38,6 +38,9 @@ type (
 
 // Event reports the outcome of a matched request without raw request data.
 type Event struct {
+	ClientRef string
+	Behavior  Behavior
+
 	Step        string
 	Parent      string
 	EntityRef   string

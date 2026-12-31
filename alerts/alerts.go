@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sync"
@@ -13,25 +14,41 @@ import (
 
 // Policy controls thresholds and fixed cooldowns.
 type Policy struct {
-	DiscoveryCooldown time.Duration
-	Depth             uint64
-	TrafficThreshold  int64
-	TrafficWindows    int
-	DepthCooldown     time.Duration
-	TrafficCooldown   time.Duration
-	BudgetWindow      time.Duration
-	FailureCooldown   time.Duration
-	MaxPerMinute      int64
+	DiscoveryCooldown    time.Duration
+	Depth                uint64
+	TrafficThreshold     int64
+	TrafficWindows       int
+	DepthCooldown        time.Duration
+	TrafficCooldown      time.Duration
+	BudgetWindow         time.Duration
+	FailureCooldown      time.Duration
+	MaxPerMinute         int64
+	CriticalMaxPerMinute int64
 }
 
 // DefaultPolicy returns conservative per-service defaults.
 func DefaultPolicy() Policy {
-	return Policy{15 * time.Minute, 10, 60, 3, 30 * time.Minute, 15 * time.Minute, 5 * time.Minute, 10 * time.Minute, 10}
+	return Policy{
+		DiscoveryCooldown:    15 * time.Minute,
+		Depth:                10,
+		TrafficThreshold:     60,
+		TrafficWindows:       3,
+		DepthCooldown:        30 * time.Minute,
+		TrafficCooldown:      15 * time.Minute,
+		BudgetWindow:         5 * time.Minute,
+		FailureCooldown:      10 * time.Minute,
+		MaxPerMinute:         10,
+		CriticalMaxPerMinute: 5,
+	}
 }
 
 // Alert is a single notification or completed-window summary.
 type (
 	Alert struct {
+		Signal      hp.Signal
+		Severity    Severity
+		Evidence    hp.Evidence
+		Guidance    string
 		Service     string
 		Environment string
 		Kind        string
@@ -50,14 +67,19 @@ type (
 
 	// Config selects storage, notification sinks and optional delivery metrics.
 	Config struct {
-		Service     string
-		Environment string
-		Timezone    string
-		Policy      Policy
-		Store       Store
-		Notifiers   []Notifier
-		QueueSize   int
-		Metric      func(string, time.Duration)
+		MinSeverity       Severity
+		AllowedSignals    []hp.Signal
+		DisabledSignals   []hp.Signal
+		SeverityOverrides map[hp.Signal]Severity
+		CriticalQueueSize int
+		Service           string
+		Environment       string
+		Timezone          string
+		Policy            Policy
+		Store             Store
+		Notifiers         []Notifier
+		QueueSize         int
+		Metric            func(string, time.Duration)
 	}
 
 	// Engine is an asynchronous observer. Call Start once and Close during shutdown.
@@ -66,7 +88,9 @@ type (
 		prefix           string
 		loc              *time.Location
 		local            Store
-		events           chan hp.Event
+		events           chan pending
+		criticalEvents   chan pending
+		criticalQueue    chan Alert
 		queue            chan Alert
 		stop             chan struct{}
 		done             chan struct{}
@@ -94,6 +118,22 @@ func New(c Config) (*Engine, error) {
 		c.Policy.DiscoveryCooldown = 15 * time.Minute
 	}
 
+	if err := c.validateFilters(); err != nil {
+		return nil, err
+	}
+
+	if c.CriticalQueueSize == 0 {
+		c.CriticalQueueSize = 32
+	}
+
+	if c.Policy.CriticalMaxPerMinute == 0 {
+		c.Policy.CriticalMaxPerMinute = DefaultPolicy().CriticalMaxPerMinute
+	}
+
+	if c.CriticalQueueSize < 1 || c.CriticalQueueSize > 65536 || c.Policy.CriticalMaxPerMinute < 1 {
+		return nil, errors.New("invalid critical alert limits")
+	}
+
 	p := c.Policy
 	if c.QueueSize == 0 {
 		c.QueueSize = 256
@@ -116,7 +156,18 @@ func New(c Config) (*Engine, error) {
 		return nil, errors.New("invalid alert policy or missing notifier")
 	}
 
-	return &Engine{cfg: c, loc: loc, prefix: fmt.Sprintf("utgard:alerts:%q:%q:", c.Service, c.Environment), local: NewMemoryStore(), events: make(chan hp.Event, c.QueueSize), queue: make(chan Alert, c.QueueSize), stop: make(chan struct{}), done: make(chan struct{})}, nil
+	return &Engine{
+		cfg:            c,
+		loc:            loc,
+		prefix:         fmt.Sprintf("utgard:alerts:%q:%q:", c.Service, c.Environment),
+		local:          NewMemoryStore(),
+		events:         make(chan pending, c.QueueSize),
+		criticalEvents: make(chan pending, c.CriticalQueueSize),
+		criticalQueue:  make(chan Alert, c.CriticalQueueSize),
+		queue:          make(chan Alert, c.QueueSize),
+		stop:           make(chan struct{}),
+		done:           make(chan struct{}),
+	}, nil
 }
 
 func (e *Engine) metric(kind string, d time.Duration) {
@@ -140,20 +191,97 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 		default:
 			e.rate.Add(1)
 		}
-
-		if len(v.Signals) == 0 {
-			return
-		}
 	}
 
-	if len(v.Signals) == 0 && v.Kind != "honeytoken_used" && (v.Kind != "discovery" || v.Status != 200) && v.Kind != "render_failed" && (v.Depth < e.cfg.Policy.Depth || v.Status != 200 || v.Journey == "") {
+	signals := v.Signals
+
+	client := v.ClientRef
+	if client == "" && v.ClientID != "" {
+		client = fmt.Sprintf("%x", sha256.Sum256([]byte(v.ClientID)))
+	}
+	// Only derived references and scalar measurements cross the queue boundary.
+	measurements := v.Behavior.Evidence
+	v.Behavior.Evidence = nil
+	v.ClientID, v.UserAgent, v.Route = "", "", ""
+	v.Signals, v.Offered = nil, nil
+	p := e.cfg.Policy
+
+	notify := func(sig hp.Signal, kind, key string, ttl time.Duration) {
+		r, enabled := e.cfg.classify(sig)
+		if !enabled {
+			e.metric("filtered", 0)
+			return
+		}
+
+		a := Alert{Kind: kind, Signal: sig, Severity: r.level, Guidance: r.step, Event: v}
+		if kind == "behavior" {
+			a.Reason = string(sig)
+		}
+
+		for _, m := range measurements {
+			if m.Signal == sig {
+				m.Journeys = nil
+				a.Evidence = m
+
+				break
+			}
+		}
+
+		if kind == "deep" {
+			a.Evidence = hp.Evidence{Signal: sig, Count: v.Depth, Threshold: p.Depth}
+		}
+
+		e.enqueue(pending{a, key, ttl})
+	}
+
+	switch {
+	case v.Kind == "discovery" && v.Status == 200:
+		notify("first_touch", "discovery", "client:"+client, p.DiscoveryCooldown)
+	case v.Kind == "honeytoken_used":
+		sig := hp.Signal("honeytoken_used")
+		if _, enabled := e.cfg.classify("cross_client_credential"); v.CrossClient && enabled {
+			sig = "cross_client_credential"
+		}
+
+		notify(sig, v.Kind, string(sig)+":"+v.Journey+":"+client, p.DiscoveryCooldown)
+	case v.Kind == "render_failed":
+		a := Alert{Kind: "failure", Severity: High, Guidance: "Check the renderer, response size and recent scenario changes.", Reason: fmt.Sprintf("HTTP %d", v.Status), Event: v}
+		e.enqueue(pending{a, fmt.Sprintf("error:%d:%s:%s", v.Status, v.Scenario, v.Resource), p.FailureCooldown})
+	case v.Depth >= p.Depth && v.Status == 200 && v.Journey != "":
+		notify("deep_exploration", "deep", "journey:"+v.Journey, p.DepthCooldown)
+	}
+
+	for _, sig := range signals {
+		switch sig {
+		case "first_touch", "deep_exploration", "honeytoken_used", "cross_client_credential":
+			continue
+		}
+
+		notify(sig, "behavior", "behavior:"+string(sig)+":"+client, p.DiscoveryCooldown)
+	}
+}
+
+type pending struct {
+	alert Alert
+	key   string
+	ttl   time.Duration
+}
+
+func (e *Engine) enqueue(item pending) {
+	if item.alert.Severity < e.cfg.MinSeverity {
+		e.metric("filtered", 0)
 		return
 	}
 
+	q, drop := e.events, "event_drop"
+	if item.alert.Severity == Critical {
+		q, drop = e.criticalEvents, "critical_event_drop"
+	}
+
 	select {
-	case e.events <- v:
+	case q <- item:
 	default:
-		e.metric("event_drop", 0)
+		e.metric(drop, 0)
 	}
 }
 
@@ -188,24 +316,42 @@ func (e *Engine) Close(ctx context.Context) error {
 
 func (e *Engine) run(ctx context.Context) {
 	defer close(e.queue)
+	// Closing the standard queue also signals completion of critical production.
 
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
 
-	for {
+	for ctx.Err() == nil {
 		select {
+		case now := <-tick.C:
+			e.persist(ctx, now)
+			e.flush(ctx, now)
+
+			continue
+		case v := <-e.criticalEvents:
+			e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
+			continue
+		default:
+		}
+
+		select {
+		case v := <-e.criticalEvents:
+			e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
 		case <-ctx.Done():
 			return
 		case v := <-e.events:
-			e.evaluate(ctx, v, time.Now())
+			e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
 		case now := <-tick.C:
 			e.persist(ctx, now)
 			e.flush(ctx, now)
 		case <-e.stop:
 			e.persist(ctx, time.Now())
 
-			for len(e.events) > 0 && ctx.Err() == nil {
-				e.evaluate(ctx, <-e.events, time.Now())
+			for _, q := range []chan pending{e.criticalEvents, e.events} {
+				for len(q) > 0 && ctx.Err() == nil {
+					v := <-q
+					e.emit(ctx, v.alert, v.key, v.ttl, time.Now())
+				}
 			}
 
 			return
@@ -249,30 +395,6 @@ func (e *Engine) persist(ctx context.Context, now time.Time) {
 	}
 }
 
-func (e *Engine) evaluate(ctx context.Context, v hp.Event, now time.Time) {
-	p := e.cfg.Policy
-
-	for _, sig := range v.Signals {
-		switch sig {
-		case "first_touch", "honeytoken_used", "deep_exploration":
-			continue
-		}
-
-		e.emit(ctx, Alert{Kind: "behavior", Reason: string(sig), Event: v}, "behavior:"+string(sig)+":"+v.ClientID, p.DiscoveryCooldown, now)
-	}
-
-	switch {
-	case v.Kind == "discovery" && v.Status == 200:
-		e.emit(ctx, Alert{Kind: "discovery", Event: v}, "client:"+v.ClientID, p.DiscoveryCooldown, now)
-	case v.Kind == "honeytoken_used":
-		e.emit(ctx, Alert{Kind: v.Kind, Event: v}, "token:"+v.Journey+":"+v.ClientID, p.DiscoveryCooldown, now)
-	case v.Kind == "render_failed":
-		e.emit(ctx, Alert{Kind: "failure", Reason: fmt.Sprintf("HTTP %d", v.Status), Event: v}, fmt.Sprintf("error:%d:%s:%s", v.Status, v.Scenario, v.Resource), p.FailureCooldown, now)
-	case v.Depth >= p.Depth && v.Journey != "" && v.Status == 200:
-		e.emit(ctx, Alert{Kind: "deep", Event: v}, "journey:"+v.Journey, p.DepthCooldown, now)
-	}
-}
-
 func (e *Engine) flush(ctx context.Context, now time.Time) {
 	p := e.cfg.Policy
 	// Allow replicas a short grace period to finish processing boundary events.
@@ -293,7 +415,7 @@ func (e *Engine) flush(ctx context.Context, now time.Time) {
 		}
 
 		if total > 0 {
-			e.emit(ctx, Alert{Kind: "traffic", Count: total, Window: time.Duration(p.TrafficWindows) * time.Minute}, "traffic", p.TrafficCooldown, now)
+			e.emit(ctx, Alert{Kind: "traffic", Severity: Warning, Guidance: "Compare traffic with scheduled scans and normal request rates.", Count: total, Window: time.Duration(p.TrafficWindows) * time.Minute}, "traffic", p.TrafficCooldown, now)
 		}
 	}
 
@@ -302,15 +424,30 @@ func (e *Engine) flush(ctx context.Context, now time.Time) {
 		for _, reason := range []string{"rate", "concurrency", "client_rate", "client_concurrency"} {
 			key := fmt.Sprintf("budget:%s:%d", reason, bucket-1)
 			if n := e.add(ctx, e.prefix+key, 0, time.Minute); n > 0 {
-				e.emit(ctx, Alert{Kind: "budget", Count: n, Reason: reason, Window: p.BudgetWindow}, key, 2*p.BudgetWindow, now)
+				e.emit(ctx, Alert{Kind: "budget", Severity: High, Guidance: "Inspect rejection reasons and available generation capacity.", Count: n, Reason: reason, Window: p.BudgetWindow}, key, 2*p.BudgetWindow, now)
 			}
 		}
 	}
 }
 
 func (e *Engine) emit(ctx context.Context, a Alert, key string, ttl time.Duration, now time.Time) {
+	if a.Severity < e.cfg.MinSeverity {
+		e.metric("filtered", 0)
+		return
+	}
+
+	q, drop := e.queue, "notification_drop"
+	if a.Severity == Critical {
+		q, drop = e.criticalQueue, "critical_notification_drop"
+	}
+
+	if len(q) == cap(q) {
+		e.metric(drop, 0)
+		return
+	}
+
 	if e.add(ctx, e.prefix+"sent:"+key, 1, ttl) != 1 {
-		e.metric("suppressed", 0)
+		e.metric("cooldown", 0)
 		return
 	}
 
@@ -322,39 +459,64 @@ func (e *Engine) emit(ctx context.Context, a Alert, key string, ttl time.Duratio
 	}
 
 	a.Time = now.In(e.loc)
-	select {
-	case e.queue <- a:
-	default:
-		e.metric("notification_drop", 0)
-	}
+	// The evaluator is the only producer and checked capacity before claiming the cooldown.
+	q <- a
 }
 
 func (e *Engine) deliver(ctx context.Context) {
 	defer close(e.done)
 	// This worker has its own store circuit breaker.
 	limiter := Engine{cfg: e.cfg, local: e.local}
-	for a := range e.queue {
-		if ctx.Err() != nil {
+
+	for ctx.Err() == nil {
+		select {
+		case a := <-e.criticalQueue:
+			limiter.send(ctx, a, time.Now())
+			continue
+		default:
+		}
+
+		select {
+		case <-ctx.Done():
 			return
-		}
+		case a := <-e.criticalQueue:
+			limiter.send(ctx, a, time.Now())
+		case a, ok := <-e.queue:
+			if !ok {
+				for len(e.criticalQueue) > 0 && ctx.Err() == nil {
+					limiter.send(ctx, <-e.criticalQueue, time.Now())
+				}
 
-		for _, n := range e.cfg.Notifiers {
-			key := fmt.Sprintf("utgard:alerts:destination:%s:%d", n.Destination(), time.Now().Unix()/60)
-			if count := limiter.add(ctx, key, 1, 2*time.Minute); count < 1 || count > e.cfg.Policy.MaxPerMinute {
-				e.metric("suppressed", 0)
-				continue
+				return
 			}
 
-			start := time.Now()
-			err := safeSend(ctx, n, a)
-
-			result := "delivered"
-			if err != nil {
-				result = "failed"
-			}
-
-			e.metric(result, time.Since(start))
+			limiter.send(ctx, a, time.Now())
 		}
+	}
+}
+
+func (e *Engine) send(ctx context.Context, a Alert, now time.Time) {
+	for _, n := range e.cfg.Notifiers {
+		class, limit := "standard", e.cfg.Policy.MaxPerMinute
+		if a.Severity == Critical {
+			class, limit = "critical", e.cfg.Policy.CriticalMaxPerMinute
+		}
+
+		key := fmt.Sprintf("utgard:alerts:destination:%s:%s:%d", class, n.Destination(), now.Unix()/60)
+		if count := e.add(ctx, key, 1, 2*time.Minute); count < 1 || count > limit {
+			e.metric(class+"_limited", 0)
+			continue
+		}
+
+		start := time.Now()
+		err := safeSend(ctx, n, a)
+
+		result := "delivered"
+		if err != nil {
+			result = "failed"
+		}
+
+		e.metric(result, time.Since(start))
 	}
 }
 

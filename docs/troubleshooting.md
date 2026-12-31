@@ -30,3 +30,7 @@ Run `GOWORK=off go run ./cmd/utgard version` from the checkout. If that works, c
 The preview server has no event logger. Try the [logging example](integration.md). Zap and Zerolog use Debug for discovery. For notifications check [startup, suppression and delivery](operations/alerting.md). For incomplete paths check [history limits](investigations/history-and-retention.md).
 
 If real traffic changed unexpectedly, [roll back](operations/rollout-and-rollback.md) and repeat the original request.
+
+## A critical alert is missing
+
+Check the configured severity override, allowed and disabled signals, and `filtered` and `cooldown` counts. Cross-client use normally replaces the ordinary token alert for that submission. Inspect `critical_event_drop`, `critical_notification_drop` and `critical_limited`. If none changed, check sender retries, notifier failures and shutdown deadlines. [Review delivery settings](operations/alerting.md#delivery-under-load).

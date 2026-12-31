@@ -26,3 +26,5 @@ Use the [deployment checklist](production.md), [configure alerts](operations/ale
 ## Look something up
 
 [Commands](cli.md) · [Go options](reference/configuration.md) · [Defaults](reference/defaults.md) · [HTTP](reference/http-behavior.md) · [Events](reference/events.md) · [Architecture](architecture.md) · [FAQ](faq.md)
+
+[Read a notification](reference/notifications.md) to interpret severity, evidence and suggested follow-up checks.

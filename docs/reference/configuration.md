@@ -22,3 +22,7 @@ Pass options to `utgard.New` once, check the error, and reuse the engine. Run `g
 | [Apply decisions](../guides/active-responses.md) | `WithOnHit`, `WithAllowlist`, `WithDelayLimit`, `WithStateStore` |
 
 Options apply in order. Repeating a setter such as `WithRoutes` replaces its previous list. Register distinct generator or renderer names separately. Start with `DefaultBudget()` when adjusting a single budget field.
+
+## Notification settings
+
+Configure `alerts.Config` separately from engine options. See [signal selection, minimum severity and priority overrides](../operations/alerting.md#choose-what-reaches-your-team).

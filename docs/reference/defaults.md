@@ -27,3 +27,5 @@ The Go engine chooses `minimal`. The CLI starts with `all`. This table describes
 | Observation sinks, notifications, adaptation, token issuance, active responses | Disabled until configured |
 
 See [HTTP details](http-behavior.md), [signal thresholds](../investigations/behavioral-signals.md), [notification defaults](../operations/alerting.md) and [options](configuration.md).
+
+[Notifications](notifications.md) start at Info when configured. Standard and critical delivery limits are 10 and 5 per destination per minute. Queue sizes are 256 and 32 respectively. See [alert policy](../operations/alerting.md).

@@ -10,6 +10,8 @@
 
 ### Observing visits
 
+- [Notifications](docs/reference/notifications.md) include measured evidence, client references and recommended checks. Configure severity and signal filters, with reserved capacity for critical alerts. Update custom notifiers to read `Alert.Signal` and `Alert.Evidence`, and review the [new suppression metrics](docs/operations/alerting.md#delivery-under-load).
+
 - Review evidence across journeys with rolling summaries, `Investigate`, `Replay` and `Compare`. Optionally adapt navigation using recent feedback.
 - Recognize copied synthetic credentials, compare issuer references and opt into temporary application-wide responses.
 - Connect Prometheus, OpenTelemetry, Zap, Zerolog and Telegram. Share cooldowns, history, rolling measurements and decisions through Redis.

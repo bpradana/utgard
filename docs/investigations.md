@@ -38,3 +38,7 @@ Read the summary for recent activity, then inspect the retained steps for contex
 - [Read the evidence](investigations/behavioral-signals.md) behind a signal.
 - [Compare two periods](investigations/replay-and-comparison.md) without issuing requests.
 - [Choose retention limits](investigations/history-and-retention.md) for your deployment.
+
+## Start with a notification
+
+Match its journey ID and timestamp to a local event. Compare the displayed client prefix with your observer's full `Event.ClientRef`. Use the verified local client ID for history queries. Short references can collide. A cross-client message identifies the issuing reference separately from the submitting reference. [Read the evidence](reference/notifications.md).

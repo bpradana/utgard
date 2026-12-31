@@ -21,3 +21,5 @@ A signal is a measurement worth reviewing. Look at `Summary.Evidence` for its co
 `WithOnSignal` receives newly crossed signals. The summary lists currently active ones. `WithThresholds` adjusts routes, journeys, scenarios, sustained depth, deep depth, invalid links and budget counts. Zero fields keep defaults. Deep must be at least sustained.
 
 For example, `utgard.WithThresholds(utgard.Thresholds{Routes: 4})` raises the broad discovery threshold. The event kind and [alert policy](../operations/alerting.md) use separate depth rules.
+
+[Notification examples](../reference/notifications.md) show the default urgency and a first investigation step for each signal. Alert filtering only changes delivery.

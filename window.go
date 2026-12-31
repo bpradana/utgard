@@ -9,6 +9,7 @@ import (
 
 // Evidence describes the measurements behind an active signal.
 type Evidence struct {
+	Elapsed   time.Duration
 	Journeys  []string
 	Signal    Signal
 	Count     uint64
@@ -195,7 +196,10 @@ func (w *window) add(a Activity, now int64) {
 func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 	s := ClientSummary{ClientID: id, Window: horizon, Incomplete: w.Overflow > now-900}
 
-	var invalid, limited, routes, starts, shared uint64
+	var (
+		invalid, limited, routes, starts, shared uint64
+		firstPage, lastPage                      int64
+	)
 
 	for _, b := range w.Intervals {
 		if s.Requests == 0 {
@@ -208,7 +212,15 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 		s.MaximumDepth = max(s.MaximumDepth, b.Depth)
 
 		s.Transitions += b.Transitions
-		s.Pages += b.Pages
+		if b.Pages > 0 {
+			if s.Pages == 0 {
+				firstPage = b.Second
+			}
+
+			lastPage = b.Second
+			s.Pages += b.Pages
+		}
+
 		s.Revisits += b.Revisited
 
 		shared += b.Shared
@@ -260,7 +272,13 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 			}
 
 			s.Signals = append(s.Signals, sig)
-			s.Evidence = append(s.Evidence, Evidence{Signal: sig, Count: n, Threshold: uint64(max(1, threshold)), Window: d, Journeys: journeys})
+
+			var elapsed time.Duration
+			if sig == "systematic_enumeration" {
+				elapsed = time.Duration(lastPage-firstPage) * time.Second
+			}
+
+			s.Evidence = append(s.Evidence, Evidence{Elapsed: elapsed, Signal: sig, Count: n, Threshold: uint64(max(1, threshold)), Window: d, Journeys: journeys})
 		}
 	}
 	s.Feedback = map[string]Interest{}

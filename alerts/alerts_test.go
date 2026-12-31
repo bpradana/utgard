@@ -3,6 +3,7 @@ package alerts
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,17 @@ type fake struct {
 func (f *fake) Destination() string { return "test" }
 
 func (f *fake) Send(context.Context, Alert) error { f.calls.Add(1); return errors.New("unavailable") }
+
+func (e *Engine) evaluate(ctx context.Context, v hp.Event, now time.Time) {
+	e.Observe(ctx, v)
+
+	for _, q := range []chan pending{e.criticalEvents, e.events} {
+		for len(q) > 0 {
+			item := <-q
+			e.emit(ctx, item.alert, item.key, item.ttl, now)
+		}
+	}
+}
 
 func TestPolicies(t *testing.T) {
 	now := time.Unix(18000, 0)
@@ -132,7 +144,8 @@ func TestFirstTouch(t *testing.T) {
 	a.cfg.Store.(*memory).now = func() time.Time { return now }
 	for _, id := range []string{"one", "one", "two"} {
 		a.Observe(t.Context(), hp.Event{Kind: "discovery", ClientID: id, Status: 200})
-		a.evaluate(t.Context(), <-a.events, now)
+		v := <-a.events
+		a.emit(t.Context(), v.alert, v.key, v.ttl, now)
 	}
 
 	if len(a.queue) != 2 {
@@ -158,7 +171,7 @@ func TestBehaviorCooldown(t *testing.T) {
 
 		select {
 		case ev := <-a.events:
-			a.evaluate(t.Context(), ev, time.Now())
+			a.emit(t.Context(), ev.alert, ev.key, ev.ttl, time.Now())
 		default:
 			t.Fatal("dropped budget signal")
 		}
@@ -166,5 +179,127 @@ func TestBehaviorCooldown(t *testing.T) {
 
 	if len(a.queue) != 2 || a.clientConcurrent.Load() != 3 {
 		t.Fatal("wrong deduplication or budget")
+	}
+}
+
+func TestFilters(t *testing.T) {
+	cfg := Config{Notifiers: []Notifier{&fake{}}, MinSeverity: High, AllowedSignals: []hp.Signal{"first_touch", "invalid_references", "budget_pressure"}, DisabledSignals: []hp.Signal{"budget_pressure"}, SeverityOverrides: map[hp.Signal]Severity{"first_touch": Critical}}
+
+	e, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg.AllowedSignals[0] = "deep_exploration"
+	cfg.DisabledSignals[0] = "first_touch"
+	cfg.SeverityOverrides["first_touch"] = Info
+
+	e.evaluate(t.Context(), hp.Event{Kind: "discovery", Status: 200, Signals: []hp.Signal{"first_touch", "systematic_enumeration", "invalid_references", "budget_pressure"}}, time.Now())
+
+	if len(e.criticalQueue) != 1 || len(e.queue) != 0 || (<-e.criticalQueue).Signal != "first_touch" {
+		t.Fatal("filters")
+	}
+
+	for _, bad := range []Config{{AllowedSignals: []hp.Signal{"unknown"}}, {MinSeverity: -1}, {SeverityOverrides: map[hp.Signal]Severity{"first_touch": 42}}, {CriticalQueueSize: -1}} {
+		bad.Notifiers = cfg.Notifiers
+		if _, err := New(bad); err == nil {
+			t.Fatal("accepted invalid settings")
+		}
+	}
+}
+
+func TestReservedCapacity(t *testing.T) {
+	sink := &fake{}
+	p := DefaultPolicy()
+	p.MaxPerMinute = 1
+	p.CriticalMaxPerMinute = 1
+	cfg := Config{Notifiers: []Notifier{sink}, Store: NewMemoryStore(), Policy: p, QueueSize: 1, CriticalQueueSize: 1}
+
+	e, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []string{"a", "b"} {
+		e.Observe(t.Context(), hp.Event{Kind: "discovery", Status: 200, ClientID: id})
+	}
+
+	e.Observe(t.Context(), hp.Event{Kind: "honeytoken_used", Journey: "j"})
+
+	if len(e.criticalEvents) != 1 || len(e.events) != 1 {
+		t.Fatal("capacity")
+	}
+
+	if err := e.Close(t.Context()); err != nil || sink.calls.Load() != 2 {
+		t.Fatal(err, sink.calls.Load())
+	}
+}
+
+func TestIndependentQuotas(t *testing.T) {
+	now := time.Unix(18000, 0)
+	sink := &fake{}
+	p := DefaultPolicy()
+	p.MaxPerMinute = 1
+	p.CriticalMaxPerMinute = 1
+	cfg := Config{Notifiers: []Notifier{sink}, Policy: p, Store: NewMemoryStore()}
+	a, _ := New(cfg)
+
+	b, _ := New(cfg)
+	for _, e := range []*Engine{a, b} {
+		e.send(t.Context(), Alert{Severity: High}, now)
+	}
+
+	if sink.calls.Load() != 1 {
+		t.Fatal("ordinary quota")
+	}
+
+	for _, e := range []*Engine{b, a} {
+		e.send(t.Context(), Alert{Severity: Critical}, now)
+	}
+
+	if sink.calls.Load() != 2 {
+		t.Fatal("critical quota")
+	}
+}
+
+func TestFullStandardQueueAndTokenFallback(t *testing.T) {
+	e, err := New(Config{Notifiers: []Notifier{&fake{}}, QueueSize: 1, DisabledSignals: []hp.Signal{"cross_client_credential"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []string{"one", "two"} {
+		e.evaluate(t.Context(), hp.Event{Kind: "discovery", Status: 200, ClientID: id}, time.Now())
+	}
+
+	e.evaluate(t.Context(), hp.Event{Kind: "honeytoken_used", CrossClient: true, Signals: []hp.Signal{"cross_client_credential", "honeytoken_used"}}, time.Now())
+
+	if len(e.queue) != 1 || len(e.criticalQueue) != 1 || (<-e.criticalQueue).Signal != "honeytoken_used" {
+		t.Fatal("lost fallback or shared capacity")
+	}
+}
+
+func TestConcurrentObservation(t *testing.T) {
+	sink := &fake{}
+
+	e, err := New(Config{Notifiers: []Notifier{sink}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.Start()
+
+	var wg sync.WaitGroup
+	for range 24 {
+		wg.Go(func() {
+			e.Observe(t.Context(), hp.Event{Kind: "discovery", Status: 200, ClientID: "client"})
+			e.Observe(t.Context(), hp.Event{Kind: "honeytoken_used", ClientID: "client", Journey: "one"})
+		})
+	}
+
+	wg.Wait()
+
+	if err := e.Close(t.Context()); err != nil || sink.calls.Load() != 2 {
+		t.Fatal(err, sink.calls.Load())
 	}
 }

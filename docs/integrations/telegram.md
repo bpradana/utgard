@@ -23,6 +23,6 @@ func Notifications(token, chat string) (*alerts.Engine, error) {
 }
 ```
 
-Construction validates configuration locally. To inspect formatting offline, call `telegram.Format(alerts.Alert{Kind: "discovery"})`. Never log the config. Review which event details can leave your environment, including journey identifiers and the first user-agent product on deep alerts.
+Construction validates configuration locally. To inspect formatting offline, call `telegram.Format(alerts.Alert{Kind: "discovery"})`. Never log the config. Review [notification examples](../reference/notifications.md) before enabling delivery. Messages can include journey IDs, scenario and resource names, shortened client references and aggregate counts. They omit user agents, credential values, client IDs and request URLs.
 
 For live delivery, [attach and start the worker](../operations/alerting.md). A successful discovery should produce a message subject to cooldowns and quotas. If it doesn't, check chat permissions, optional `ThreadID` and delivery metrics. The default timeout is five seconds per attempt with up to three attempts. Stop producers before closing the worker.

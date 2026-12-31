@@ -41,6 +41,17 @@ type Activity struct {
 	Status       int
 }
 
+// Behavior captures recent client measurements at event time, without history or feedback.
+type Behavior struct {
+	Journeys         uint64
+	MaximumDepth     uint64
+	Scenarios        int
+	Entities         int
+	HistoryTruncated bool
+	Incomplete       bool
+	Evidence         []Evidence
+}
+
 // ClientSummary describes retained activity in the last fifteen minutes.
 type ClientSummary struct {
 	Entities int
@@ -307,6 +318,8 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 		return
 	}
 
+	v.ClientRef = e.ClientRef(v.ClientID)
+
 	select {
 	case e.tracking <- struct{}{}:
 		defer func() { <-e.tracking }()
@@ -328,6 +341,19 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 	current, before, _ := e.measure(ctx, v.ClientID, &a, len(rows))
 
 	current.Incomplete = current.Incomplete || err != nil
+
+	v.Behavior = Behavior{
+		Journeys: current.Journeys, MaximumDepth: current.MaximumDepth,
+		Scenarios: current.Scenarios, Entities: current.Entities,
+		HistoryTruncated: current.HistoryTruncated, Incomplete: current.Incomplete,
+	}
+
+	v.Behavior.Evidence = make([]Evidence, 0, len(current.Evidence))
+	for _, measurement := range current.Evidence {
+		measurement.Journeys = nil
+		v.Behavior.Evidence = append(v.Behavior.Evidence, measurement)
+	}
+
 	for _, sig := range current.Signals {
 		if slices.Contains(before, sig) {
 			continue

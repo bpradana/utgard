@@ -21,3 +21,9 @@
 Decoy events carry method, status, duration and bytes. Some failures occur before scenario or journey selection. Token and storage events may lack HTTP fields. A zero status on such an event is not an HTTP response.
 
 Use `Journey`, `Step`, `Parent` and `Edge` to [trace a path](../investigations/reconstructing-journeys.md). Use `ClientID` for host identity. Avoid per-client metric labels. [Choose an observer](../observability.md).
+
+## Evidence at detection time
+
+`Event.ClientRef` is the opaque result of `engine.ClientRef(id)` for an identified visitor. `Event.Behavior` captures counts, measurement quality and active evidence without sampled journey IDs. `Evidence.Elapsed` measures the span between the first and last qualifying pagination visits at second resolution. Zero means no positive span is available.
+
+A notifier receives the matching measurement in `Alert.Evidence`, its priority in `Severity` and a suggested next step in `Guidance`. Use `Alert.Signal` to identify the detection. The queued event omits client ID, user agent, route, offered destinations, signal lists and the full evidence list. Ordinary event observers still receive the original event.
