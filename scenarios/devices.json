@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "online",
+              "offline"
             ]
           },
           "connectivity": {
@@ -33,6 +32,18 @@
               "ethernet",
               "lte"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +51,12 @@
             "resource": "sensors",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "devices_devices",
+        "related": [
+          "infrastructure.services",
+          "observability.dashboards"
+        ]
       },
       "sensors": {
         "fields": {
@@ -56,9 +72,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "calibrated",
+              "disabled"
             ]
           },
           "connectivity": {
@@ -68,6 +83,18 @@
               "ethernet",
               "lte"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +106,12 @@
             "resource": "devices",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "devices_sensors",
+        "related": [
+          "infrastructure.services",
+          "observability.dashboards"
+        ]
       },
       "readings": {
         "fields": {
@@ -95,9 +127,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "valid",
+              "rejected"
             ]
           },
           "connectivity": {
@@ -107,6 +138,18 @@
               "ethernet",
               "lte"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +161,12 @@
             "resource": "sensors",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "devices_readings",
+        "related": [
+          "infrastructure.services",
+          "observability.dashboards"
+        ]
       }
     }
   }

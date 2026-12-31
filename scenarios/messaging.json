@@ -21,8 +21,7 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
+              "open",
               "archived"
             ]
           },
@@ -33,6 +32,18 @@
               "group",
               "channel"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +51,16 @@
             "resource": "messages",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "messaging_conversations",
+        "related": [
+          "hr.employees",
+          "documents.folders",
+          "collaboration.workspaces"
+        ],
+        "dated": [
+          "archived"
+        ]
       },
       "messages": {
         "fields": {
@@ -56,9 +76,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "sent",
+              "draft"
             ]
           },
           "visibility": {
@@ -70,10 +89,19 @@
             ]
           },
           "sender": {
-            "generator": "faker.name"
+            "generator": "faker.name",
+            "entity": "employee"
           },
           "body": {
             "generator": "faker.sentence"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -85,7 +113,16 @@
             "resource": "conversations",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "messaging_messages",
+        "related": [
+          "hr.employees",
+          "documents.folders",
+          "collaboration.workspaces"
+        ],
+        "dated": [
+          "sent"
+        ]
       },
       "attachments": {
         "fields": {
@@ -101,9 +138,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "uploaded",
+              "expired"
             ]
           },
           "visibility": {
@@ -113,6 +149,18 @@
               "group",
               "channel"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -124,7 +172,16 @@
             "resource": "messages",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "messaging_attachments",
+        "related": [
+          "hr.employees",
+          "documents.folders",
+          "collaboration.workspaces"
+        ],
+        "dated": [
+          "expired"
+        ]
       }
     }
   }

@@ -1,6 +1,7 @@
 package redis
 
 import (
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,7 +41,13 @@ func TestCoordination(t *testing.T) {
 		t.Fatal("multiple owners")
 	}
 
-	srv.FastForward(time.Minute)
+	srv.FastForward(45 * time.Second)
+
+	if n, err := (Store{c}).Add(t.Context(), "shared", 1, time.Minute); err != nil || n != 17 {
+		t.Fatal(n, err)
+	}
+
+	srv.FastForward(15 * time.Second)
 
 	if srv.Exists("shared") {
 		t.Fatal("key should expire")
@@ -66,5 +73,32 @@ func TestState(t *testing.T) {
 
 	if got, err := s.Lookup(t.Context(), "token"); err != nil || got != "" {
 		t.Fatal(got, err)
+	}
+}
+
+func TestInvestigation(t *testing.T) {
+	srv := miniredis.RunT(t)
+
+	c := redis.NewClient(&redis.Options{Addr: srv.Addr()})
+	defer func() { _ = c.Close() }()
+
+	s := Store{c}
+	for _, v := range []string{"1", "2", "3"} {
+		if _, err := s.Append(t.Context(), "a", v, 2, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srv.FastForward(45 * time.Second)
+
+	rows, err := (Store{c}).History(t.Context(), "a", 2)
+	if err != nil || strings.Join(rows, "") != "23" {
+		t.Fatal(rows, err)
+	}
+
+	srv.FastForward(15 * time.Second)
+
+	if srv.Exists("a") {
+		t.Fatal("read extended TTL")
 	}
 }

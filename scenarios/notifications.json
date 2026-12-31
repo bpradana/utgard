@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "enabled",
+              "paused"
             ]
           },
           "channel": {
@@ -33,6 +32,18 @@
               "push",
               "inbox"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +51,12 @@
             "resource": "subscriptions",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "notifications_topics",
+        "related": [
+          "messaging.conversations",
+          "email.inboxes"
+        ]
       },
       "subscriptions": {
         "fields": {
@@ -56,9 +72,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "subscribed",
+              "revoked"
             ]
           },
           "channel": {
@@ -68,6 +83,18 @@
               "push",
               "inbox"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +106,15 @@
             "resource": "topics",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "notifications_subscriptions",
+        "related": [
+          "messaging.conversations",
+          "email.inboxes"
+        ],
+        "dated": [
+          "revoked"
+        ]
       },
       "deliveries": {
         "fields": {
@@ -95,9 +130,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "queued",
+              "sent",
+              "failed"
             ]
           },
           "channel": {
@@ -107,6 +142,18 @@
               "push",
               "inbox"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +165,16 @@
             "resource": "subscriptions",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "notifications_deliveries",
+        "related": [
+          "messaging.conversations",
+          "email.inboxes"
+        ],
+        "dated": [
+          "sent",
+          "failed"
+        ]
       }
     }
   }

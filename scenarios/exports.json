@@ -21,9 +21,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "queued",
+              "completed",
+              "failed"
             ]
           },
           "format": {
@@ -33,6 +33,18 @@
               "json",
               "xml"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +52,16 @@
             "resource": "jobs",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "exports_exports",
+        "related": [
+          "reporting.reports",
+          "archive.archives"
+        ],
+        "dated": [
+          "completed",
+          "failed"
+        ]
       },
       "jobs": {
         "fields": {
@@ -56,9 +77,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "running",
+              "completed",
+              "failed"
             ]
           },
           "format": {
@@ -68,6 +89,18 @@
               "json",
               "xml"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +112,16 @@
             "resource": "exports",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "exports_jobs",
+        "related": [
+          "reporting.reports",
+          "archive.archives"
+        ],
+        "dated": [
+          "completed",
+          "failed"
+        ]
       },
       "files": {
         "fields": {
@@ -95,9 +137,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "available",
+              "expired"
             ]
           },
           "format": {
@@ -107,6 +148,18 @@
               "json",
               "xml"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +171,15 @@
             "resource": "jobs",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "exports_files",
+        "related": [
+          "reporting.reports",
+          "archive.archives"
+        ],
+        "dated": [
+          "expired"
+        ]
       }
     }
   }

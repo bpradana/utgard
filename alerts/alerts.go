@@ -35,11 +35,13 @@ type (
 		Window                             time.Duration
 		Time                               time.Time
 	}
+
 	// Notifier must respect cancellation and return a stable destination key.
 	Notifier interface {
 		Send(context.Context, Alert) error
 		Destination() string
 	}
+
 	// Config selects storage, notification sinks and optional delivery metrics.
 	Config struct {
 		Service, Environment, Timezone string
@@ -49,20 +51,21 @@ type (
 		QueueSize                      int
 		Metric                         func(string, time.Duration)
 	}
+
 	// Engine is an asynchronous observer. Call Start once and Close during shutdown.
 	Engine struct {
-		cfg                       Config
-		prefix                    string
-		loc                       *time.Location
-		local                     Store
-		events                    chan hp.Event
-		queue                     chan Alert
-		stop, done                chan struct{}
-		once, closeOnce           sync.Once
-		cancel                    context.CancelFunc
-		fallbackUntil             time.Time
-		lastMinute, lastBudget    int64
-		matched, rate, concurrent atomic.Int64
+		cfg                                                     Config
+		prefix                                                  string
+		loc                                                     *time.Location
+		local                                                   Store
+		events                                                  chan hp.Event
+		queue                                                   chan Alert
+		stop, done                                              chan struct{}
+		once, closeOnce                                         sync.Once
+		cancel                                                  context.CancelFunc
+		fallbackUntil                                           time.Time
+		lastMinute, lastBudget                                  int64
+		matched, rate, concurrent, clientRate, clientConcurrent atomic.Int64
 	}
 )
 
@@ -112,16 +115,23 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 	e.matched.Add(1)
 
 	if v.Kind == "rate_limited" {
-		if v.BudgetReason == "concurrency" {
+		switch v.BudgetReason {
+		case "client_rate":
+			e.clientRate.Add(1)
+		case "client_concurrency":
+			e.clientConcurrent.Add(1)
+		case "concurrency":
 			e.concurrent.Add(1)
-		} else {
+		default:
 			e.rate.Add(1)
 		}
 
-		return
+		if len(v.Signals) == 0 {
+			return
+		}
 	}
 
-	if v.Kind != "honeytoken_used" && (v.Kind != "discovery" || v.Status != 200) && v.Kind != "render_failed" && (v.Depth < e.cfg.Policy.Depth || v.Status != 200 || v.Journey == "") {
+	if len(v.Signals) == 0 && v.Kind != "honeytoken_used" && (v.Kind != "discovery" || v.Status != 200) && v.Kind != "render_failed" && (v.Depth < e.cfg.Policy.Depth || v.Status != 200 || v.Journey == "") {
 		return
 	}
 
@@ -217,7 +227,7 @@ func (e *Engine) persist(ctx context.Context, now time.Time) {
 		e.add(ctx, e.prefix+fmt.Sprintf("minute:%d", stamp/60), n, time.Duration(p.TrafficWindows+2)*time.Minute)
 	}
 
-	for reason, n := range map[string]int64{"rate": e.rate.Swap(0), "concurrency": e.concurrent.Swap(0)} {
+	for reason, n := range map[string]int64{"client_rate": e.clientRate.Swap(0), "client_concurrency": e.clientConcurrent.Swap(0), "rate": e.rate.Swap(0), "concurrency": e.concurrent.Swap(0)} {
 		if n > 0 {
 			e.add(ctx, e.prefix+fmt.Sprintf("budget:%s:%d", reason, stamp/int64(p.BudgetWindow.Seconds())), n, 3*p.BudgetWindow)
 		}
@@ -226,6 +236,16 @@ func (e *Engine) persist(ctx context.Context, now time.Time) {
 
 func (e *Engine) evaluate(ctx context.Context, v hp.Event, now time.Time) {
 	p := e.cfg.Policy
+
+	for _, sig := range v.Signals {
+		switch sig {
+		case "first_touch", "honeytoken_used", "deep_exploration":
+			continue
+		}
+
+		e.emit(ctx, Alert{Kind: "behavior", Reason: string(sig), Event: v}, "behavior:"+string(sig)+":"+v.ClientID, p.DiscoveryCooldown, now)
+	}
+
 	switch {
 	case v.Kind == "discovery" && v.Status == 200:
 		e.emit(ctx, Alert{Kind: "discovery", Event: v}, "client:"+v.ClientID, p.DiscoveryCooldown, now)
@@ -264,7 +284,7 @@ func (e *Engine) flush(ctx context.Context, now time.Time) {
 
 	if bucket := stamp / int64(p.BudgetWindow.Seconds()); bucket > e.lastBudget {
 		e.lastBudget = bucket
-		for _, reason := range []string{"rate", "concurrency"} {
+		for _, reason := range []string{"rate", "concurrency", "client_rate", "client_concurrency"} {
 			key := fmt.Sprintf("budget:%s:%d", reason, bucket-1)
 			if n := e.add(ctx, e.prefix+key, 0, time.Minute); n > 0 {
 				e.emit(ctx, Alert{Kind: "budget", Count: n, Reason: reason, Window: p.BudgetWindow}, key, 2*p.BudgetWindow, now)

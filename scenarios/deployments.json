@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "online",
+              "maintenance"
             ]
           },
           "environment": {
@@ -33,6 +32,26 @@
               "preview",
               "production"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -40,7 +59,12 @@
             "resource": "rollouts",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "deployments_environments",
+        "related": [
+          "pipelines.builds",
+          "observability.dashboards"
+        ]
       },
       "rollouts": {
         "fields": {
@@ -56,9 +80,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "deploying",
+              "deployed",
+              "failed"
             ]
           },
           "environment": {
@@ -68,6 +92,26 @@
               "preview",
               "production"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -79,7 +123,16 @@
             "resource": "environments",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "deployments_rollouts",
+        "related": [
+          "pipelines.builds",
+          "observability.monitors"
+        ],
+        "dated": [
+          "deployed",
+          "failed"
+        ]
       },
       "revisions": {
         "fields": {
@@ -95,9 +148,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "staged",
+              "released"
             ]
           },
           "environment": {
@@ -107,6 +159,30 @@
               "preview",
               "production"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
           }
         },
         "relations": {
@@ -118,7 +194,15 @@
             "resource": "rollouts",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "deployments_revisions",
+        "related": [
+          "pipelines.builds",
+          "observability.dashboards"
+        ],
+        "dated": [
+          "released"
+        ]
       }
     }
   }

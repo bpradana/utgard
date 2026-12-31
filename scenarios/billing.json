@@ -21,9 +21,9 @@
           "status": {
             "generator": "enum",
             "values": [
+              "trial",
               "active",
-              "pending",
-              "archived"
+              "cancelled"
             ]
           },
           "cycle": {
@@ -32,6 +32,22 @@
               "monthly",
               "yearly"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -39,7 +55,15 @@
             "resource": "plans",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "billing_subscriptions",
+        "related": [
+          "marketplace.shops",
+          "invoicing.invoices"
+        ],
+        "dated": [
+          "cancelled"
+        ]
       },
       "plans": {
         "fields": {
@@ -55,9 +79,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "available",
+              "retired"
             ]
           },
           "cycle": {
@@ -66,6 +89,22 @@
               "monthly",
               "yearly"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -77,7 +116,15 @@
             "resource": "subscriptions",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "billing_plans",
+        "related": [
+          "marketplace.shops",
+          "invoicing.invoices"
+        ],
+        "dated": [
+          "retired"
+        ]
       },
       "cycles": {
         "fields": {
@@ -93,9 +140,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "closed"
             ]
           },
           "cycle": {
@@ -104,6 +150,22 @@
               "monthly",
               "yearly"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -115,7 +177,15 @@
             "resource": "plans",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "billing_cycles",
+        "related": [
+          "marketplace.shops",
+          "invoicing.invoices"
+        ],
+        "dated": [
+          "closed"
+        ]
       }
     }
   }

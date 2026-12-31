@@ -21,9 +21,10 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
               "pending",
-              "archived"
+              "dispatched",
+              "in_transit",
+              "delivered"
             ]
           },
           "mode": {
@@ -33,6 +34,26 @@
               "road",
               "sea"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
           }
         },
         "relations": {
@@ -40,7 +61,16 @@
             "resource": "parcels",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "shipment",
+        "related": [
+          "fulfillment.orders",
+          "inventory.depots"
+        ],
+        "dated": [
+          "dispatched",
+          "delivered"
+        ]
       },
       "parcels": {
         "fields": {
@@ -56,9 +86,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "packed",
+              "dispatched"
             ]
           },
           "mode": {
@@ -68,6 +97,26 @@
               "road",
               "sea"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
           }
         },
         "relations": {
@@ -77,9 +126,17 @@
           },
           "parent": {
             "resource": "shipments",
-            "cardinality": "one"
+            "cardinality": "many"
           }
-        }
+        },
+        "entity": "parcel",
+        "related": [
+          "fulfillment.orders",
+          "inventory.depots"
+        ],
+        "dated": [
+          "dispatched"
+        ]
       },
       "tracking": {
         "fields": {
@@ -95,9 +152,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
               "pending",
-              "archived"
+              "delivered"
             ]
           },
           "mode": {
@@ -107,6 +163,26 @@
               "road",
               "sea"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
           }
         },
         "relations": {
@@ -118,7 +194,15 @@
             "resource": "parcels",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "shipments_tracking",
+        "related": [
+          "fulfillment.orders",
+          "inventory.depots"
+        ],
+        "dated": [
+          "delivered"
+        ]
       }
     }
   }

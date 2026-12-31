@@ -28,9 +28,9 @@ flowchart TD
 
 ## Journeys
 
-Discovery uses a fixed route binding and creates a random journey ID. The engine derives each field seed from a secret-derived route seed, scenario, resource, page and field name. A new visit preserves record fields and refreshes links and optional honeytokens. A repeated continuation within a journey yields stable fields if the definitions and generators match.
+Discovery uses a fixed route binding and creates a random journey ID. [Shared entities](organization.md) derive their identities from an organization seed and entity index. Unbound fields use the route, scenario, resource, page and field name. A new visit preserves record fields and refreshes links and optional honeytokens. A repeated continuation within a journey yields stable fields if the definitions and generators match.
 
-A continuation contains encrypted state including the scenario revision, resource, page, depth and expiry. AES-256-GCM authenticates the encrypted state and binds it to the continuation prefix. Links can be replayed until expiry. No session database is required. Depth counts transitions along a link chain. A repeated link retains its depth. Branches can share a journey ID.
+A continuation contains encrypted state including the scenario revision, resource, page, depth, reference date, optional navigation preference and expiry. AES-256-GCM authenticates the encrypted state and binds it to the continuation prefix. Links can be replayed until expiry. No session database is required. Depth counts transitions along a link chain. A repeated link retains its depth. Branches can share a journey ID.
 
 Replicas need the same keys, route prefix, scenario definitions, selection order and generators. Expiration is measured from discovery. Following another link does not extend the deadline. Keep clocks synchronized. Changing the selected packs or a scenario definition can invalidate links before their TTL.
 

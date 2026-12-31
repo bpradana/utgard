@@ -7,7 +7,13 @@ import (
 )
 
 func TestCLI(t *testing.T) {
-	for _, tt := range []struct{ args, want string }{
+	for _, tt := range []struct {
+		args, want string
+	}{
+		{"audit --all --strict --seed ci", "0 findings"},
+		{"organization --seed demo --json", `"emailDomain":"example.invalid"`},
+		{"init sample", `"name": "sample"`},
+		{"graph --preset enterprise", "organizations_companies -->|related| hr_employees"},
 		{"--help", "Available Commands:"},
 		{"help simulate", "--steps"},
 		{"version", "utgard " + version()},

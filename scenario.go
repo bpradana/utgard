@@ -24,6 +24,7 @@ var nameRE = regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$")
 
 // Field selects a generator, optional prefix and enum choices.
 type Field struct {
+	Entity    string
 	Generator string
 	Prefix    string
 	Values    []string
@@ -31,10 +32,15 @@ type Field struct {
 
 type (
 	// Relation links to a resource in the same scenario with cardinality one or many.
-	Relation struct{ Resource, Cardinality string }
+	Relation struct {
+		Resource, Cardinality string
+	}
 
 	// Resource defines the fields and outgoing links of one node type.
 	Resource struct {
+		Dated     []string
+		Entity    string
+		Related   []string
 		Fields    map[string]Field
 		Relations map[string]Relation
 	}
@@ -44,8 +50,10 @@ type (
 type Scenario struct {
 	APIVersion string `yaml:"apiVersion"`
 	Kind       string
-	Metadata   struct{ Name, Description string }
-	Spec       struct {
+	Metadata   struct {
+		Name, Description string
+	}
+	Spec struct {
 		Entry     string
 		Resources map[string]Resource
 	}
@@ -54,7 +62,8 @@ type Scenario struct {
 type (
 	// Generator turns a field seed into a stable, bounded string. It must be concurrency safe.
 	Generator func(seed uint64) string
-	pack      struct {
+
+	pack struct {
 		Scenario
 		revision string
 	}
@@ -132,7 +141,7 @@ func (e *Engine) load(f fs.FS) error {
 			}
 
 			for key, v := range r.Fields {
-				if !nameRE.MatchString(key) || len(v.Prefix) > 64 || len(v.Values) > 128 || v.Generator == "enum" && len(v.Values) == 0 || e.generators[v.Generator] == nil && v.Generator != "enum" {
+				if !nameRE.MatchString(key) || len(v.Prefix) > 64 || len(v.Values) > 128 || v.Generator == "enum" && len(v.Values) == 0 || e.generators[v.Generator] == nil && v.Generator != "enum" && !slices.Contains(worldGenerators, v.Generator) {
 					return fmt.Errorf("%s: invalid field %s.%s (%s)", p, k, key, v.Generator)
 				}
 
@@ -158,16 +167,28 @@ func (e *Engine) load(f fs.FS) error {
 	})
 }
 
-// Scenarios returns a copy of the enabled names in navigation order.
+// Scenarios returns a copy of the enabled names in selection order.
 func (e *Engine) Scenarios() []string { return slices.Clone(e.names) }
 
 // Graph returns Mermaid source for the declared relationships of a scenario.
-func (e *Engine) Graph(n string) string {
+func (e *Engine) Graph(names ...string) string {
+	if len(names) == 0 {
+		names = e.names
+	}
+
 	var lines []string
 
-	for k, r := range e.catalog[n].Spec.Resources {
-		for label, v := range r.Relations {
-			lines = append(lines, k+" -->|"+label+"| "+v.Resource)
+	for _, n := range names {
+		for k, r := range e.catalog[n].Spec.Resources {
+			for _, target := range r.Related {
+				if e.enabled[strings.Split(target, ".")[0]] {
+					lines = append(lines, n+"_"+k+" -->|related| "+strings.ReplaceAll(target, ".", "_"))
+				}
+			}
+
+			for label, v := range r.Relations {
+				lines = append(lines, n+"_"+k+" -->|"+label+"| "+n+"_"+v.Resource)
+			}
 		}
 	}
 

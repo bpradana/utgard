@@ -11,6 +11,10 @@
 
 ### Features
 
+- Share fictional entities and lifecycle dates across scenarios. Declare optional cross-pack destinations instead of cycling through the pack list.
+- Limit concurrent generation per client, aggregate journeys and optionally adapt navigation. Store investigation history in memory or Redis using native transactions.
+- Add audit and organization commands. The init command now prints its template to stdout.
+
 - Use Cobra for CLI help, argument validation and shell completion. Run `utgard help` to list commands.
 
 - Serve synthetic records in Go with net/http, Fiber v2 and v3, Gin, Echo or Chi.

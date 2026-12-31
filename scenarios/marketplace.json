@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "closed"
             ]
           },
           "category": {
@@ -33,6 +32,22 @@
               "accessories",
               "stationery"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -40,7 +55,15 @@
             "resource": "products",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "marketplace_shops",
+        "related": [
+          "inventory.depots",
+          "fulfillment.orders"
+        ],
+        "dated": [
+          "closed"
+        ]
       },
       "products": {
         "fields": {
@@ -56,9 +79,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "listed",
+              "unlisted"
             ]
           },
           "category": {
@@ -74,6 +96,22 @@
           },
           "color": {
             "generator": "faker.color"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -85,7 +123,12 @@
             "resource": "shops",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "marketplace_products",
+        "related": [
+          "inventory.depots",
+          "fulfillment.orders"
+        ]
       },
       "orders": {
         "fields": {
@@ -101,18 +144,26 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
               "pending",
-              "archived"
+              "fulfilled",
+              "cancelled"
             ]
           },
-          "category": {
-            "generator": "enum",
-            "values": [
-              "appliances",
-              "accessories",
-              "stationery"
-            ]
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -122,9 +173,19 @@
           },
           "parent": {
             "resource": "products",
-            "cardinality": "one"
+            "cardinality": "many"
           }
-        }
+        },
+        "entity": "order",
+        "related": [
+          "shipments.shipments",
+          "invoicing.invoices",
+          "billing.subscriptions"
+        ],
+        "dated": [
+          "fulfilled",
+          "cancelled"
+        ]
       }
     }
   }

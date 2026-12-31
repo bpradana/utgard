@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "imported",
+              "processed"
             ]
           },
           "source": {
@@ -33,6 +32,22 @@
               "settlement",
               "journal"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -40,7 +55,15 @@
             "resource": "entries",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "reconciliation_statements",
+        "related": [
+          "invoicing.invoices",
+          "billing.subscriptions"
+        ],
+        "dated": [
+          "processed"
+        ]
       },
       "entries": {
         "fields": {
@@ -56,9 +79,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
               "pending",
-              "archived"
+              "matched"
             ]
           },
           "source": {
@@ -68,6 +90,22 @@
               "settlement",
               "journal"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -79,7 +117,15 @@
             "resource": "statements",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "reconciliation_entries",
+        "related": [
+          "invoicing.invoices",
+          "billing.subscriptions"
+        ],
+        "dated": [
+          "matched"
+        ]
       },
       "matches": {
         "fields": {
@@ -95,9 +141,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "proposed",
+              "approved"
             ]
           },
           "source": {
@@ -107,6 +152,22 @@
               "settlement",
               "journal"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -118,7 +179,15 @@
             "resource": "entries",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "reconciliation_matches",
+        "related": [
+          "invoicing.invoices",
+          "billing.subscriptions"
+        ],
+        "dated": [
+          "approved"
+        ]
       }
     }
   }

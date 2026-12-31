@@ -115,7 +115,7 @@ The default store uses local memory and timestamps use UTC. With two replicas, e
 
 Set `Store: utredis.Store{Client: client}` in `alerts.Config` using your go-redis v9 client. Use the same service, environment, encryption key, policy and Redis database on every replica. Keep their clocks synchronized.
 
-Redis needs script execution plus `GET`, `INCRBY` and `PEXPIRE` on `utgard:alerts:*`. Expiration starts at the first increment. On a store error, the worker uses local memory for five seconds. Counts may split and messages may repeat during an outage.
+Alert counters use GET and a transaction containing SET NX with an expiry and INCRBY on `utgard:alerts:*`. No script permissions are needed. Shared history uses RPUSH, LTRIM, PEXPIRE and LRANGE. See [investigations](../organization.md#investigate-activity). Expiration starts at the first increment. On a store error, the worker uses local memory for five seconds. Counts may split and messages may repeat during an outage.
 
 ## Diagnose missing alerts
 

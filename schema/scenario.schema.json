@@ -86,7 +86,15 @@
                         "faker.sentence",
                         "faker.time_zone",
                         "faker.username",
-                        "faker.word"
+                        "faker.word",
+                        "organization.name",
+                        "organization.currency",
+                        "organization.timezone",
+                        "department.name",
+                        "employee.email",
+                        "invoice.total",
+                        "invoice.quantity",
+                        "invoice.unit_price"
                       ]
                     },
                     "prefix": {
@@ -97,6 +105,10 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "entity": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,39}$"
                     }
                   },
                   "additionalProperties": false
@@ -125,6 +137,25 @@
                   "additionalProperties": false
                 },
                 "maxProperties": 3
+              },
+              "entity": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+              },
+              "related": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,39}\\.[a-z][a-z0-9_-]{0,39}$"
+                }
+              },
+              "dated": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+                }
               }
             },
             "additionalProperties": false

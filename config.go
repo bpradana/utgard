@@ -27,9 +27,12 @@ func uuid(x uint64) string {
 }
 
 type settings struct {
+	worldConfig
+	investigation
+	parallel                     int
 	prefix, namespace, domain    string
 	bindings, overrides, headers map[string]string
-	enabled, builtins, tokens    map[string]bool
+	enabled, tokens              map[string]bool
 	keys                         []cipher.AEAD
 	customize                    func(Request, *Response)
 	resolve                      func(context.Context, Metadata) string
@@ -46,7 +49,16 @@ type settings struct {
 }
 
 func defaults() settings {
-	return settings{namespace: "v0/resources", builtins: map[string]bool{}, headers: map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}, credentials: []string{"Authorization", "X-API-Key"}, maxHeld: 8, rps: 5, burst: 10, wait: waitContext}
+	return settings{
+		parallel:    4,
+		namespace:   "v0/resources",
+		headers:     map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+		credentials: []string{"Authorization", "X-API-Key"},
+		maxHeld:     8,
+		rps:         5,
+		burst:       10,
+		wait:        waitContext,
+	}
 }
 
 // WithContinuationPath selects the relative continuation namespace without outer slashes.
@@ -81,8 +93,16 @@ func WithEmailDomain(domain string) Option {
 func WithClientLimit(rps, burst int) Option { return func(e *Engine) { e.rps = rps; e.burst = burst } }
 
 func (e *Engine) configure(explicit bool) error {
+	if err := e.initWorld(); err != nil {
+		return err
+	}
+
+	if err := e.initHistory(); err != nil {
+		return err
+	}
+
 	e.prefix = e.base + "/" + e.namespace + "/"
-	if e.rps < 1 || e.burst < 1 || e.maxHeld < 1 || e.maxHeld > 65536 || len(e.namespace) > 128 || !regexp.MustCompile("^[a-z0-9_-]+(/[a-z0-9_-]+)*$").MatchString(e.namespace) {
+	if e.parallel < 1 || e.parallel > 65536 || e.rps < 1 || e.burst < 1 || e.maxHeld < 1 || e.maxHeld > 65536 || len(e.namespace) > 128 || !regexp.MustCompile("^[a-z0-9_-]+(/[a-z0-9_-]+)*$").MatchString(e.namespace) {
 		return fmt.Errorf("invalid limits or continuation path")
 	}
 

@@ -74,13 +74,17 @@ func (s *memoryState) Save(_ context.Context, key, value string, ttl time.Durati
 }
 
 type bucket struct {
+	active  int
 	limiter *rate.Limiter
 	last    time.Time
 }
 
-func (e *Engine) admit(id string, now time.Time) bool {
+// WithClientConcurrency bounds simultaneous generators per identified client.
+func WithClientConcurrency(n int) Option { return func(e *Engine) { e.parallel = n } }
+
+func (e *Engine) reserve(id string, now time.Time) (*bucket, string) {
 	if id == "" {
-		return true
+		return nil, ""
 	}
 
 	e.mu.Lock()
@@ -88,7 +92,7 @@ func (e *Engine) admit(id string, now time.Time) bool {
 
 	if !now.Before(e.sweep) {
 		for k, b := range e.clients {
-			if now.Sub(b.last) >= 5*time.Minute {
+			if b.active == 0 && now.Sub(b.last) >= 5*time.Minute {
 				delete(e.clients, k)
 			}
 		}
@@ -99,7 +103,7 @@ func (e *Engine) admit(id string, now time.Time) bool {
 	b := e.clients[id]
 	if b == nil {
 		if len(e.clients) >= 65536 {
-			return false
+			return nil, "client_rate"
 		}
 
 		b = &bucket{limiter: rate.NewLimiter(rate.Limit(e.rps), e.burst)}
@@ -108,7 +112,27 @@ func (e *Engine) admit(id string, now time.Time) bool {
 
 	b.last = now
 
-	return b.limiter.Allow()
+	if b.active >= e.parallel {
+		return nil, "client_concurrency"
+	}
+
+	if !b.limiter.Allow() {
+		return nil, "client_rate"
+	}
+
+	b.active++
+
+	return b, ""
+}
+
+func (e *Engine) release(b *bucket) {
+	if b == nil {
+		return
+	}
+
+	e.mu.Lock()
+	b.active--
+	e.mu.Unlock()
 }
 
 // Decision controls subsequent requests from a client. Zero means observe only.
@@ -269,6 +293,7 @@ func (e *Engine) guard(ctx context.Context, r Request, m Metadata, id string) (o
 			journey, scenario, found := strings.Cut(origin, "/")
 			if err == nil && found {
 				v := Event{Kind: "honeytoken_used", Timestamp: time.Now().UTC(), ClientID: id, Journey: journey, Scenario: scenario}
+				e.track(ctx, &v)
 				e.observe(ctx, v)
 				e.react(ctx, v)
 

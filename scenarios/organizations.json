@@ -22,8 +22,7 @@
             "generator": "enum",
             "values": [
               "active",
-              "pending",
-              "archived"
+              "inactive"
             ]
           },
           "tier": {
@@ -35,10 +34,25 @@
             ]
           },
           "name": {
-            "generator": "faker.company"
+            "generator": "organization.name"
           },
           "office": {
             "generator": "faker.city"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "timezone": {
+            "generator": "organization.timezone"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -46,7 +60,13 @@
             "resource": "departments",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "company",
+        "related": [
+          "hr.employees",
+          "crm.leads",
+          "projects.projects"
+        ]
       },
       "departments": {
         "fields": {
@@ -62,9 +82,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "staffed",
+              "vacant"
             ]
           },
           "tier": {
@@ -74,6 +93,22 @@
               "growth",
               "enterprise"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "name": {
+            "generator": "department.name",
+            "entity": "department"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -85,7 +120,13 @@
             "resource": "companies",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "department",
+        "related": [
+          "hr.employees",
+          "crm.leads",
+          "projects.projects"
+        ]
       },
       "teams": {
         "fields": {
@@ -102,8 +143,7 @@
             "generator": "enum",
             "values": [
               "active",
-              "pending",
-              "archived"
+              "disbanded"
             ]
           },
           "tier": {
@@ -113,6 +153,18 @@
               "growth",
               "enterprise"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -124,7 +176,13 @@
             "resource": "departments",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "organizations_teams",
+        "related": [
+          "hr.employees",
+          "crm.leads",
+          "projects.projects"
+        ]
       }
     }
   }

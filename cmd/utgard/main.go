@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"time"
@@ -19,12 +21,20 @@ import (
 )
 
 // releaseVersion is set by the binary release build. Go install supplies module metadata.
-var releaseVersion string
+var (
+	releaseVersion string
+	errAudit       = errors.New("audit failed")
+)
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+
+		if errors.Is(err, errAudit) {
+			os.Exit(1)
+		}
+
+		os.Exit(2)
 	}
 }
 
@@ -54,11 +64,22 @@ func newRoot() *cobra.Command {
 	root.AddCommand(
 		&cobra.Command{Use: "version", Short: "Print the build version", Args: cobra.NoArgs, Run: func(c *cobra.Command, _ []string) { c.Println("utgard", root.Version) }},
 		&cobra.Command{Use: "schema", Short: "Print the scenario JSON Schema", Args: cobra.NoArgs, Run: func(c *cobra.Command, _ []string) { c.Println(hp.Schema()) }},
-		&cobra.Command{Use: "init NAME", Short: "Create a starter scenario", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error { return hp.Init(args[0]) }},
+		&cobra.Command{Use: "init NAME", Short: "Print a starter scenario", Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, args []string) error {
+			v, err := hp.Starter(args[0])
+			if err == nil {
+				c.Print(v)
+			}
+
+			return err
+		}},
 		&cobra.Command{Use: "completion [bash|zsh|fish|powershell]", Short: "Generate shell completion (default bash)", Args: cobra.MaximumNArgs(1), RunE: completion},
 	)
 
-	for _, spec := range []struct{ use, short string }{
+	for _, spec := range []struct {
+		use, short string
+	}{
+		{"audit", "Check identities, timelines and relationships"},
+		{"organization", "Show the resolved organization"},
 		{"list", "List selected scenarios"},
 		{"generators", "List available field generators"},
 		{"validate [directory]", "Validate scenarios"},
@@ -98,6 +119,8 @@ func completion(c *cobra.Command, args []string) error {
 }
 
 type options struct {
+	strict                                    bool
+	profile, at                               string
 	scenario, continuation, preset, dir, seed string
 	steps                                     int
 	machine                                   bool
@@ -112,6 +135,12 @@ func scenarioCommand(use, short string) *cobra.Command {
 	}
 
 	f := c.Flags()
+	if c.Name() == "audit" {
+		f.BoolVar(&o.strict, "strict", false, "fail on warnings")
+	}
+
+	f.StringVar(&o.profile, "organization", "", "path to an organization YAML or JSON file")
+	f.StringVar(&o.at, "at", "", "reference date in UTC (YYYY-MM-DD)")
 	f.StringVar(&o.scenario, "scenario", "", "single scenario")
 	f.StringVar(&o.continuation, "continuation", "v0/resources", "relative continuation path")
 	f.StringVar(&o.preset, "preset", "all", "scenario preset")
@@ -119,7 +148,7 @@ func scenarioCommand(use, short string) *cobra.Command {
 	f.Bool("all", true, "select all scenarios by default")
 
 	switch c.Name() {
-	case "simulate", "benchmark", "preview", "serve":
+	case "simulate", "benchmark", "preview", "serve", "audit", "organization":
 		f.StringVar(&o.seed, "seed", "", "reproducible preview or simulation seed (unavailable for serve)")
 	}
 
@@ -148,6 +177,23 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 	rand.Read(secret)
 
 	opts := []hp.Option{hp.WithSecret(string(secret)), hp.WithPreset(o.preset), hp.WithContinuationPath(o.continuation)}
+	if o.profile != "" {
+		opts = append(opts, hp.WithOrganizationFS(os.DirFS(filepath.Dir(o.profile)), filepath.Base(o.profile)))
+	}
+
+	if o.at != "" {
+		at, err := time.Parse(time.DateOnly, o.at)
+		if err != nil {
+			return err
+		}
+
+		opts = append(opts, hp.WithReferenceTime(at))
+	}
+
+	if cmd == "audit" && o.seed == "" {
+		o.seed = "audit"
+	}
+
 	if o.dir != "" {
 		opts = append(opts, hp.WithScenarioFS(os.DirFS(o.dir)))
 	}
@@ -179,6 +225,25 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 	}
 
 	switch cmd {
+	case "organization":
+		show(e.Organization())
+	case "audit":
+		report := e.Audit()
+		if o.machine {
+			show(report)
+		} else {
+			for _, f := range report.Findings {
+				c.Printf("%s %s %s.%s.%s %s\n", f.Severity, f.Code, f.Scenario, f.Resource, f.Field, f.Message)
+			}
+
+			c.Printf("%d scenarios, %d resources, %d findings\n", report.Scenarios, report.Resources, len(report.Findings))
+		}
+
+		for _, f := range report.Findings {
+			if o.strict || f.Severity == "error" {
+				return errAudit
+			}
+		}
 	case "list", "validate":
 		show(e.Scenarios())
 	case "generators":
@@ -186,58 +251,87 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 	case "routes":
 		show(e.Routes())
 	case "graph":
-		for _, name := range e.Scenarios() {
-			show(e.Graph(name))
-		}
+		show(e.Graph())
 	case "serve":
 		srv := http.Server{Addr: "127.0.0.1:9080", Handler: e, ReadHeaderTimeout: 5 * time.Second}
 		return srv.ListenAndServe()
 	case "preview", "simulate", "benchmark":
-		for _, name := range e.Scenarios() {
-			a, err := hp.New(append(opts, hp.WithScenarios(name), hp.WithBudget(hp.Budget{RequestsPerSecond: 1000000, Burst: 1000000, MaxConcurrency: 1, MaxResponseBytes: 8192}))...)
-			if err != nil {
+		return o.walk(c, opts, e.Scenarios())
+	}
+
+	return nil
+}
+
+// Bind a temporary entry per selected pack so walks can traverse the whole graph.
+func (o *options) walk(c *cobra.Command, opts []hp.Option, names []string) error {
+	cmd := c.Name()
+
+	bindings := make(map[string]string, len(names))
+	for _, name := range names {
+		bindings[name] = name
+	}
+
+	budget := hp.DefaultBudget()
+	budget.Burst = len(names) * o.steps
+
+	a, err := hp.New(append(opts, hp.WithRoutes(names...), hp.WithRouteScenarios(bindings), hp.WithBudget(budget))...)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		p := "/api/" + name
+		start := time.Now()
+		total := 0
+
+		for i := 0; i < o.steps; i++ {
+			resp, ok := a.Handle(c.Context(), hp.Request{Method: "GET", Path: p})
+			if !ok || resp.Status != 200 {
+				return fmt.Errorf("%s step %d: status %d", name, i, resp.Status)
+			}
+
+			if cmd == "preview" {
+				c.Println(string(resp.Body))
+				break
+			}
+
+			total += len(resp.Body)
+
+			var r hp.Record
+			if err := json.Unmarshal(resp.Body, &r); err != nil {
 				return err
 			}
 
-			p := "/api/admin"
-			start := time.Now()
-			total := 0
+			p = nextLink(r.Links, i)
+		}
 
-			for i := 0; i < o.steps; i++ {
-				resp, ok := a.Handle(c.Context(), hp.Request{Method: "GET", Path: p})
-				if !ok || resp.Status != 200 {
-					return fmt.Errorf("%s step %d: status %d", name, i, resp.Status)
-				}
-
-				if cmd == "preview" {
-					c.Println(string(resp.Body))
-					break
-				}
-
-				total += len(resp.Body)
-
-				var r hp.Record
-				if err := json.Unmarshal(resp.Body, &r); err != nil {
+		if cmd != "preview" {
+			stats := map[string]any{"scenario": name, "steps": o.steps, "bytes": total, "elapsed": time.Since(start).String()}
+			if o.machine {
+				if err := json.NewEncoder(c.OutOrStdout()).Encode(stats); err != nil {
 					return err
 				}
-
-				p = r.Links["next"]
-				if i%2 == 1 {
-					for _, key := range slices.Sorted(maps.Keys(r.Links)) {
-						u := r.Links[key]
-						if key != "next" {
-							p = u
-							break
-						}
-					}
-				}
-			}
-
-			if cmd != "preview" {
-				show(map[string]any{"scenario": name, "steps": o.steps, "bytes": total, "elapsed": time.Since(start).String()})
+			} else {
+				c.Println(stats)
 			}
 		}
 	}
 
 	return nil
+}
+
+func nextLink(links map[string]string, step int) string {
+	if step%3 == 2 && links["related"] != "" {
+		return links["related"]
+	}
+
+	if step%2 == 1 {
+		for _, key := range slices.Sorted(maps.Keys(links)) {
+			if key != "next" {
+				return links[key]
+			}
+		}
+	}
+
+	return links["next"]
 }

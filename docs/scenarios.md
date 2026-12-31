@@ -76,7 +76,7 @@ Validation should print `[museum]`. The first record has a code and theme, start
 
 The filename is for people. The CLI selects the pack by `metadata.name`. The `spec.entry` value must match a key inside `spec.resources`. A resource called collections does not create an HTTP endpoint called /collections. The application chooses the discovery routes independently.
 
-**Prefer JSON?** Run `utgard init gallery` in an empty directory. It creates `gallery.json` with sample warehouse data. When you rename a resource, update the entry and any links that point to it.
+**Prefer JSON?** Run `utgard init gallery` in an empty directory. It prints a JSON template to stdout. When you rename a resource, update the entry and any links that point to it.
 
 ## 3. Add the other resources
 
@@ -188,7 +188,7 @@ utgard simulate --dir custom --scenario museum --steps 100 --seed lesson --json
 
 A successful simulation prints a summary containing scenario, steps, bytes and elapsed time. A failure returns a nonzero exit code. Use a stable seed for repeatable data and avoid assertions on elapsed time.
 
-The simulator alternates next with the first other link in sorted name order when available. In this example, browse sorts before directory and collection sorts before history. Even a long simulation can miss the venue and inspection branches. Use the browser walkthrough to check those branches after you edit a relationship.
+The simulator prioritizes related every third step when available. Otherwise it alternates next with the first other link in sorted name order. In this example, browse sorts before directory and collection sorts before history. Even a long simulation can miss the venue and inspection branches. Use the browser walkthrough to check those branches after you edit a relationship.
 
 ## Choose fields that stay consistent
 
@@ -200,12 +200,12 @@ A field's seed depends on the secret-derived route seed, scenario, resource, pag
 | reference | `code: {generator: reference, prefix: "OBJ-"}` | OBJ- followed by 12 hexadecimal characters |
 | company | `owner: {generator: company}` | Fictional organization label |
 | city | `location: {generator: city}` | Fictional place name |
-| timestamp | `recorded_at: {generator: timestamp}` | UTC time in 2024, independent of the current date |
+| timestamp | `recorded_at: {generator: timestamp}` | UTC time before the configured reference date |
 | enum | `condition: {generator: enum, values: [stable, fragile]}` | One of the supplied strings |
 
 All field values render as strings. Quote values like `"001"` to preserve their spelling. The enum generator ignores prefix. Include any required prefix in each choice. Repeated choices can produce repeated values. No generator guarantees a unique database key.
 
-**Keep claims consistent with what the engine can generate.** Two independently seeded dates can appear in either order. Prefer one recorded_at field over a pair of started_at and completed_at timestamps. A random status and a random explanation can contradict each other. Use one enum with complete phrases when the two must agree. To refer to a collection from an object, use a collection link. A generated collection_id field would have no knowledge of the collection's id.
+**Keep claims consistent with what the engine can generate.** Two independently seeded dates can appear in either order. Prefer one recorded_at field over a pair of started_at and completed_at timestamps. A random status and a random explanation can contradict each other. Use one enum with complete phrases when the two must agree. To refer to a collection from an object, use a collection link. To share the identifier, give both the collection resource and the collection_id field the same entity binding and UUID generator.
 
 ## Add realistic sample data with Faker
 
@@ -318,9 +318,7 @@ Loading a directory, selecting scenarios and exposing endpoints are independent 
 
 The route name does not select the pack. To guarantee that a particular entry opens museum, use an engine with museum as its sole enabled pack. Separate engines need distinct continuation namespaces, which you can provide with distinct base paths.
 
-A declared relation can only point to another resource in the **same** scenario. With multiple scenarios enabled, Utgard can add a `related` link. This goes to the next scenario's entry at the current page, wrapping around at the end of the list. It appears only if space remains after next and the declared relations. With three declared relations, all four link slots are occupied. Leave room if you want cross-pack navigation.
-
-The CLI preview and simulation construct a separate engine for each selected scenario. To check cross-pack links, use serve with multiple packs or test the embedding application.
+Use relations for destinations inside the same pack. Use related for ordered, optional cross-pack destinations. See [shared entities](organization.md#share-entities-across-packs). Preview and simulation retain the selected graph.
 
 | Preset | Enabled packs in order |
 |---|---|
@@ -334,15 +332,13 @@ Go applications start with `minimal`. The CLI starts with `all`. A nonempty expl
 
 ## Test cross-pack navigation
 
-The CLI accepts one scenario name or a preset. It cannot select two arbitrary names. In Go, use `utgard.WithScenarios("museum", "documents")` together with the filesystem containing museum.yaml. With these two packs, related goes to the other pack when a slot is free.
-
 To verify the behavior using only the CLI, stop any existing preview. Start the commerce preset, which has four packs and no custom files.
 
 ```sh
 utgard serve --preset commerce
 ```
 
-Open [the commerce demo](http://127.0.0.1:9080/api/admin). Click **related** to move to the next scenario. The starting point varies, but the order stays the same.
+Open [the commerce demo](http://127.0.0.1:9080/api/admin). Click **related** to move to the next scenario. The declared destinations determine the order. Disabled destinations are skipped.
 
 | Current heading | After clicking **related** |
 |---|---|

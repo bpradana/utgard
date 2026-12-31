@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "closed"
             ]
           },
           "unit": {
@@ -33,6 +32,21 @@
               "box",
               "crate"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "city": {
+            "generator": "faker.city"
           }
         },
         "relations": {
@@ -40,7 +54,15 @@
             "resource": "stocks",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "inventory_depots",
+        "related": [
+          "fulfillment.orders",
+          "warehouses.warehouses"
+        ],
+        "dated": [
+          "closed"
+        ]
       },
       "stocks": {
         "fields": {
@@ -56,9 +78,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "available",
+              "reserved"
             ]
           },
           "unit": {
@@ -68,6 +89,18 @@
               "box",
               "crate"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +112,12 @@
             "resource": "depots",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "inventory_stocks",
+        "related": [
+          "fulfillment.orders",
+          "warehouses.warehouses"
+        ]
       },
       "batches": {
         "fields": {
@@ -95,9 +133,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "received",
+              "expired"
             ]
           },
           "unit": {
@@ -107,6 +144,18 @@
               "box",
               "crate"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +167,15 @@
             "resource": "stocks",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "inventory_batches",
+        "related": [
+          "fulfillment.orders",
+          "warehouses.warehouses"
+        ],
+        "dated": [
+          "expired"
+        ]
       }
     }
   }

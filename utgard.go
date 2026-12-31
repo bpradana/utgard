@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -22,7 +21,9 @@ import (
 
 type (
 	// Request carries only the method, path without query, and Accept header.
-	Request struct{ Method, Path, Accept string }
+	Request struct {
+		Method, Path, Accept string
+	}
 
 	// Response describes the status, headers and bounded body for an adapter to write.
 	Response struct {
@@ -35,6 +36,8 @@ type (
 
 // Event reports the outcome of a matched request without raw request data.
 type Event struct {
+	Route, Preference, Related        string
+	Signals                           []Signal
 	ClientID                          string
 	Kind, Journey, Scenario, Resource string
 	Timestamp                         time.Time
@@ -67,7 +70,9 @@ func Multi(obs ...Observer) Observer {
 
 type (
 	// Budget caps per-engine admission, concurrent generation and serialized response bytes.
-	Budget struct{ RequestsPerSecond, Burst, MaxConcurrency, MaxResponseBytes int }
+	Budget struct {
+		RequestsPerSecond, Burst, MaxConcurrency, MaxResponseBytes int
+	}
 
 	// Engine serves synthetic resources and is safe for concurrent requests after construction.
 	Engine struct {
@@ -115,7 +120,15 @@ func WithRoutes(v ...string) Option { return func(e *Engine) { e.routes = slices
 func WithScenarioFS(v fs.FS) Option { return func(e *Engine) { e.files = v } }
 
 // WithGenerator registers a deterministic field generator by name.
-func WithGenerator(n string, g Generator) Option { return func(e *Engine) { e.generators[n] = g } }
+func WithGenerator(n string, g Generator) Option {
+	return func(e *Engine) {
+		if n == "timestamp" {
+			e.customTime = true
+		}
+
+		e.generators[n] = g
+	}
+}
 
 // WithRenderer registers an encoder under an exact media type.
 func WithRenderer(n string, r Renderer) Option { return func(e *Engine) { e.renderers[n] = r } }
@@ -134,13 +147,23 @@ func DefaultBudget() Budget { return Budget{50, 100, 32, 8192} }
 
 // New validates the options and compiles the catalog before returning an engine.
 func New(opts ...Option) (*Engine, error) {
-	e := &Engine{settings: defaults(), base: "/api", preset: "minimal", ttl: 24 * time.Hour, budget: DefaultBudget(), routes: []string{"admin", "debug", "config", "v0", "v0/openapi.json", "backups", "exports"}, catalog: map[string]pack{}, renderers: defaultRenderers(), generators: map[string]Generator{
-		"uuid":      uuid,
-		"reference": func(x uint64) string { return fmt.Sprintf("%012x", x>>16) },
-		"company":   func(x uint64) string { return fmt.Sprintf("Harbor %04d", x%10000) },
-		"city":      func(x uint64) string { return []string{"Oak Bay", "Silver Falls", "Lake Cedar"}[x%3] },
-		"timestamp": func(x uint64) string { return time.Unix(1704067200+int64(x%31536000), 0).UTC().Format(time.RFC3339) },
-	}}
+	e := &Engine{
+		settings:  defaults(),
+		base:      "/api",
+		preset:    "minimal",
+		ttl:       24 * time.Hour,
+		budget:    DefaultBudget(),
+		routes:    []string{"admin", "debug", "config", "v0", "v0/openapi.json", "backups", "exports"},
+		catalog:   map[string]pack{},
+		renderers: defaultRenderers(),
+		generators: map[string]Generator{
+			"uuid":      uuid,
+			"reference": func(x uint64) string { return fmt.Sprintf("%012x", x>>16) },
+			"company":   func(x uint64) string { return fmt.Sprintf("Harbor %04d", x%10000) },
+			"city":      func(x uint64) string { return []string{"Oak Bay", "Silver Falls", "Lake Cedar"}[x%3] },
+			"timestamp": timestamp,
+		},
+	}
 	registerFaker(e.generators)
 
 	for _, o := range opts {
@@ -170,10 +193,6 @@ func New(opts ...Option) (*Engine, error) {
 
 	if err := e.load(builtin); err != nil {
 		return nil, err
-	}
-
-	for n := range e.catalog {
-		e.builtins[n] = true
 	}
 
 	if e.files != nil {
@@ -219,6 +238,7 @@ func New(opts ...Option) (*Engine, error) {
 // Generators lists the field names available to scenario authors, including custom generators.
 func (e *Engine) Generators() []string {
 	names := slices.AppendSeq([]string{"enum"}, maps.Keys(e.generators))
+	names = append(names, worldGenerators...)
 	slices.Sort(names)
 
 	return slices.Compact(names)
@@ -232,6 +252,8 @@ func (e *Engine) Routes() []string { return append(slices.Clone(e.routes), e.Pre
 
 type state struct {
 	ID, N, R, V, Seed string
+	At                int64
+	Prefer            string `json:",omitempty"`
 	Exp               int64
 	Depth, Page       uint64
 }
@@ -255,7 +277,7 @@ func (e *Engine) link(s state) string {
 
 func (e *Engine) decode(ref string) (state, bool) {
 	var s state
-	if len(ref) > 512 || strings.ContainsAny(ref, "\r\n") {
+	if len(ref) > 640 || strings.ContainsAny(ref, "\r\n") {
 		return s, false
 	}
 
@@ -347,6 +369,8 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 		ev.Duration = time.Since(start)
 
 		ev.Inflight = len(e.slots)
+		e.track(ctx, &ev)
+
 		if ev.Kind == "discovery" && out.Status == 200 {
 			e.react(ctx, ev)
 		}
@@ -356,7 +380,16 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 		}
 	}()
 
-	if !e.admit(id, start) || !e.limiter.Allow() {
+	client, reason := e.reserve(id, start)
+	if reason != "" {
+		ev.BudgetReason = reason
+		out.Headers["Retry-After"] = "1"
+
+		return
+	}
+	defer e.release(client)
+
+	if !e.limiter.Allow() {
 		ev.BudgetReason = "rate"
 		out.Headers["Retry-After"] = "1"
 
@@ -410,6 +443,10 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 			ev.Kind = "deep_exploration"
 		}
 	} else {
+		ev.Route = strings.Clone(strings.TrimPrefix(r.Path, e.base+"/"))
+		s.Prefer = e.preference(ctx, id)
+		s.At = e.reference.Unix()
+
 		var id [12]byte
 		if e.previewSeed == "" {
 			rand.Read(id[:])
@@ -434,52 +471,12 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 	ev.Depth = s.Depth
 	ev.Scenario = s.N
 	ev.Resource = s.R
-	rec := Record{Scenario: s.N, Resource: s.R, Page: s.Page, Fields: map[string]string{}, Links: map[string]string{}}
 
-	resource := e.catalog[s.N].Spec.Resources[s.R]
-	for k, f := range resource.Fields {
-		seed := sha256.Sum256([]byte(fmt.Sprintf("%s/%s/%s/%d/%s", s.Seed, s.N, s.R, s.Page, k)))
-
-		x := binary.BigEndian.Uint64(seed[:])
-		if f.Generator == "enum" {
-			rec.Fields[k] = f.Values[x%uint64(len(f.Values))]
-		} else {
-			rec.Fields[k] = f.Prefix + e.generators[f.Generator](x)
-		}
-	}
-
-	if rec.Fields["status"] == "archived" {
-		if created, err := time.Parse(time.RFC3339, rec.Fields["created_at"]); err == nil && e.builtins[s.N] {
-			rec.Fields["archived_at"] = created.Add(30 * 24 * time.Hour).Format(time.RFC3339)
-		}
-	}
-
+	rec := e.record(s, &ev)
 	if e.tokens[s.N] && s.R == e.catalog[s.N].Spec.Entry && r.Method == "GET" {
 		if token := e.issue(ctx, s); token != "" {
 			rec.Fields["api_key"] = token
 		}
-	}
-
-	next := s
-	next.Page++
-	rec.Links["next"] = e.link(next)
-
-	for k, v := range resource.Relations {
-		child := s
-
-		child.R = v.Resource
-		if v.Cardinality == "one" {
-			child.Page = 0
-		}
-
-		rec.Links[k] = e.link(child)
-	}
-
-	if len(e.names) > 1 && slices.Contains(e.names, s.N) && len(rec.Links) < 4 {
-		child := s
-		child.N = e.names[(slices.Index(e.names, s.N)+1)%len(e.names)]
-		child.R = e.catalog[child.N].Spec.Entry
-		rec.Links["related"] = e.link(child)
 	}
 
 	mime := strings.TrimSpace(strings.SplitN(r.Accept, ",", 2)[0])
@@ -514,4 +511,34 @@ func (e *Engine) observe(c context.Context, v Event) {
 	defer func() { _ = recover() }()
 
 	e.observer.Observe(c, v)
+}
+
+func (e *Engine) record(s state, ev *Event) Record {
+	rec := Record{Scenario: s.N, Resource: s.R, Page: s.Page, Links: map[string]string{}}
+
+	resource := e.catalog[s.N].Spec.Resources[s.R]
+
+	rec.Fields = e.fields(s)
+	next := s
+	next.Page++
+	rec.Links["next"] = e.link(next)
+
+	for k, v := range resource.Relations {
+		child := s
+
+		child.R = v.Resource
+		if v.Cardinality == "one" {
+			child.Page = 0
+		}
+
+		rec.Links[k] = e.link(child)
+	}
+
+	if target, ok := e.related(s); ok && len(rec.Links) < 4 {
+		rec.Links["related"] = e.link(target)
+		ev.Preference = s.Prefer
+		ev.Related = target.N
+	}
+
+	return rec
 }

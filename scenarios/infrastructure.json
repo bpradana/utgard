@@ -21,8 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
+              "online",
+              "maintenance",
               "archived"
             ]
           },
@@ -33,6 +33,22 @@
               "eu-west-1",
               "us-east-2"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "name": {
+            "generator": "faker.app_name",
+            "entity": "project"
           }
         },
         "relations": {
@@ -40,7 +56,15 @@
             "resource": "instances",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "service",
+        "related": [
+          "deployments.environments",
+          "observability.dashboards"
+        ],
+        "dated": [
+          "archived"
+        ]
       },
       "instances": {
         "fields": {
@@ -56,9 +80,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "running",
+              "stopped",
+              "retired"
             ]
           },
           "region": {
@@ -68,6 +92,18 @@
               "eu-west-1",
               "us-east-2"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +115,15 @@
             "resource": "services",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "infrastructure_instances",
+        "related": [
+          "deployments.environments",
+          "observability.dashboards"
+        ],
+        "dated": [
+          "retired"
+        ]
       },
       "regions": {
         "fields": {
@@ -95,9 +139,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "available",
+              "degraded"
             ]
           },
           "region": {
@@ -107,6 +150,18 @@
               "eu-west-1",
               "us-east-2"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +173,12 @@
             "resource": "instances",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "infrastructure_regions",
+        "related": [
+          "deployments.environments",
+          "observability.dashboards"
+        ]
       }
     }
   }

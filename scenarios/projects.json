@@ -21,8 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
+              "planned",
               "active",
-              "pending",
               "archived"
             ]
           },
@@ -33,6 +33,22 @@
               "release",
               "maintenance"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "name": {
+            "generator": "faker.app_name",
+            "entity": "project"
           }
         },
         "relations": {
@@ -40,7 +56,16 @@
             "resource": "milestones",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "project",
+        "related": [
+          "pipelines.builds",
+          "hr.employees",
+          "collaboration.workspaces"
+        ],
+        "dated": [
+          "archived"
+        ]
       },
       "milestones": {
         "fields": {
@@ -56,9 +81,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "scheduled",
+              "completed"
             ]
           },
           "milestone": {
@@ -68,6 +92,18 @@
               "release",
               "maintenance"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +115,16 @@
             "resource": "projects",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "projects_milestones",
+        "related": [
+          "pipelines.builds",
+          "hr.employees",
+          "collaboration.workspaces"
+        ],
+        "dated": [
+          "completed"
+        ]
       },
       "issues": {
         "fields": {
@@ -95,9 +140,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "resolved"
             ]
           },
           "milestone": {
@@ -107,6 +151,21 @@
               "release",
               "maintenance"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "title": {
+            "generator": "faker.sentence"
           }
         },
         "relations": {
@@ -118,7 +177,16 @@
             "resource": "milestones",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "projects_issues",
+        "related": [
+          "pipelines.builds",
+          "hr.employees",
+          "collaboration.workspaces"
+        ],
+        "dated": [
+          "resolved"
+        ]
       }
     }
   }

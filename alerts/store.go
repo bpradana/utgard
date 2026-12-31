@@ -13,10 +13,12 @@ type (
 	Store interface {
 		Add(context.Context, string, int64, time.Duration) (int64, error)
 	}
+
 	counter struct {
 		value int64
 		until time.Time
 	}
+
 	memory struct {
 		mu      sync.Mutex
 		entries map[string]counter

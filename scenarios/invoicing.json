@@ -21,18 +21,38 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "draft",
+              "issued",
+              "paid",
+              "overdue",
+              "void"
             ]
           },
           "currency": {
-            "generator": "enum",
-            "values": [
-              "USD",
-              "EUR",
-              "IDR"
-            ]
+            "generator": "organization.currency"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "total": {
+            "generator": "invoice.total"
           }
         },
         "relations": {
@@ -40,7 +60,16 @@
             "resource": "items",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "invoice",
+        "related": [
+          "reconciliation.statements",
+          "billing.subscriptions",
+          "fulfillment.orders"
+        ],
+        "dated": [
+          "paid"
+        ]
       },
       "items": {
         "fields": {
@@ -56,18 +85,42 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "billable",
+              "credited"
             ]
           },
           "currency": {
-            "generator": "enum",
-            "values": [
-              "USD",
-              "EUR",
-              "IDR"
-            ]
+            "generator": "organization.currency"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "invoice_id": {
+            "generator": "uuid",
+            "entity": "invoice"
+          },
+          "quantity": {
+            "generator": "invoice.quantity"
+          },
+          "unit_price": {
+            "generator": "invoice.unit_price"
           }
         },
         "relations": {
@@ -77,9 +130,15 @@
           },
           "parent": {
             "resource": "invoices",
-            "cardinality": "one"
+            "cardinality": "many"
           }
-        }
+        },
+        "entity": "invoicing_items",
+        "related": [
+          "reconciliation.statements",
+          "billing.subscriptions",
+          "fulfillment.orders"
+        ]
       },
       "receipts": {
         "fields": {
@@ -95,18 +154,39 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
               "pending",
-              "archived"
+              "settled"
             ]
           },
           "currency": {
-            "generator": "enum",
-            "values": [
-              "USD",
-              "EUR",
-              "IDR"
-            ]
+            "generator": "organization.currency"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "invoice_id": {
+            "generator": "uuid",
+            "entity": "invoice"
+          },
+          "total": {
+            "generator": "invoice.total"
           }
         },
         "relations": {
@@ -116,9 +196,18 @@
           },
           "parent": {
             "resource": "items",
-            "cardinality": "one"
+            "cardinality": "many"
           }
-        }
+        },
+        "entity": "invoicing_receipts",
+        "related": [
+          "reconciliation.statements",
+          "billing.subscriptions",
+          "fulfillment.orders"
+        ],
+        "dated": [
+          "settled"
+        ]
       }
     }
   }

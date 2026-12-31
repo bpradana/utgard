@@ -1,38 +1,89 @@
-// Package redis coordinates Utgard counters across replicas.
+// Package redis coordinates Utgard counters, responses and history across replicas.
 package redis
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
-// Store uses one expiring Redis key per counter.
-type Store struct{ Client redis.Scripter }
-
-var increment = redis.NewScript(`
-if tonumber(ARGV[1]) == 0 then return tonumber(redis.call('GET',KEYS[1]) or '0') end
-local n=redis.call('INCRBY',KEYS[1],ARGV[1])
-if n==tonumber(ARGV[1]) then redis.call('PEXPIRE',KEYS[1],ARGV[2]) end
-return n`)
-
-// Add increments without extending an existing cooldown.
-func (s Store) Add(ctx context.Context, key string, n int64, ttl time.Duration) (int64, error) {
-	return increment.Run(ctx, s.Client, []string{key}, n, max(1, ttl.Milliseconds())).Int64()
+// Store uses the host's existing go-redis client.
+type Store struct {
+	Client redis.UniversalClient
 }
 
-var (
-	readState  = redis.NewScript("return redis.call('GET',KEYS[1]) or ''")
-	writeState = redis.NewScript("return redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2])")
-)
+// Add starts a fixed cooldown only on the first increment.
+func (s Store) Add(ctx context.Context, key string, n int64, ttl time.Duration) (int64, error) {
+	if n == 0 {
+		v, err := s.Client.Get(ctx, key).Int64()
+		if errors.Is(err, redis.Nil) {
+			return 0, nil
+		}
+
+		return v, err
+	}
+
+	var count *redis.IntCmd
+
+	_, err := s.Client.TxPipelined(ctx, func(tx redis.Pipeliner) error {
+		tx.SetNX(ctx, key, 0, ttl)
+		count = tx.IncrBy(ctx, key, n)
+
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	return count.Result()
+}
 
 // Lookup reads an unexpired decision or token origin.
 func (s Store) Lookup(ctx context.Context, key string) (string, error) {
-	return readState.Run(ctx, s.Client, []string{key}).Text()
+	value, err := s.Client.Get(ctx, key).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", nil
+	}
+
+	return value, err
 }
 
 // Save records an expiring decision or token origin.
 func (s Store) Save(ctx context.Context, key, value string, ttl time.Duration) error {
-	return writeState.Run(ctx, s.Client, []string{key}, value, max(1, ttl.Milliseconds())).Err()
+	if ttl <= 0 {
+		return errors.New("positive TTL required")
+	}
+
+	return s.Client.Set(ctx, key, value, ttl).Err()
+}
+
+// Append adds a record and returns a bounded snapshot in insertion order.
+// A single transaction keeps concurrent callers from interleaving their updates.
+func (s Store) Append(ctx context.Context, key, record string, limit int, ttl time.Duration) ([]string, error) {
+	if limit < 1 || ttl <= 0 {
+		return nil, errors.New("positive history limit and TTL required")
+	}
+
+	var rows *redis.StringSliceCmd
+
+	_, err := s.Client.TxPipelined(ctx, func(tx redis.Pipeliner) error {
+		tx.RPush(ctx, key, record)
+		tx.LTrim(ctx, key, -int64(limit), -1)
+		tx.PExpire(ctx, key, ttl)
+		rows = tx.LRange(ctx, key, 0, -1)
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return rows.Result()
+}
+
+// History reads the newest records without extending their lifetime.
+func (s Store) History(ctx context.Context, key string, limit int) ([]string, error) {
+	return s.Client.LRange(ctx, key, -int64(limit), -1).Result()
 }

@@ -21,9 +21,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "new",
+              "qualified",
+              "converted"
             ]
           },
           "stage": {
@@ -33,6 +33,18 @@
               "proposal",
               "closed"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +52,12 @@
             "resource": "accounts",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "crm_leads",
+        "related": [
+          "organizations.companies",
+          "support.queues"
+        ]
       },
       "accounts": {
         "fields": {
@@ -56,9 +73,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "prospect",
+              "customer"
             ]
           },
           "stage": {
@@ -68,6 +84,18 @@
               "proposal",
               "closed"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +107,12 @@
             "resource": "leads",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "customer",
+        "related": [
+          "organizations.companies",
+          "support.queues"
+        ]
       },
       "opportunities": {
         "fields": {
@@ -95,9 +128,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "won",
+              "lost"
             ]
           },
           "stage": {
@@ -107,6 +140,18 @@
               "proposal",
               "closed"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +163,12 @@
             "resource": "accounts",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "crm_opportunities",
+        "related": [
+          "organizations.companies",
+          "support.queues"
+        ]
       }
     }
   }

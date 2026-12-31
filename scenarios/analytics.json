@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "ready",
+              "refreshing"
             ]
           },
           "dimension": {
@@ -33,6 +32,18 @@
               "cohort",
               "product"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +51,12 @@
             "resource": "reports",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "analytics_datasets",
+        "related": [
+          "reporting.reports",
+          "exports.exports"
+        ]
       },
       "reports": {
         "fields": {
@@ -56,9 +72,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "published",
+              "draft"
             ]
           },
           "dimension": {
@@ -68,6 +83,18 @@
               "cohort",
               "product"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +106,15 @@
             "resource": "datasets",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "analytics_reports",
+        "related": [
+          "reporting.reports",
+          "exports.exports"
+        ],
+        "dated": [
+          "published"
+        ]
       },
       "dimensions": {
         "fields": {
@@ -95,9 +130,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "indexed",
+              "pending"
             ]
           },
           "dimension": {
@@ -107,6 +141,18 @@
               "cohort",
               "product"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +164,12 @@
             "resource": "reports",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "analytics_dimensions",
+        "related": [
+          "reporting.reports",
+          "exports.exports"
+        ]
       }
     }
   }

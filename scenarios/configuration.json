@@ -35,9 +35,33 @@
               "v1",
               "v2"
             ]
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "enabled",
+              "disabled"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
-        "relations": {}
+        "relations": {},
+        "entity": "configuration_configuration",
+        "related": [
+          "infrastructure.services",
+          "backups.backups"
+        ]
       }
     }
   }

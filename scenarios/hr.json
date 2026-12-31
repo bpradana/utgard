@@ -21,24 +21,32 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "onboarding",
+              "employed",
+              "on_leave",
+              "terminated"
             ]
           },
           "division": {
-            "generator": "enum",
-            "values": [
-              "sales",
-              "engineering",
-              "support"
-            ]
+            "generator": "department.name",
+            "entity": "department"
           },
           "display_name": {
             "generator": "faker.name"
           },
           "contact": {
-            "generator": "faker.email"
+            "generator": "employee.email"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "department_id": {
+            "generator": "uuid",
+            "entity": "department"
+          },
+          "job_title": {
+            "generator": "faker.job_title"
           }
         },
         "relations": {
@@ -46,7 +54,16 @@
             "resource": "reviews",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "employee",
+        "related": [
+          "organizations.departments",
+          "projects.projects",
+          "messaging.conversations"
+        ],
+        "dated": [
+          "terminated"
+        ]
       },
       "reviews": {
         "fields": {
@@ -62,18 +79,29 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "scheduled",
+              "completed"
             ]
           },
           "division": {
-            "generator": "enum",
-            "values": [
-              "sales",
-              "engineering",
-              "support"
-            ]
+            "generator": "department.name",
+            "entity": "department"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "department_id": {
+            "generator": "uuid",
+            "entity": "department"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -85,7 +113,16 @@
             "resource": "employees",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "hr_reviews",
+        "related": [
+          "organizations.companies",
+          "projects.projects",
+          "messaging.conversations"
+        ],
+        "dated": [
+          "completed"
+        ]
       },
       "benefits": {
         "fields": {
@@ -101,18 +138,29 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "eligible",
+              "enrolled"
             ]
           },
           "division": {
-            "generator": "enum",
-            "values": [
-              "sales",
-              "engineering",
-              "support"
-            ]
+            "generator": "department.name",
+            "entity": "department"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "department_id": {
+            "generator": "uuid",
+            "entity": "department"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -124,7 +172,13 @@
             "resource": "reviews",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "hr_benefits",
+        "related": [
+          "organizations.companies",
+          "projects.projects",
+          "messaging.conversations"
+        ]
       }
     }
   }

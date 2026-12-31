@@ -219,8 +219,10 @@ func TestPeerIdentity(t *testing.T) {
 	}
 
 	now := time.Now()
-	e.admit("a", now)
-	e.admit("b", now.Add(6*time.Minute))
+	b, _ := e.reserve("a", now)
+	e.release(b)
+	b, _ = e.reserve("b", now.Add(6*time.Minute))
+	e.release(b)
 
 	if len(e.clients) != 1 {
 		t.Fatal("idle buckets")

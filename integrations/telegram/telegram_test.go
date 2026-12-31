@@ -16,6 +16,7 @@ import (
 type mock func(*http.Request) (*http.Response, error)
 
 func (m mock) RoundTrip(r *http.Request) (*http.Response, error) { return m(r) }
+
 func TestSend(t *testing.T) {
 	c, err := New(Config{ChatID: "123", BotToken: "123:test", MaxAttempts: 2})
 	if err != nil {

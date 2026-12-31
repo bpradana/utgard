@@ -19,7 +19,8 @@
             "generator": "enum",
             "values": [
               "completed",
-              "running"
+              "running",
+              "failed"
             ]
           },
           "storage_class": {
@@ -35,9 +36,30 @@
               "tar.gz",
               "sql.gz"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
-        "relations": {}
+        "relations": {},
+        "entity": "backups_backups",
+        "related": [
+          "archive.archives",
+          "configuration.configuration"
+        ],
+        "dated": [
+          "completed",
+          "failed"
+        ]
       }
     }
   }

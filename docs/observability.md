@@ -39,6 +39,7 @@ Mount the engine and request `/api/admin` once. Look for `utgard_requests_total`
 | discovery | A client requested an entry path |
 | honeytoken_used | A stored synthetic credential was presented |
 | method_not_allowed | Unsupported method on a reserved route |
+| history_failed | Shared history unavailable, using local fallback |
 | state_failed | Temporary decision storage failed |
 | exploration | A valid continuation at depth 1 or 2 |
 | sustained_exploration | Depth 3 through 9 |
@@ -47,6 +48,8 @@ Mount the engine and request `/api/admin` once. Look for `utgard_requests_total`
 | expired | Valid state with elapsed lifetime |
 | rate_limited | Rate or concurrency capacity exhausted |
 | render_failed | Encoding failure, oversized response or recovered panic |
+
+Use `utgard_signals_total` to count threshold crossings and `utgard_limits_total` for rejections by reason. Client-level reasons are `client_rate` and `client_concurrency`. Global reasons are `rate` and `concurrency`. See [client summaries and history](organization.md#investigate-activity).
 
 The alerts observer sends a discovery alert on first contact with a 15-minute cooldown per client. Honeytoken reuse has an independent cooldown per journey and client. Depth alerts default to ten transitions and accept thresholds from one. Destination caps and queue limits still apply.
 

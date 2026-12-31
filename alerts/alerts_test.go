@@ -10,9 +10,12 @@ import (
 	hp "github.com/bpradana/utgard"
 )
 
-type fake struct{ calls atomic.Int64 }
+type fake struct {
+	calls atomic.Int64
+}
 
-func (f *fake) Destination() string               { return "test" }
+func (f *fake) Destination() string { return "test" }
+
 func (f *fake) Send(context.Context, Alert) error { f.calls.Add(1); return errors.New("unavailable") }
 
 func TestPolicies(t *testing.T) {
@@ -141,5 +144,27 @@ func TestFirstTouch(t *testing.T) {
 
 	if len(a.queue) != 3 {
 		t.Fatal("cooldown")
+	}
+}
+
+func TestBehaviorCooldown(t *testing.T) {
+	a, err := New(Config{Notifiers: []Notifier{&fake{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []string{"one", "one", "two"} {
+		a.Observe(t.Context(), hp.Event{Kind: "rate_limited", BudgetReason: "client_concurrency", ClientID: id, Signals: []hp.Signal{"budget_pressure"}})
+
+		select {
+		case ev := <-a.events:
+			a.evaluate(t.Context(), ev, time.Now())
+		default:
+			t.Fatal("dropped budget signal")
+		}
+	}
+
+	if len(a.queue) != 2 || a.clientConcurrent.Load() != 3 {
+		t.Fatal("wrong deduplication or budget")
 	}
 }

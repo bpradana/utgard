@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "published",
+              "retired"
             ]
           },
           "format": {
@@ -36,6 +35,26 @@
           },
           "name": {
             "generator": "faker.app_name"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -43,7 +62,16 @@
             "resource": "versions",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "registry_packages",
+        "related": [
+          "deployments.environments",
+          "pipelines.builds"
+        ],
+        "dated": [
+          "published",
+          "retired"
+        ]
       },
       "versions": {
         "fields": {
@@ -59,9 +87,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "draft",
+              "released"
             ]
           },
           "format": {
@@ -71,6 +98,26 @@
               "npm",
               "binary"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
           }
         },
         "relations": {
@@ -82,7 +129,15 @@
             "resource": "packages",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "registry_versions",
+        "related": [
+          "deployments.environments",
+          "pipelines.builds"
+        ],
+        "dated": [
+          "released"
+        ]
       },
       "releases": {
         "fields": {
@@ -98,9 +153,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "staged",
+              "released"
             ]
           },
           "format": {
@@ -110,6 +164,30 @@
               "npm",
               "binary"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
           }
         },
         "relations": {
@@ -121,7 +199,15 @@
             "resource": "versions",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "registry_releases",
+        "related": [
+          "deployments.environments",
+          "pipelines.builds"
+        ],
+        "dated": [
+          "released"
+        ]
       }
     }
   }

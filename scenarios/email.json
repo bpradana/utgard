@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "enabled",
+              "disabled"
             ]
           },
           "folder": {
@@ -33,6 +32,22 @@
               "sent",
               "drafts"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "address": {
+            "generator": "employee.email",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +55,12 @@
             "resource": "threads",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "email_inboxes",
+        "related": [
+          "messaging.conversations",
+          "hr.employees"
+        ]
       },
       "threads": {
         "fields": {
@@ -56,8 +76,7 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
+              "open",
               "archived"
             ]
           },
@@ -68,6 +87,18 @@
               "sent",
               "drafts"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +110,15 @@
             "resource": "inboxes",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "email_threads",
+        "related": [
+          "messaging.conversations",
+          "hr.employees"
+        ],
+        "dated": [
+          "archived"
+        ]
       },
       "drafts": {
         "fields": {
@@ -95,9 +134,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "draft",
+              "scheduled"
             ]
           },
           "folder": {
@@ -107,6 +145,18 @@
               "sent",
               "drafts"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +168,12 @@
             "resource": "threads",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "email_drafts",
+        "related": [
+          "messaging.conversations",
+          "hr.employees"
+        ]
       }
     }
   }

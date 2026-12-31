@@ -30,9 +30,9 @@ flag "--all"
 '''
 run = '''
 {% if usage.check %}
-golangci-lint fmt --diff .
+golangci-lint fmt --diff . ./adapters/* $(dirname ./integrations/*/go.mod)
 {% else %}
-golangci-lint fmt .
+golangci-lint fmt . ./adapters/* $(dirname ./integrations/*/go.mod)
 {% endif %}
 '''
 
@@ -85,7 +85,10 @@ run = "go run ./cmd/utgard serve"
 
 [tasks.scenarios]
 description = "Validate and simulate every embedded scenario"
-run = "go run ./cmd/utgard simulate --seed ci --all --steps 10000"
+run = '''
+go run ./cmd/utgard audit --all --strict --seed ci
+go run ./cmd/utgard simulate --seed ci --all --steps 10000
+'''
 
 [tasks.bench]
 description = "Benchmark resource generation"

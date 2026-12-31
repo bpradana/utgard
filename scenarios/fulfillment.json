@@ -21,9 +21,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
               "pending",
-              "archived"
+              "fulfilled",
+              "cancelled"
             ]
           },
           "shipping": {
@@ -32,7 +32,24 @@
               "standard",
               "express",
               "pickup"
-            ]
+            ],
+            "entity": "order"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
           }
         },
         "relations": {
@@ -40,7 +57,17 @@
             "resource": "parcels",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "order",
+        "related": [
+          "shipments.shipments",
+          "invoicing.invoices",
+          "billing.subscriptions"
+        ],
+        "dated": [
+          "fulfilled",
+          "cancelled"
+        ]
       },
       "parcels": {
         "fields": {
@@ -56,9 +83,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "packed",
+              "dispatched"
             ]
           },
           "shipping": {
@@ -67,7 +93,28 @@
               "standard",
               "express",
               "pickup"
-            ]
+            ],
+            "entity": "order"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
           }
         },
         "relations": {
@@ -77,9 +124,18 @@
           },
           "parent": {
             "resource": "orders",
-            "cardinality": "one"
+            "cardinality": "many"
           }
-        }
+        },
+        "entity": "parcel",
+        "related": [
+          "billing.subscriptions",
+          "shipments.shipments",
+          "invoicing.invoices"
+        ],
+        "dated": [
+          "dispatched"
+        ]
       },
       "deliveries": {
         "fields": {
@@ -95,9 +151,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "dispatched",
+              "delivered"
             ]
           },
           "shipping": {
@@ -106,7 +161,28 @@
               "standard",
               "express",
               "pickup"
-            ]
+            ],
+            "entity": "order"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
           }
         },
         "relations": {
@@ -118,7 +194,17 @@
             "resource": "parcels",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "fulfillment_deliveries",
+        "related": [
+          "billing.subscriptions",
+          "shipments.shipments",
+          "invoicing.invoices"
+        ],
+        "dated": [
+          "dispatched",
+          "delivered"
+        ]
       }
     }
   }

@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "published",
+              "draft"
             ]
           },
           "severity": {
@@ -33,6 +32,18 @@
               "warning",
               "critical"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +51,15 @@
             "resource": "monitors",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "observability_dashboards",
+        "related": [
+          "infrastructure.services",
+          "deployments.environments"
+        ],
+        "dated": [
+          "published"
+        ]
       },
       "monitors": {
         "fields": {
@@ -56,9 +75,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "enabled",
+              "paused"
             ]
           },
           "severity": {
@@ -68,6 +86,18 @@
               "warning",
               "critical"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +109,12 @@
             "resource": "dashboards",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "observability_monitors",
+        "related": [
+          "infrastructure.services",
+          "deployments.environments"
+        ]
       },
       "alerts": {
         "fields": {
@@ -95,9 +130,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "firing",
+              "resolved"
             ]
           },
           "severity": {
@@ -107,6 +141,18 @@
               "warning",
               "critical"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +164,15 @@
             "resource": "monitors",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "observability_alerts",
+        "related": [
+          "infrastructure.services",
+          "deployments.environments"
+        ],
+        "dated": [
+          "resolved"
+        ]
       }
     }
   }

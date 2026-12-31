@@ -7,9 +7,11 @@ Use `utgard help simulate` or `utgard simulate --help` for command-specific opti
 | Command | Example | Result |
 |---|---|---|
 | version | `utgard version` | Installed version, or `(devel)` for a local build |
+| audit | `utgard audit --all --strict --seed ci` | Check compiled resources and generated samples |
+| organization | `utgard organization --seed demo --json` | Show the resolved fictional organization |
 | list | `utgard list --preset commerce --json` | Selected names |
 | generators | `utgard generators --json` | Sorted field generator names, including the [Faker catalog](scenarios.md#add-realistic-sample-data-with-faker) |
-| init | `utgard init library` | New library.json in the working directory. Refuses overwrite |
+| init | `utgard init library` | Print a starter JSON scenario to stdout |
 | validate | `utgard validate examples/custom` | Compile the combined catalog and print selected names |
 | graph | `utgard graph --scenario messaging` | Mermaid text per selected scenario |
 | routes | `utgard routes --json` | Discovery paths and continuation template |
@@ -47,3 +49,10 @@ utgard simulate --dir examples/custom --scenario library --steps 200 --seed ci -
 The process exits nonzero on validation or generation errors. Each walk emits one summary per pack. With --json, read one JSON object per line. Steps range from 1 to 1,000,000 per scenario and default to 100. The elapsed value includes local link selection and JSON decoding. Use `mise run bench` for the Go benchmark and a separate load test for application latency.
 
 The CLI has its own defaults. The routes command cannot inspect your running application's options. Inspect engine.Routes() in the host for the actual reserved routes.
+
+
+## Audit a graph
+
+Use `utgard audit --dir examples/custom --all --json` to check the selected graph. The audit samples eight pages per resource, checks deterministic fields, identity consistency, links, dates, email domains and renderer size limits. It also flags unreachable resources and generic status lists. A sample cannot prove consistency for every possible record.
+
+The audit returns 0 on success, 1 for error findings or warnings under --strict, and 2 for invalid arguments or configuration. Use --at YYYY-MM-DD to choose a reference date and --organization to load a [profile](organization.md). Output goes to stdout. Diagnostics go to stderr.

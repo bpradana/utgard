@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "visible",
+              "hidden"
             ]
           },
           "audience": {
@@ -33,6 +32,18 @@
               "members",
               "public"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +51,12 @@
             "resource": "articles",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "knowledge_categories",
+        "related": [
+          "documents.folders",
+          "support.queues"
+        ]
       },
       "articles": {
         "fields": {
@@ -56,8 +72,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
+              "draft",
+              "published",
               "archived"
             ]
           },
@@ -68,6 +84,21 @@
               "members",
               "public"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "title": {
+            "generator": "faker.sentence"
           }
         },
         "relations": {
@@ -79,7 +110,16 @@
             "resource": "categories",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "knowledge_articles",
+        "related": [
+          "documents.folders",
+          "support.queues"
+        ],
+        "dated": [
+          "published",
+          "archived"
+        ]
       },
       "revisions": {
         "fields": {
@@ -95,9 +135,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "draft",
+              "approved"
             ]
           },
           "audience": {
@@ -107,6 +146,22 @@
               "members",
               "public"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
           }
         },
         "relations": {
@@ -118,7 +173,15 @@
             "resource": "articles",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "knowledge_revisions",
+        "related": [
+          "documents.folders",
+          "support.queues"
+        ],
+        "dated": [
+          "approved"
+        ]
       }
     }
   }

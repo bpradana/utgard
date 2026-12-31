@@ -26,6 +26,7 @@ type (
 		Timeout          time.Duration
 		MaxAttempts      int
 	}
+
 	// Client is an alerts.Notifier.
 	Client struct {
 		cfg  Config
@@ -72,6 +73,9 @@ func Format(a alerts.Alert) string {
 
 	v := a.Event
 	switch a.Kind {
+	case "behavior":
+		title = "Utgard — " + label(a.Reason)
+		detail = fmt.Sprintf("Scenario: %s", label(v.Scenario))
 	case "discovery", "honeytoken_used":
 		title = "Utgard — " + label(a.Kind)
 		detail = fmt.Sprintf("Scenario: %s\nJourney ID: %s", label(v.Scenario), v.Journey)

@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "closed"
             ]
           },
           "priority": {
@@ -33,6 +32,18 @@
               "normal",
               "low"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -40,7 +51,16 @@
             "resource": "tickets",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "support_queues",
+        "related": [
+          "crm.leads",
+          "knowledge.categories",
+          "hr.employees"
+        ],
+        "dated": [
+          "closed"
+        ]
       },
       "tickets": {
         "fields": {
@@ -56,9 +76,10 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "assigned",
+              "resolved",
+              "closed"
             ]
           },
           "priority": {
@@ -68,6 +89,21 @@
               "normal",
               "low"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "title": {
+            "generator": "faker.sentence"
           }
         },
         "relations": {
@@ -79,7 +115,17 @@
             "resource": "queues",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "support_tickets",
+        "related": [
+          "crm.leads",
+          "knowledge.categories",
+          "hr.employees"
+        ],
+        "dated": [
+          "resolved",
+          "closed"
+        ]
       },
       "replies": {
         "fields": {
@@ -95,9 +141,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "draft",
+              "sent"
             ]
           },
           "priority": {
@@ -107,6 +152,18 @@
               "normal",
               "low"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +175,16 @@
             "resource": "tickets",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "support_replies",
+        "related": [
+          "crm.leads",
+          "knowledge.categories",
+          "hr.employees"
+        ],
+        "dated": [
+          "sent"
+        ]
       }
     }
   }

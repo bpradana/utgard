@@ -6,6 +6,16 @@ With the messaging scenario, a client requests `/api/admin` and receives a ficti
 
 [Try the CLI](#try-the-cli) · [Add to a Go service](#add-to-a-go-service) · [Create a scenario](#create-a-scenario) · [Monitor activity](#monitor-activity)
 
+## Explore a fictional organization
+
+```sh
+utgard organization --preset enterprise --seed demo --json
+utgard audit --all --strict --seed ci
+utgard graph --preset commerce
+```
+
+[Customize an organization](docs/organization.md) to share identities across HR, messaging, projects and other packs. Client summaries connect separate journeys. Adaptive navigation and Redis persistence are opt-in. The CLI prints results to stdout.
+
 ## Try the CLI
 
 With Go 1.25 or later, install the latest published CLI.
@@ -102,7 +112,7 @@ A scenario defines the first resource, its generated fields and the links to oth
 utgard init logistics
 ```
 
-Open `logistics.json`. The first resource is `warehouses`. Give each warehouse an operator. Insert this line immediately after the opening brace of `spec.resources.warehouses.fields`, before the existing `id` field.
+Save the printed template as `logistics.json` and open it. The first resource is `warehouses`. Give each warehouse an operator. Insert this line immediately after the opening brace of `spec.resources.warehouses.fields`, before the existing `id` field.
 
 ```text
 "operator": { "generator": "faker.company" },

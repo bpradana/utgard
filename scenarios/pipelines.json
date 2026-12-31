@@ -21,9 +21,10 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "queued",
+              "running",
+              "passed",
+              "failed"
             ]
           },
           "trigger": {
@@ -33,6 +34,26 @@
               "manual",
               "schedule"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
           }
         },
         "relations": {
@@ -40,7 +61,16 @@
             "resource": "stages",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "build",
+        "related": [
+          "registry.packages",
+          "deployments.environments"
+        ],
+        "dated": [
+          "passed",
+          "failed"
+        ]
       },
       "stages": {
         "fields": {
@@ -56,9 +86,10 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "queued",
+              "running",
+              "passed",
+              "failed"
             ]
           },
           "trigger": {
@@ -68,6 +99,26 @@
               "manual",
               "schedule"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
           }
         },
         "relations": {
@@ -79,7 +130,16 @@
             "resource": "builds",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "pipelines_stages",
+        "related": [
+          "registry.packages",
+          "deployments.environments"
+        ],
+        "dated": [
+          "passed",
+          "failed"
+        ]
       },
       "artifacts": {
         "fields": {
@@ -95,9 +155,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "available",
+              "expired"
             ]
           },
           "trigger": {
@@ -107,6 +166,26 @@
               "manual",
               "schedule"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
           }
         },
         "relations": {
@@ -118,7 +197,15 @@
             "resource": "stages",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "pipelines_artifacts",
+        "related": [
+          "registry.packages",
+          "deployments.environments"
+        ],
+        "dated": [
+          "expired"
+        ]
       }
     }
   }

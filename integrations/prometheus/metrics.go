@@ -14,6 +14,8 @@ func New(reg p.Registerer) (hp.Observer, error) {
 	hist := func(name string, b []float64) p.Histogram {
 		return p.NewHistogram(p.HistogramOpts{Name: "utgard_" + name, Help: name, Buckets: b})
 	}
+	signals := p.NewCounterVec(p.CounterOpts{Name: "utgard_signals_total", Help: "Crossed behavioral thresholds."}, []string{"signal"})
+	limits := p.NewCounterVec(p.CounterOpts{Name: "utgard_limits_total", Help: "Budget rejections by reason."}, []string{"reason"})
 	requests := p.NewCounterVec(p.CounterOpts{Name: "utgard_requests_total", Help: "Decoy requests by outcome."}, []string{"outcome"})
 	cont, reject := counter("continuations_total"), counter("rejections_total")
 	depth, duration, size := hist("journey_depth", p.ExponentialBuckets(1, 2, 14)), hist("generation_duration_seconds", p.ExponentialBuckets(.000001, 4, 11)), hist("response_bytes", p.ExponentialBuckets(64, 2, 10))
@@ -21,7 +23,7 @@ func New(reg p.Registerer) (hp.Observer, error) {
 
 	var registered []p.Collector
 
-	for _, c := range []p.Collector{requests, cont, reject, depth, duration, size, active} {
+	for _, c := range []p.Collector{signals, limits, requests, cont, reject, depth, duration, size, active} {
 		if err := reg.Register(c); err != nil {
 			for _, prev := range registered {
 				reg.Unregister(prev)
@@ -34,6 +36,14 @@ func New(reg p.Registerer) (hp.Observer, error) {
 	}
 
 	return hp.ObserverFunc(func(_ context.Context, v hp.Event) {
+		for _, sig := range v.Signals {
+			signals.WithLabelValues(string(sig)).Inc()
+		}
+
+		if v.BudgetReason != "" {
+			limits.WithLabelValues(v.BudgetReason).Inc()
+		}
+
 		requests.WithLabelValues(v.Kind).Inc()
 
 		if v.Depth > 0 {

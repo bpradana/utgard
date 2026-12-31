@@ -21,9 +21,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "open",
+              "closed"
             ]
           },
           "zone": {
@@ -33,6 +32,21 @@
               "staging",
               "dispatch"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "city": {
+            "generator": "faker.city"
           }
         },
         "relations": {
@@ -40,7 +54,15 @@
             "resource": "aisles",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "warehouses_warehouses",
+        "related": [
+          "inventory.depots",
+          "shipments.shipments"
+        ],
+        "dated": [
+          "closed"
+        ]
       },
       "aisles": {
         "fields": {
@@ -56,9 +78,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "available",
+              "blocked"
             ]
           },
           "zone": {
@@ -68,6 +89,18 @@
               "staging",
               "dispatch"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -79,7 +112,12 @@
             "resource": "warehouses",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "warehouses_aisles",
+        "related": [
+          "inventory.depots",
+          "shipments.shipments"
+        ]
       },
       "bins": {
         "fields": {
@@ -95,9 +133,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "occupied",
+              "empty"
             ]
           },
           "zone": {
@@ -107,6 +144,18 @@
               "staging",
               "dispatch"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -118,7 +167,12 @@
             "resource": "aisles",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "warehouses_bins",
+        "related": [
+          "inventory.depots",
+          "shipments.shipments"
+        ]
       }
     }
   }

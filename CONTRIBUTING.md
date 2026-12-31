@@ -11,13 +11,19 @@ mise run check --quality
 
 The first tools run creates go.work if absent. It also installs the hook from .pre-commit-config.yaml. The hook checks structured files, whitespace, merge markers, large files, private keys, Go tests, lint and staged secrets. The first hook run downloads its external dependencies. Add new files to Git before testing all hooks.
 
+## Go declaration layout
+
+Keep nonempty structs multiline, including single-field and anonymous structs. Put a blank line between type declarations, including inside grouped declarations. Keep documentation comments attached to their type. Empty `struct{}` values stay compact.
+
+Use `mise run fmt` for gofumpt and goimports. Check the declaration layout during review.
+
 ## Task reference
 
 | Task after mise run | Behavior |
 |---|---|
 | workspace | Create a local workspace for core, adapters and integrations without replacing an existing workspace |
 | tools | Prepare the workspace and install the Git hook after mise install |
-| fmt --all | Rewrite Go source with gofumpt and goimports through golangci-lint |
+| fmt --all | Run gofumpt and goimports across all modules |
 | fmt --check | Print a diff and fail on formatting changes |
 | lint | Run go vet across all modules |
 | lint --ci | Run golangci-lint v2, including tests |

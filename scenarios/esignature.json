@@ -21,9 +21,9 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "sent",
+              "signed",
+              "expired"
             ]
           },
           "workflow": {
@@ -32,6 +32,18 @@
               "parallel",
               "sequential"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -39,7 +51,17 @@
             "resource": "signers",
             "cardinality": "many"
           }
-        }
+        },
+        "entity": "esignature_envelopes",
+        "related": [
+          "documents.folders",
+          "hr.employees"
+        ],
+        "dated": [
+          "sent",
+          "signed",
+          "expired"
+        ]
       },
       "signers": {
         "fields": {
@@ -55,9 +77,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
-              "pending",
-              "archived"
+              "invited",
+              "signed"
             ]
           },
           "workflow": {
@@ -66,6 +87,18 @@
               "parallel",
               "sequential"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -77,7 +110,15 @@
             "resource": "envelopes",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "esignature_signers",
+        "related": [
+          "documents.folders",
+          "hr.employees"
+        ],
+        "dated": [
+          "signed"
+        ]
       },
       "signatures": {
         "fields": {
@@ -93,9 +134,8 @@
           "status": {
             "generator": "enum",
             "values": [
-              "active",
               "pending",
-              "archived"
+              "signed"
             ]
           },
           "workflow": {
@@ -104,6 +144,18 @@
               "parallel",
               "sequential"
             ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
           }
         },
         "relations": {
@@ -115,7 +167,15 @@
             "resource": "signers",
             "cardinality": "one"
           }
-        }
+        },
+        "entity": "esignature_signatures",
+        "related": [
+          "documents.folders",
+          "hr.employees"
+        ],
+        "dated": [
+          "signed"
+        ]
       }
     }
   }
