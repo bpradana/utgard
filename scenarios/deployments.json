@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "deployments"
+  },
+  "spec": {
+    "entry": "environments",
+    "resources": {
+      "environments": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ENVIRONMENTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "environment": {
+            "generator": "enum",
+            "values": [
+              "staging",
+              "preview",
+              "production"
+            ]
+          }
+        },
+        "relations": {
+          "rollouts": {
+            "resource": "rollouts",
+            "cardinality": "many"
+          }
+        }
+      },
+      "rollouts": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ROLLOUTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "environment": {
+            "generator": "enum",
+            "values": [
+              "staging",
+              "preview",
+              "production"
+            ]
+          }
+        },
+        "relations": {
+          "revisions": {
+            "resource": "revisions",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "environments",
+            "cardinality": "one"
+          }
+        }
+      },
+      "revisions": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REVISIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "environment": {
+            "generator": "enum",
+            "values": [
+              "staging",
+              "preview",
+              "production"
+            ]
+          }
+        },
+        "relations": {
+          "environments": {
+            "resource": "environments",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "rollouts",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

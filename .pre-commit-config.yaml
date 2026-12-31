@@ -1,0 +1,30 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+  - repo: local
+    hooks:
+      - id: utgard-check
+        name: Format, vet and test all Utgard modules
+        entry: mise run check
+        language: system
+        files: '\.(go|mod|sum|json|yaml|yml|toml)$'
+        pass_filenames: false
+      - id: utgard-lint
+        name: golangci-lint
+        entry: mise run lint --ci
+        language: system
+        types: [go]
+        pass_filenames: false
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.28.0
+    hooks:
+      - id: gitleaks

@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "pipelines"
+  },
+  "spec": {
+    "entry": "builds",
+    "resources": {
+      "builds": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "BUILDS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "trigger": {
+            "generator": "enum",
+            "values": [
+              "push",
+              "manual",
+              "schedule"
+            ]
+          }
+        },
+        "relations": {
+          "stages": {
+            "resource": "stages",
+            "cardinality": "many"
+          }
+        }
+      },
+      "stages": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "STAGES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "trigger": {
+            "generator": "enum",
+            "values": [
+              "push",
+              "manual",
+              "schedule"
+            ]
+          }
+        },
+        "relations": {
+          "artifacts": {
+            "resource": "artifacts",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "builds",
+            "cardinality": "one"
+          }
+        }
+      },
+      "artifacts": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ARTIFACTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "trigger": {
+            "generator": "enum",
+            "values": [
+              "push",
+              "manual",
+              "schedule"
+            ]
+          }
+        },
+        "relations": {
+          "builds": {
+            "resource": "builds",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "stages",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

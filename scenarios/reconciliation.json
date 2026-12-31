@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "reconciliation"
+  },
+  "spec": {
+    "entry": "statements",
+    "resources": {
+      "statements": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "STATEMENTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "source": {
+            "generator": "enum",
+            "values": [
+              "ledger",
+              "settlement",
+              "journal"
+            ]
+          }
+        },
+        "relations": {
+          "entries": {
+            "resource": "entries",
+            "cardinality": "many"
+          }
+        }
+      },
+      "entries": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ENTRIES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "source": {
+            "generator": "enum",
+            "values": [
+              "ledger",
+              "settlement",
+              "journal"
+            ]
+          }
+        },
+        "relations": {
+          "matches": {
+            "resource": "matches",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "statements",
+            "cardinality": "one"
+          }
+        }
+      },
+      "matches": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "MATCHES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "source": {
+            "generator": "enum",
+            "values": [
+              "ledger",
+              "settlement",
+              "journal"
+            ]
+          }
+        },
+        "relations": {
+          "statements": {
+            "resource": "statements",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "entries",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "infrastructure"
+  },
+  "spec": {
+    "entry": "services",
+    "resources": {
+      "services": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SERVICES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "region": {
+            "generator": "enum",
+            "values": [
+              "east",
+              "west",
+              "central"
+            ]
+          }
+        },
+        "relations": {
+          "instances": {
+            "resource": "instances",
+            "cardinality": "many"
+          }
+        }
+      },
+      "instances": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "INSTANCES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "region": {
+            "generator": "enum",
+            "values": [
+              "east",
+              "west",
+              "central"
+            ]
+          }
+        },
+        "relations": {
+          "regions": {
+            "resource": "regions",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "services",
+            "cardinality": "one"
+          }
+        }
+      },
+      "regions": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REGIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "region": {
+            "generator": "enum",
+            "values": [
+              "east",
+              "west",
+              "central"
+            ]
+          }
+        },
+        "relations": {
+          "services": {
+            "resource": "services",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "instances",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

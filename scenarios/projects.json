@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "projects"
+  },
+  "spec": {
+    "entry": "projects",
+    "resources": {
+      "projects": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "PROJECTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "milestone": {
+            "generator": "enum",
+            "values": [
+              "discovery",
+              "release",
+              "maintenance"
+            ]
+          }
+        },
+        "relations": {
+          "milestones": {
+            "resource": "milestones",
+            "cardinality": "many"
+          }
+        }
+      },
+      "milestones": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "MILESTONES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "milestone": {
+            "generator": "enum",
+            "values": [
+              "discovery",
+              "release",
+              "maintenance"
+            ]
+          }
+        },
+        "relations": {
+          "issues": {
+            "resource": "issues",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "projects",
+            "cardinality": "one"
+          }
+        }
+      },
+      "issues": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ISSUES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "milestone": {
+            "generator": "enum",
+            "values": [
+              "discovery",
+              "release",
+              "maintenance"
+            ]
+          }
+        },
+        "relations": {
+          "projects": {
+            "resource": "projects",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "milestones",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

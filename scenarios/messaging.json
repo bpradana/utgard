@@ -1,0 +1,134 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "messaging"
+  },
+  "spec": {
+    "entry": "conversations",
+    "resources": {
+      "conversations": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "CONVERSATIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "visibility": {
+            "generator": "enum",
+            "values": [
+              "private",
+              "group",
+              "channel"
+            ]
+          }
+        },
+        "relations": {
+          "messages": {
+            "resource": "messages",
+            "cardinality": "many"
+          }
+        }
+      },
+      "messages": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "MESSAGES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "visibility": {
+            "generator": "enum",
+            "values": [
+              "private",
+              "group",
+              "channel"
+            ]
+          },
+          "sender": {
+            "generator": "faker.name"
+          },
+          "body": {
+            "generator": "faker.sentence"
+          }
+        },
+        "relations": {
+          "attachments": {
+            "resource": "attachments",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "conversations",
+            "cardinality": "one"
+          }
+        }
+      },
+      "attachments": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ATTACHMENTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "visibility": {
+            "generator": "enum",
+            "values": [
+              "private",
+              "group",
+              "channel"
+            ]
+          }
+        },
+        "relations": {
+          "conversations": {
+            "resource": "conversations",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "messages",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

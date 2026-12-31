@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "devices"
+  },
+  "spec": {
+    "entry": "devices",
+    "resources": {
+      "devices": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DEVICES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "connectivity": {
+            "generator": "enum",
+            "values": [
+              "wifi",
+              "ethernet",
+              "lte"
+            ]
+          }
+        },
+        "relations": {
+          "sensors": {
+            "resource": "sensors",
+            "cardinality": "many"
+          }
+        }
+      },
+      "sensors": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SENSORS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "connectivity": {
+            "generator": "enum",
+            "values": [
+              "wifi",
+              "ethernet",
+              "lte"
+            ]
+          }
+        },
+        "relations": {
+          "readings": {
+            "resource": "readings",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "devices",
+            "cardinality": "one"
+          }
+        }
+      },
+      "readings": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "READINGS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "connectivity": {
+            "generator": "enum",
+            "values": [
+              "wifi",
+              "ethernet",
+              "lte"
+            ]
+          }
+        },
+        "relations": {
+          "devices": {
+            "resource": "devices",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "sensors",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

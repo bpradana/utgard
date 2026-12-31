@@ -1,0 +1,131 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "registry"
+  },
+  "spec": {
+    "entry": "packages",
+    "resources": {
+      "packages": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "PACKAGES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "oci",
+              "npm",
+              "binary"
+            ]
+          },
+          "name": {
+            "generator": "faker.app_name"
+          }
+        },
+        "relations": {
+          "versions": {
+            "resource": "versions",
+            "cardinality": "many"
+          }
+        }
+      },
+      "versions": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "VERSIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "oci",
+              "npm",
+              "binary"
+            ]
+          }
+        },
+        "relations": {
+          "releases": {
+            "resource": "releases",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "packages",
+            "cardinality": "one"
+          }
+        }
+      },
+      "releases": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "RELEASES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "oci",
+              "npm",
+              "binary"
+            ]
+          }
+        },
+        "relations": {
+          "packages": {
+            "resource": "packages",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "versions",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

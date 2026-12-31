@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "invoicing"
+  },
+  "spec": {
+    "entry": "invoices",
+    "resources": {
+      "invoices": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "INVOICES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "currency": {
+            "generator": "enum",
+            "values": [
+              "USD",
+              "EUR",
+              "IDR"
+            ]
+          }
+        },
+        "relations": {
+          "items": {
+            "resource": "items",
+            "cardinality": "many"
+          }
+        }
+      },
+      "items": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ITEMS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "currency": {
+            "generator": "enum",
+            "values": [
+              "USD",
+              "EUR",
+              "IDR"
+            ]
+          }
+        },
+        "relations": {
+          "receipts": {
+            "resource": "receipts",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "invoices",
+            "cardinality": "one"
+          }
+        }
+      },
+      "receipts": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "RECEIPTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "currency": {
+            "generator": "enum",
+            "values": [
+              "USD",
+              "EUR",
+              "IDR"
+            ]
+          }
+        },
+        "relations": {
+          "invoices": {
+            "resource": "invoices",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "items",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

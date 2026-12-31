@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "exports"
+  },
+  "spec": {
+    "entry": "exports",
+    "resources": {
+      "exports": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "EXPORTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "csv",
+              "json",
+              "xml"
+            ]
+          }
+        },
+        "relations": {
+          "jobs": {
+            "resource": "jobs",
+            "cardinality": "many"
+          }
+        }
+      },
+      "jobs": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "JOBS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "csv",
+              "json",
+              "xml"
+            ]
+          }
+        },
+        "relations": {
+          "files": {
+            "resource": "files",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "exports",
+            "cardinality": "one"
+          }
+        }
+      },
+      "files": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "FILES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "csv",
+              "json",
+              "xml"
+            ]
+          }
+        },
+        "relations": {
+          "exports": {
+            "resource": "exports",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "jobs",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "documents"
+  },
+  "spec": {
+    "entry": "folders",
+    "resources": {
+      "folders": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "FOLDERS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "pdf",
+              "docx",
+              "odt"
+            ]
+          }
+        },
+        "relations": {
+          "documents": {
+            "resource": "documents",
+            "cardinality": "many"
+          }
+        }
+      },
+      "documents": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DOCUMENTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "pdf",
+              "docx",
+              "odt"
+            ]
+          }
+        },
+        "relations": {
+          "revisions": {
+            "resource": "revisions",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "folders",
+            "cardinality": "one"
+          }
+        }
+      },
+      "revisions": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REVISIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "pdf",
+              "docx",
+              "odt"
+            ]
+          }
+        },
+        "relations": {
+          "folders": {
+            "resource": "folders",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "documents",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

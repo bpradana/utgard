@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "support"
+  },
+  "spec": {
+    "entry": "queues",
+    "resources": {
+      "queues": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "QUEUES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "urgent",
+              "normal",
+              "low"
+            ]
+          }
+        },
+        "relations": {
+          "tickets": {
+            "resource": "tickets",
+            "cardinality": "many"
+          }
+        }
+      },
+      "tickets": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "TICKETS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "urgent",
+              "normal",
+              "low"
+            ]
+          }
+        },
+        "relations": {
+          "replies": {
+            "resource": "replies",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "queues",
+            "cardinality": "one"
+          }
+        }
+      },
+      "replies": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REPLIES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "urgent",
+              "normal",
+              "low"
+            ]
+          }
+        },
+        "relations": {
+          "queues": {
+            "resource": "queues",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "tickets",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

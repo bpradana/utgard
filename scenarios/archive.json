@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "archive"
+  },
+  "spec": {
+    "entry": "archives",
+    "resources": {
+      "archives": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ARCHIVES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "storage": {
+            "generator": "enum",
+            "values": [
+              "cold",
+              "nearline",
+              "warm"
+            ]
+          }
+        },
+        "relations": {
+          "snapshots": {
+            "resource": "snapshots",
+            "cardinality": "many"
+          }
+        }
+      },
+      "snapshots": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SNAPSHOTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "storage": {
+            "generator": "enum",
+            "values": [
+              "cold",
+              "nearline",
+              "warm"
+            ]
+          }
+        },
+        "relations": {
+          "manifests": {
+            "resource": "manifests",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "archives",
+            "cardinality": "one"
+          }
+        }
+      },
+      "manifests": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "MANIFESTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "storage": {
+            "generator": "enum",
+            "values": [
+              "cold",
+              "nearline",
+              "warm"
+            ]
+          }
+        },
+        "relations": {
+          "archives": {
+            "resource": "archives",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "snapshots",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

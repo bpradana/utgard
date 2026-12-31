@@ -1,0 +1,20 @@
+name: Verify Utgard
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v3
+      - run: mise run check --quality
+      - run: mise run build
+      - run: bin/utgard simulate --dir examples/custom --scenario library --seed ci --steps 100
+      - run: GOWORK=off go test ./...
+      - run: go test -fuzz=FuzzReference -fuzztime=10s .
+      - run: go test -fuzz=FuzzScenario -fuzztime=10s .
+      - run: |
+          GOBIN="$RUNNER_TEMP/bin" GOWORK=off go install ./cmd/utgard
+          "$RUNNER_TEMP/bin/utgard" version
+          "$RUNNER_TEMP/bin/utgard" preview --scenario messaging --seed demo

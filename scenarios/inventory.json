@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "inventory"
+  },
+  "spec": {
+    "entry": "depots",
+    "resources": {
+      "depots": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DEPOTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "unit": {
+            "generator": "enum",
+            "values": [
+              "piece",
+              "box",
+              "crate"
+            ]
+          }
+        },
+        "relations": {
+          "stocks": {
+            "resource": "stocks",
+            "cardinality": "many"
+          }
+        }
+      },
+      "stocks": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "STOCKS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "unit": {
+            "generator": "enum",
+            "values": [
+              "piece",
+              "box",
+              "crate"
+            ]
+          }
+        },
+        "relations": {
+          "batches": {
+            "resource": "batches",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "depots",
+            "cardinality": "one"
+          }
+        }
+      },
+      "batches": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "BATCHES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "unit": {
+            "generator": "enum",
+            "values": [
+              "piece",
+              "box",
+              "crate"
+            ]
+          }
+        },
+        "relations": {
+          "depots": {
+            "resource": "depots",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "stocks",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

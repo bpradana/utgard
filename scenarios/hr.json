@@ -1,0 +1,134 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "hr"
+  },
+  "spec": {
+    "entry": "employees",
+    "resources": {
+      "employees": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "EMPLOYEES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "division": {
+            "generator": "enum",
+            "values": [
+              "sales",
+              "engineering",
+              "support"
+            ]
+          },
+          "display_name": {
+            "generator": "faker.name"
+          },
+          "contact": {
+            "generator": "faker.email"
+          }
+        },
+        "relations": {
+          "reviews": {
+            "resource": "reviews",
+            "cardinality": "many"
+          }
+        }
+      },
+      "reviews": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REVIEWS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "division": {
+            "generator": "enum",
+            "values": [
+              "sales",
+              "engineering",
+              "support"
+            ]
+          }
+        },
+        "relations": {
+          "benefits": {
+            "resource": "benefits",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "employees",
+            "cardinality": "one"
+          }
+        }
+      },
+      "benefits": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "BENEFITS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "division": {
+            "generator": "enum",
+            "values": [
+              "sales",
+              "engineering",
+              "support"
+            ]
+          }
+        },
+        "relations": {
+          "employees": {
+            "resource": "employees",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "reviews",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

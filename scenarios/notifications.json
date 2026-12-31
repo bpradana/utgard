@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "notifications"
+  },
+  "spec": {
+    "entry": "topics",
+    "resources": {
+      "topics": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "TOPICS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "channel": {
+            "generator": "enum",
+            "values": [
+              "email",
+              "push",
+              "inbox"
+            ]
+          }
+        },
+        "relations": {
+          "subscriptions": {
+            "resource": "subscriptions",
+            "cardinality": "many"
+          }
+        }
+      },
+      "subscriptions": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SUBSCRIPTIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "channel": {
+            "generator": "enum",
+            "values": [
+              "email",
+              "push",
+              "inbox"
+            ]
+          }
+        },
+        "relations": {
+          "deliveries": {
+            "resource": "deliveries",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "topics",
+            "cardinality": "one"
+          }
+        }
+      },
+      "deliveries": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DELIVERIES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "channel": {
+            "generator": "enum",
+            "values": [
+              "email",
+              "push",
+              "inbox"
+            ]
+          }
+        },
+        "relations": {
+          "topics": {
+            "resource": "topics",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "subscriptions",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "email"
+  },
+  "spec": {
+    "entry": "inboxes",
+    "resources": {
+      "inboxes": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "INBOXES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "folder": {
+            "generator": "enum",
+            "values": [
+              "inbox",
+              "sent",
+              "drafts"
+            ]
+          }
+        },
+        "relations": {
+          "threads": {
+            "resource": "threads",
+            "cardinality": "many"
+          }
+        }
+      },
+      "threads": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "THREADS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "folder": {
+            "generator": "enum",
+            "values": [
+              "inbox",
+              "sent",
+              "drafts"
+            ]
+          }
+        },
+        "relations": {
+          "drafts": {
+            "resource": "drafts",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "inboxes",
+            "cardinality": "one"
+          }
+        }
+      },
+      "drafts": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DRAFTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "folder": {
+            "generator": "enum",
+            "values": [
+              "inbox",
+              "sent",
+              "drafts"
+            ]
+          }
+        },
+        "relations": {
+          "inboxes": {
+            "resource": "inboxes",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "threads",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

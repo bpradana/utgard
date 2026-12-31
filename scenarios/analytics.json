@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "analytics"
+  },
+  "spec": {
+    "entry": "datasets",
+    "resources": {
+      "datasets": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DATASETS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "dimension": {
+            "generator": "enum",
+            "values": [
+              "region",
+              "cohort",
+              "product"
+            ]
+          }
+        },
+        "relations": {
+          "reports": {
+            "resource": "reports",
+            "cardinality": "many"
+          }
+        }
+      },
+      "reports": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REPORTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "dimension": {
+            "generator": "enum",
+            "values": [
+              "region",
+              "cohort",
+              "product"
+            ]
+          }
+        },
+        "relations": {
+          "dimensions": {
+            "resource": "dimensions",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "datasets",
+            "cardinality": "one"
+          }
+        }
+      },
+      "dimensions": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DIMENSIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "dimension": {
+            "generator": "enum",
+            "values": [
+              "region",
+              "cohort",
+              "product"
+            ]
+          }
+        },
+        "relations": {
+          "datasets": {
+            "resource": "datasets",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "reports",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

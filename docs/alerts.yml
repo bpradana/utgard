@@ -1,0 +1,8 @@
+groups:
+  - name: utgard
+    rules:
+      - alert: UtgardRejections
+        expr: sum(rate(utgard_rejections_total[5m])) > 5
+        for: 10m
+        annotations:
+          summary: Review Utgard capacity and rejected traffic

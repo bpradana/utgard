@@ -1,0 +1,134 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "marketplace"
+  },
+  "spec": {
+    "entry": "shops",
+    "resources": {
+      "shops": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SHOPS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "category": {
+            "generator": "enum",
+            "values": [
+              "appliances",
+              "accessories",
+              "stationery"
+            ]
+          }
+        },
+        "relations": {
+          "products": {
+            "resource": "products",
+            "cardinality": "many"
+          }
+        }
+      },
+      "products": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "PRODUCTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "category": {
+            "generator": "enum",
+            "values": [
+              "appliances",
+              "accessories",
+              "stationery"
+            ]
+          },
+          "name": {
+            "generator": "faker.product_name"
+          },
+          "color": {
+            "generator": "faker.color"
+          }
+        },
+        "relations": {
+          "orders": {
+            "resource": "orders",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "shops",
+            "cardinality": "one"
+          }
+        }
+      },
+      "orders": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ORDERS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "category": {
+            "generator": "enum",
+            "values": [
+              "appliances",
+              "accessories",
+              "stationery"
+            ]
+          }
+        },
+        "relations": {
+          "shops": {
+            "resource": "shops",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "products",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

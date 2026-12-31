@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "collaboration"
+  },
+  "spec": {
+    "entry": "workspaces",
+    "resources": {
+      "workspaces": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "WORKSPACES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "low",
+              "normal",
+              "high"
+            ]
+          }
+        },
+        "relations": {
+          "boards": {
+            "resource": "boards",
+            "cardinality": "many"
+          }
+        }
+      },
+      "boards": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "BOARDS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "low",
+              "normal",
+              "high"
+            ]
+          }
+        },
+        "relations": {
+          "tasks": {
+            "resource": "tasks",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "workspaces",
+            "cardinality": "one"
+          }
+        }
+      },
+      "tasks": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "TASKS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "low",
+              "normal",
+              "high"
+            ]
+          }
+        },
+        "relations": {
+          "workspaces": {
+            "resource": "workspaces",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "boards",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

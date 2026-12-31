@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "warehouses"
+  },
+  "spec": {
+    "entry": "warehouses",
+    "resources": {
+      "warehouses": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "WAREHOUSES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "zone": {
+            "generator": "enum",
+            "values": [
+              "receiving",
+              "staging",
+              "dispatch"
+            ]
+          }
+        },
+        "relations": {
+          "aisles": {
+            "resource": "aisles",
+            "cardinality": "many"
+          }
+        }
+      },
+      "aisles": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "AISLES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "zone": {
+            "generator": "enum",
+            "values": [
+              "receiving",
+              "staging",
+              "dispatch"
+            ]
+          }
+        },
+        "relations": {
+          "bins": {
+            "resource": "bins",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "warehouses",
+            "cardinality": "one"
+          }
+        }
+      },
+      "bins": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "BINS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "zone": {
+            "generator": "enum",
+            "values": [
+              "receiving",
+              "staging",
+              "dispatch"
+            ]
+          }
+        },
+        "relations": {
+          "warehouses": {
+            "resource": "warehouses",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "aisles",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

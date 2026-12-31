@@ -1,0 +1,140 @@
+{
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "utgard/v1"
+    },
+    "kind": {
+      "const": "Scenario"
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "spec": {
+      "type": "object",
+      "required": [
+        "entry",
+        "resources"
+      ],
+      "properties": {
+        "entry": {
+          "type": "string"
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "fields"
+            ],
+            "properties": {
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "generator"
+                  ],
+                  "properties": {
+                    "generator": {
+                      "type": "string",
+                      "examples": [
+                        "uuid",
+                        "reference",
+                        "city",
+                        "company",
+                        "timestamp",
+                        "enum",
+                        "faker.app_name",
+                        "faker.app_version",
+                        "faker.book_genre",
+                        "faker.book_title",
+                        "faker.city",
+                        "faker.color",
+                        "faker.company",
+                        "faker.country",
+                        "faker.currency",
+                        "faker.email",
+                        "faker.file_extension",
+                        "faker.first_name",
+                        "faker.job_title",
+                        "faker.language",
+                        "faker.last_name",
+                        "faker.material",
+                        "faker.mime_type",
+                        "faker.name",
+                        "faker.product_category",
+                        "faker.product_name",
+                        "faker.sentence",
+                        "faker.time_zone",
+                        "faker.username",
+                        "faker.word"
+                      ]
+                    },
+                    "prefix": {
+                      "type": "string"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxProperties": 64
+              },
+              "relations": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "resource",
+                    "cardinality"
+                  ],
+                  "properties": {
+                    "resource": {
+                      "type": "string"
+                    },
+                    "cardinality": {
+                      "enum": [
+                        "one",
+                        "many"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxProperties": 3
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxProperties": 128
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

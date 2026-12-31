@@ -1,0 +1,125 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "esignature"
+  },
+  "spec": {
+    "entry": "envelopes",
+    "resources": {
+      "envelopes": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ENVELOPES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "workflow": {
+            "generator": "enum",
+            "values": [
+              "parallel",
+              "sequential"
+            ]
+          }
+        },
+        "relations": {
+          "signers": {
+            "resource": "signers",
+            "cardinality": "many"
+          }
+        }
+      },
+      "signers": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SIGNERS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "workflow": {
+            "generator": "enum",
+            "values": [
+              "parallel",
+              "sequential"
+            ]
+          }
+        },
+        "relations": {
+          "signatures": {
+            "resource": "signatures",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "envelopes",
+            "cardinality": "one"
+          }
+        }
+      },
+      "signatures": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SIGNATURES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "workflow": {
+            "generator": "enum",
+            "values": [
+              "parallel",
+              "sequential"
+            ]
+          }
+        },
+        "relations": {
+          "envelopes": {
+            "resource": "envelopes",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "signers",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

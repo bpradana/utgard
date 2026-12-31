@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "observability"
+  },
+  "spec": {
+    "entry": "dashboards",
+    "resources": {
+      "dashboards": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DASHBOARDS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "severity": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          }
+        },
+        "relations": {
+          "monitors": {
+            "resource": "monitors",
+            "cardinality": "many"
+          }
+        }
+      },
+      "monitors": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "MONITORS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "severity": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          }
+        },
+        "relations": {
+          "alerts": {
+            "resource": "alerts",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "dashboards",
+            "cardinality": "one"
+          }
+        }
+      },
+      "alerts": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ALERTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "severity": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          }
+        },
+        "relations": {
+          "dashboards": {
+            "resource": "dashboards",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "monitors",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

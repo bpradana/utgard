@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "knowledge"
+  },
+  "spec": {
+    "entry": "categories",
+    "resources": {
+      "categories": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "CATEGORIES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "audience": {
+            "generator": "enum",
+            "values": [
+              "editors",
+              "members",
+              "public"
+            ]
+          }
+        },
+        "relations": {
+          "articles": {
+            "resource": "articles",
+            "cardinality": "many"
+          }
+        }
+      },
+      "articles": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ARTICLES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "audience": {
+            "generator": "enum",
+            "values": [
+              "editors",
+              "members",
+              "public"
+            ]
+          }
+        },
+        "relations": {
+          "revisions": {
+            "resource": "revisions",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "categories",
+            "cardinality": "one"
+          }
+        }
+      },
+      "revisions": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REVISIONS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "audience": {
+            "generator": "enum",
+            "values": [
+              "editors",
+              "members",
+              "public"
+            ]
+          }
+        },
+        "relations": {
+          "categories": {
+            "resource": "categories",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "articles",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

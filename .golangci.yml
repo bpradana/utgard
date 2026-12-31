@@ -1,0 +1,36 @@
+version: "2"
+run:
+  timeout: 5m
+  tests: true
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - dogsled
+    - errorlint
+    - gochecknoinits
+    - gocritic
+    - gosec
+    - makezero
+    - misspell
+    - nilerr
+    - nolintlint
+    - predeclared
+    - revive
+    - thelper
+    - tparallel
+    - unconvert
+    - wastedassign
+    - whitespace
+    - wsl_v5
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+formatters:
+  enable:
+    - gofumpt
+    - goimports

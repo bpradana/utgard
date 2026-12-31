@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "reporting"
+  },
+  "spec": {
+    "entry": "reports",
+    "resources": {
+      "reports": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "REPORTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "schedule": {
+            "generator": "enum",
+            "values": [
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          }
+        },
+        "relations": {
+          "schedules": {
+            "resource": "schedules",
+            "cardinality": "many"
+          }
+        }
+      },
+      "schedules": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SCHEDULES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "schedule": {
+            "generator": "enum",
+            "values": [
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          }
+        },
+        "relations": {
+          "runs": {
+            "resource": "runs",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "reports",
+            "cardinality": "one"
+          }
+        }
+      },
+      "runs": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "RUNS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "schedule": {
+            "generator": "enum",
+            "values": [
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          }
+        },
+        "relations": {
+          "reports": {
+            "resource": "reports",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "schedules",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

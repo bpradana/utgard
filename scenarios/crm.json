@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "crm"
+  },
+  "spec": {
+    "entry": "leads",
+    "resources": {
+      "leads": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "LEADS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "stage": {
+            "generator": "enum",
+            "values": [
+              "qualified",
+              "proposal",
+              "closed"
+            ]
+          }
+        },
+        "relations": {
+          "accounts": {
+            "resource": "accounts",
+            "cardinality": "many"
+          }
+        }
+      },
+      "accounts": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ACCOUNTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "stage": {
+            "generator": "enum",
+            "values": [
+              "qualified",
+              "proposal",
+              "closed"
+            ]
+          }
+        },
+        "relations": {
+          "opportunities": {
+            "resource": "opportunities",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "leads",
+            "cardinality": "one"
+          }
+        }
+      },
+      "opportunities": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "OPPORTUNITIES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "stage": {
+            "generator": "enum",
+            "values": [
+              "qualified",
+              "proposal",
+              "closed"
+            ]
+          }
+        },
+        "relations": {
+          "leads": {
+            "resource": "leads",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "accounts",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

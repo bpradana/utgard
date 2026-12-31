@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "fulfillment"
+  },
+  "spec": {
+    "entry": "orders",
+    "resources": {
+      "orders": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "ORDERS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "shipping": {
+            "generator": "enum",
+            "values": [
+              "standard",
+              "express",
+              "pickup"
+            ]
+          }
+        },
+        "relations": {
+          "parcels": {
+            "resource": "parcels",
+            "cardinality": "many"
+          }
+        }
+      },
+      "parcels": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "PARCELS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "shipping": {
+            "generator": "enum",
+            "values": [
+              "standard",
+              "express",
+              "pickup"
+            ]
+          }
+        },
+        "relations": {
+          "deliveries": {
+            "resource": "deliveries",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "orders",
+            "cardinality": "one"
+          }
+        }
+      },
+      "deliveries": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DELIVERIES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "shipping": {
+            "generator": "enum",
+            "values": [
+              "standard",
+              "express",
+              "pickup"
+            ]
+          }
+        },
+        "relations": {
+          "orders": {
+            "resource": "orders",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "parcels",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "shipments"
+  },
+  "spec": {
+    "entry": "shipments",
+    "resources": {
+      "shipments": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "SHIPMENTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "mode": {
+            "generator": "enum",
+            "values": [
+              "air",
+              "road",
+              "sea"
+            ]
+          }
+        },
+        "relations": {
+          "parcels": {
+            "resource": "parcels",
+            "cardinality": "many"
+          }
+        }
+      },
+      "parcels": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "PARCELS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "mode": {
+            "generator": "enum",
+            "values": [
+              "air",
+              "road",
+              "sea"
+            ]
+          }
+        },
+        "relations": {
+          "tracking": {
+            "resource": "tracking",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "shipments",
+            "cardinality": "one"
+          }
+        }
+      },
+      "tracking": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "TRACKING-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "mode": {
+            "generator": "enum",
+            "values": [
+              "air",
+              "road",
+              "sea"
+            ]
+          }
+        },
+        "relations": {
+          "shipments": {
+            "resource": "shipments",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "parcels",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}

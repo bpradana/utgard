@@ -1,0 +1,122 @@
+[tools]
+go = "1.26.10"
+golangci-lint = "2.15.0"
+pre-commit = "4.6.2"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
+
+[tasks.default]
+run = "mise tasks"
+
+[tasks.workspace]
+description = "Initialize the ignored development workspace"
+run = '''
+if [ ! -e go.work ]; then
+  go work init . adapters/* $(dirname integrations/*/go.mod)
+  go work edit -replace github.com/bpradana/utgard@v0.1.0=.
+fi
+test "$(go env GOWORK)" = "$(pwd -P)/go.work" || { echo "Enable the repository workspace (unset GOWORK)"; exit 1; }
+'''
+
+[tasks.tools]
+description = "Install tools and the local Git hook"
+depends = ["workspace"]
+run = "pre-commit install"
+
+[tasks.fmt]
+description = "Format Go files or check formatting"
+usage = '''
+flag "--check"
+flag "--all"
+'''
+run = '''
+{% if usage.check %}
+golangci-lint fmt --diff .
+{% else %}
+golangci-lint fmt .
+{% endif %}
+'''
+
+[tasks.lint]
+description = "Vet all modules or run golangci-lint with --ci"
+depends = ["workspace"]
+usage = '''
+flag "--ci"
+'''
+run = '''
+{% if usage.ci %}
+golangci-lint run ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+{% else %}
+go vet ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+{% endif %}
+'''
+
+[tasks.test]
+description = "Test core, adapters and integrations"
+depends = ["workspace"]
+usage = '''
+flag "--race"
+flag "--coverage"
+'''
+run = '''
+go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+'''
+
+[tasks.security]
+description = "Run gosec through golangci-lint or scan dependencies with --vuln"
+depends = ["workspace"]
+usage = '''
+flag "--vuln"
+'''
+run = '''
+{% if usage.vuln %}
+govulncheck ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+{% else %}
+golangci-lint run --enable-only gosec ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+{% endif %}
+'''
+
+[tasks.build]
+description = "Build the local CLI"
+run = "go build -trimpath -o bin/utgard ./cmd/utgard"
+
+[tasks.run]
+description = "Start a loopback-only preview"
+run = "go run ./cmd/utgard serve"
+
+[tasks.scenarios]
+description = "Validate and simulate every embedded scenario"
+run = "go run ./cmd/utgard simulate --seed ci --all --steps 10000"
+
+[tasks.bench]
+description = "Benchmark resource generation"
+run = "go test -run '^$' -bench . -benchmem ."
+
+[tasks.check]
+description = "Run checks, full quality checks or pre-commit"
+usage = '''
+flag "--quality"
+flag "--pre-commit"
+'''
+run = '''
+{% if usage.pre_commit %}
+pre-commit run --all-files
+{% else %}
+mise run fmt --check
+mise run lint
+{% if usage.quality %}
+mise run lint --ci
+mise run test --race --coverage
+mise run scenarios
+{% else %}
+mise run test
+{% endif %}
+{% endif %}
+'''
+
+[tasks.docs]
+description = "Print public API documentation"
+run = "go doc -all ."
+
+[tasks.install-cli]
+description = "Install the CLI from this checkout without a workspace"
+run = "GOWORK=off go install ./cmd/utgard"

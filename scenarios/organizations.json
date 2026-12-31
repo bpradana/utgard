@@ -1,0 +1,134 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "organizations"
+  },
+  "spec": {
+    "entry": "companies",
+    "resources": {
+      "companies": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "COMPANIES-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "tier": {
+            "generator": "enum",
+            "values": [
+              "starter",
+              "growth",
+              "enterprise"
+            ]
+          },
+          "name": {
+            "generator": "faker.company"
+          },
+          "office": {
+            "generator": "faker.city"
+          }
+        },
+        "relations": {
+          "departments": {
+            "resource": "departments",
+            "cardinality": "many"
+          }
+        }
+      },
+      "departments": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "DEPARTMENTS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "tier": {
+            "generator": "enum",
+            "values": [
+              "starter",
+              "growth",
+              "enterprise"
+            ]
+          }
+        },
+        "relations": {
+          "teams": {
+            "resource": "teams",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "companies",
+            "cardinality": "one"
+          }
+        }
+      },
+      "teams": {
+        "fields": {
+          "id": {
+            "generator": "uuid"
+          },
+          "reference": {
+            "generator": "reference",
+            "prefix": "TEAMS-"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "pending",
+              "archived"
+            ]
+          },
+          "tier": {
+            "generator": "enum",
+            "values": [
+              "starter",
+              "growth",
+              "enterprise"
+            ]
+          }
+        },
+        "relations": {
+          "companies": {
+            "resource": "companies",
+            "cardinality": "many"
+          },
+          "parent": {
+            "resource": "departments",
+            "cardinality": "one"
+          }
+        }
+      }
+    }
+  }
+}
