@@ -1,5 +1,7 @@
 # Rotate the link encryption key
 
+Short links look up encrypted state. Local memory is lost on restart. For rolling upgrades, [share the link store](multiple-replicas.md) before issuing links. The alternative, `WithStatelessLinks(true)`, puts encrypted state in longer, randomized URLs and disables entry reuse. Switching modes invalidates existing links.
+
 Each replica issues links with `WithSecret` and can read a second key supplied through `WithPreviousSecret`. Use independent secrets generated from at least 32 random bytes. The example names A and B stand for secret manager entries.
 
 1. Start with A everywhere. To preserve live journeys during a rolling change, first deploy A as primary and B as the second key everywhere.

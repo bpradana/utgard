@@ -101,7 +101,7 @@ func TestWindowOutlivesHistory(t *testing.T) {
 	}
 
 	s, err := e.ClientSummary(t.Context(), "operator")
-	if err != nil || s.Requests != 100 || s.Journeys != 100 || s.Incomplete || !s.HistoryTruncated || !slices.Contains(s.Signals, Signal("broad_discovery")) || len(s.Evidence) != len(s.Signals) {
+	if err != nil || s.Requests != 100 || s.Journeys != 3 || s.Incomplete || !s.HistoryTruncated || !slices.Contains(s.Signals, Signal("broad_discovery")) || len(s.Evidence) != len(s.Signals) {
 		t.Fatal(s, err)
 	}
 

@@ -193,6 +193,7 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 		}
 	}
 
+	rejectedEntry := v.Kind == "method_not_allowed" && v.Route != "" && v.Method != "OPTIONS"
 	signals := v.Signals
 
 	client := v.ClientRef
@@ -235,7 +236,7 @@ func (e *Engine) Observe(_ context.Context, v hp.Event) {
 	}
 
 	switch {
-	case v.Kind == "discovery" && v.Status == 200:
+	case v.Kind == "discovery" && v.Status == 200, rejectedEntry:
 		notify("first_touch", "discovery", "client:"+client, p.DiscoveryCooldown)
 	case v.Kind == "honeytoken_used":
 		sig := hp.Signal("honeytoken_used")

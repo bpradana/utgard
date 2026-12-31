@@ -1,6 +1,6 @@
 # Send an alert to Telegram
 
-Use Go 1.26 and [workspace setup](../installation.md). Run `go work use ../utgard/integrations/telegram`. Supply a bot token and an authorized chat ID from your secret store.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/telegram@v0.1.0`. Supply a bot token and an authorized chat ID from your secret store.
 
 ```go
 package monitoring

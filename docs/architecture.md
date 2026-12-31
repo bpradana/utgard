@@ -18,13 +18,13 @@ flowchart TD
     K --> D
 ```
 
-This diagram shows successful generation. Rejections skip generation and can still produce events. A recognized honeytoken can produce an event before route matching. A successful discovery runs the hit callback before its observer. [HTTP behavior](reference/http-behavior.md) describes the resulting responses.
+This diagram shows successful generation. Rejections skip generation and can still produce events. A recognized honeytoken can produce an event before route matching. An entry request, including a rejected method other than OPTIONS, runs the hit callback before its observer. [HTTP behavior](reference/http-behavior.md) describes the resulting responses.
 
 ## What a link carries
 
-The entry creates a journey ID and fixes its expiry, observation time and navigation preference. Each outgoing link increments depth and includes the destination, scenario revision and parent information. The engine encrypts and authenticates this state with AES-GCM and binds it to the continuation prefix.
+A new entry journey gets an ID and fixes its expiry, observation time and navigation preference. Each outgoing link increments depth and includes the destination, scenario revision and parent information. The engine encrypts and authenticates this state with AES-GCM and binds it to the continuation prefix.
 
-A replica can verify the link without retrieving the previous request. A changed destination revision, disabled scenario or incompatible key can invalidate it. Links can be copied. Keep them out of logs.
+The default 22-character reference points to encrypted state in a bounded store. Replicas need shared storage to resolve one another’s links. With `WithStatelessLinks(true)` the URL carries that state directly. A changed destination revision, disabled scenario or incompatible key can invalidate it. Links can be copied. Keep them out of logs.
 
 ## Where state lives
 

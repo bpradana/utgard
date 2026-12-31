@@ -14,7 +14,7 @@ No. The default limits protect decoy generation. Your application can opt into [
 
 ## Why do the links change when the record looks identical?
 
-Encrypted links use fresh randomness. Compare field values and identities when testing consistency. An entry can start a new journey while showing the same fictional record.
+By default, the same client gets stable links at an entry for 15 minutes. New journeys, identity changes, eviction or restarting a local store can change them. Stateless links use fresh randomness on each response.
 
 ## Do I need the CLI, Redis or a bot?
 

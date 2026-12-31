@@ -60,6 +60,8 @@ jobs:
         run: |
           path=github.com/bpradana/utgard
           if [[ "$MODULE" != . ]]; then path="$path/$MODULE"; fi
+          test -s "$MODULE/README.md"
+          test -s "$MODULE/LICENSE"
           grep -Fx "module $path" "$MODULE/go.mod"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: jdx/mise-action@v3

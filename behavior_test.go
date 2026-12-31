@@ -95,7 +95,7 @@ func TestBehaviorAndAdaptation(t *testing.T) {
 
 	var signals []Signal
 
-	e := engine(t, WithPreset("enterprise"), WithAdaptiveBehavior(true), WithRouteScenarios(map[string]string{"debug": "crm"}), WithOnSignal(func(_ context.Context, _ ClientSummary, s Signal) { signals = append(signals, s) }))
+	e := engine(t, WithPreset("enterprise"), WithJourneyReuse(0), WithAdaptiveBehavior(true), WithRouteScenarios(map[string]string{"debug": "crm"}), WithOnSignal(func(_ context.Context, _ ClientSummary, s Signal) { signals = append(signals, s) }))
 	e.now = func() time.Time { return now }
 	get := func(id, path string) Record {
 		t.Helper()
@@ -111,7 +111,7 @@ func TestBehaviorAndAdaptation(t *testing.T) {
 	target := func(r Record) string {
 		t.Helper()
 
-		s, ok := e.decode(strings.TrimPrefix(r.Links["related"], e.Prefix()))
+		s, ok, _ := e.resolveLink(t.Context(), strings.TrimPrefix(r.Links["related"], e.Prefix()))
 		if !ok {
 			t.Fatal("no related target")
 		}

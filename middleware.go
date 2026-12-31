@@ -82,7 +82,13 @@ func defaultRenderers() map[string]Renderer {
 func (e *Engine) Serve(w http.ResponseWriter, r *http.Request) bool {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 
-	out, ok := e.HandleWithMetadata(r.Context(), Request{r.Method, r.URL.EscapedPath(), r.Header.Get("Accept")}, Metadata{UserAgent: r.UserAgent(), PeerIP: ip, Header: r.Header.Get})
+	out, ok := e.HandleWithMetadata(r.Context(), Request{r.Method, r.URL.EscapedPath(), r.Header.Get("Accept")}, Metadata{RawQuery: r.URL.RawQuery, UserAgent: r.UserAgent(), PeerIP: ip, Header: func(k string) string {
+		if strings.EqualFold(k, "X-Forwarded-For") {
+			return strings.Join(r.Header.Values(k), ",")
+		}
+
+		return r.Header.Get(k)
+	}})
 	if !ok {
 		return false
 	}

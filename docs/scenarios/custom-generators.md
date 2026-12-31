@@ -14,7 +14,7 @@ import (
 
 func New(secret string, files fs.FS) (*utgard.Engine, error) {
 	return utgard.New(
-		utgard.WithSecret(secret),
+		utgard.WithDefaultRoutes(), utgard.WithSecret(secret),
 		utgard.WithGenerator("shelf", func(seed uint64) string {
 			return fmt.Sprintf("%c%02d", 'A'+seed%26, seed/26%100)
 		}),

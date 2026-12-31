@@ -9,7 +9,7 @@ A **decoy** is a path you set aside because ordinary clients have no reason to c
 | `conversations` | A resource, or kind of record |
 | One conversation with an ID | A record |
 | `messages` | A link to another record |
-| `/api/v0/resources/…` | A continuation, the encrypted path behind a link |
+| `/api/v0/resources/…` | A continuation, a short reference to encrypted journey state |
 
 A journey starts at depth zero. Each link adds one to the depth. Opening two links from the same record creates two branches at the same depth. You can refresh a link without starting over.
 

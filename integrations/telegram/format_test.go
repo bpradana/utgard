@@ -112,7 +112,7 @@ func TestEvidencePipeline(t *testing.T) {
 
 	now := time.Now()
 
-	engine, err := hp.New(hp.WithSecret(strings.Repeat("a", 32)), hp.WithClock(func() time.Time { return now }), hp.WithHoneytokens("configuration"), hp.WithObserver(worker))
+	engine, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("a", 32)), hp.WithClock(func() time.Time { return now }), hp.WithHoneytokens("configuration"), hp.WithObserver(worker))
 	if err != nil {
 		t.Fatal(err)
 	}

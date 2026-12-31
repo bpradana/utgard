@@ -39,9 +39,9 @@ Examples use default thresholds. Client totals cover 15 minutes even when the tr
 
 | Signal | Priority | Example evidence | First check |
 |---|---|---|---|
-| first_touch | 🔵 Info | One successful entry | Known scanners and internal tools |
+| first_touch | 🔵 Info | One entry attempt except OPTIONS | Known scanners and internal tools |
 | broad_discovery | 🟡 Warning | Three entry routes within five minutes | Inventory scan schedule |
-| repeated_discovery | 🟡 Warning | Five journeys started within five minutes | Retry timing |
+| repeated_discovery | 🟡 Warning | Five entry attempts within five minutes | Retry timing |
 | sustained_exploration | 🟡 Warning | Depth three | First links followed |
 | repeated_traversal | 🟡 Warning | Three visits to previously seen records | Backtracking or repeated requests |
 | invalid_references | 🟡 Warning | Five invalid links in one minute | Key and route changes |

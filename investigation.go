@@ -17,6 +17,7 @@ type Signal string
 
 // Activity is a minimal investigation record. It excludes credentials and raw request data.
 type Activity struct {
+	Method      string
 	Step        string
 	Parent      string
 	EntityRef   string
@@ -329,7 +330,8 @@ func (e *Engine) track(ctx context.Context, v *Event) {
 	}
 
 	a := Activity{
-		Step: v.Step, Parent: v.Parent, EntityRef: v.EntityRef, Edge: v.Edge, Offered: slices.Clone(v.Offered),
+		Method: v.Method,
+		Step:   v.Step, Parent: v.Parent, EntityRef: v.EntityRef, Edge: v.Edge, Offered: slices.Clone(v.Offered),
 		CrossClient: v.CrossClient, Score: v.Score,
 		Timestamp: e.now().UTC(), Kind: v.Kind, Route: v.Route, Journey: v.Journey,
 		Scenario: v.Scenario, Resource: v.Resource, Depth: v.Depth, Status: v.Status,

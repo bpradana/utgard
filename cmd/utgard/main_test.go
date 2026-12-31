@@ -15,6 +15,7 @@ func TestCLI(t *testing.T) {
 		{"organization --seed demo --json", `"emailDomain":"example.invalid"`},
 		{"init sample", `"name": "sample"`},
 		{"graph --preset enterprise", "organizations_companies -->|related| hr_employees"},
+		{"diagnostics --shape result --seed demo --json", `"shape":"result"`},
 		{"--help", "Available Commands:"},
 		{"help simulate", "--steps"},
 		{"version", "utgard " + version()},

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.0
 
 ### Serving fictional APIs
 
@@ -18,7 +18,9 @@
 
 ### Updating an earlier checkout
 
-- Coordinate replica upgrades. Plaintext signed links now return 404. New journeys use encrypted links. Generated UUIDs and scenario revisions changed.
+- Coordinate replica upgrades. Plaintext signed links now return 404. Short links use bounded local storage by default. Share them with Redis or enable stateless encrypted URLs. Identified visitors reuse a journey for 15 minutes per entry. Generated UUIDs and scenario revisions changed.
 - Check every method on reserved paths. Unsupported methods return 405. JSON and plain text omit scenario and page. XML uses structured elements. Review [headers and errors](docs/reference/http-behavior.md).
 - Renderers receive `map[string]any` fields. Use keyed literals for `Metadata`, `Event` and `alerts.Policy`. Configure client identity for per-client discovery cooldowns.
-- Upgrade Redis integration and core together. Custom state stores must implement `SaveOrigin` atomically, preserving the first issuer until expiry.
+- Upgrade Redis integration and core together. Configure independent link, honeytoken and decision stores. Tokens are stable per client and entry.
+- Reserve exact paths explicitly with `WithRoutes` or `WithDefaultRoutes`. Review startup warnings and the selected response profile with `utgard diagnostics`.
+- Configure a trusted identity before enabling active responses. Rejected entry methods except OPTIONS count toward discovery alerts. IPv6 addresses are grouped by /64.

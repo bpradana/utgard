@@ -81,6 +81,7 @@ func newRoot() *cobra.Command {
 		short string
 	}{
 		{"audit", "Check identities, timelines and relationships"},
+		{"diagnostics", "Review deployment paths, response profile and defaults"},
 		{"organization", "Show the resolved organization"},
 		{"list", "List selected scenarios"},
 		{"generators", "List available field generators"},
@@ -121,6 +122,7 @@ func completion(c *cobra.Command, args []string) error {
 }
 
 type options struct {
+	shape        string
 	industry     string
 	deep         bool
 	adaptive     bool
@@ -146,6 +148,7 @@ func scenarioCommand(use, short string) *cobra.Command {
 	}
 
 	f := c.Flags()
+	f.StringVar(&o.shape, "shape", "classic", "response profile: auto, classic, data or result")
 	f.StringVar(&o.industry, "profile", "", "business profile")
 
 	if c.Name() == "simulate" {
@@ -167,7 +170,7 @@ func scenarioCommand(use, short string) *cobra.Command {
 	f.Bool("all", true, "select all scenarios by default")
 
 	switch c.Name() {
-	case "simulate", "benchmark", "preview", "serve", "audit", "organization":
+	case "diagnostics", "simulate", "benchmark", "preview", "serve", "audit", "organization":
 		f.StringVar(&o.seed, "seed", "", "reproducible preview or simulation seed (unavailable for serve)")
 	}
 
@@ -195,7 +198,11 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 	secret := make([]byte, 32)
 	rand.Read(secret)
 
-	opts := []hp.Option{hp.WithSecret(string(secret)), hp.WithPreset(o.preset), hp.WithOrganizationProfile(o.industry), hp.WithAdaptiveBehavior(o.adaptive), hp.WithContinuationPath(o.continuation)}
+	opts := []hp.Option{hp.WithDefaultRoutes(), hp.WithResponseProfile(o.shape), hp.WithSecret(string(secret)), hp.WithPreset(o.preset), hp.WithOrganizationProfile(o.industry), hp.WithAdaptiveBehavior(o.adaptive), hp.WithContinuationPath(o.continuation)}
+	if cmd != "serve" {
+		opts = append(opts, hp.WithWarningHandler(nil))
+	}
+
 	if o.profile != "" {
 		opts = append(opts, hp.WithOrganizationFS(os.DirFS(filepath.Dir(o.profile)), filepath.Base(o.profile)))
 	}
@@ -207,6 +214,10 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 		}
 
 		opts = append(opts, hp.WithReferenceTime(at))
+	}
+
+	if cmd == "simulate" {
+		opts = append(opts, hp.WithJourneyReuse(0))
 	}
 
 	if cmd == "audit" && o.seed == "" {
@@ -244,6 +255,8 @@ func (o *options) execute(c *cobra.Command, args []string) error {
 	}
 
 	switch cmd {
+	case "diagnostics":
+		show(map[string]any{"routes": e.Routes(), "shape": e.ResponseProfile(), "warnings": e.Warnings()})
 	case "organization":
 		show(e.Organization())
 	case "audit":

@@ -303,3 +303,20 @@ func TestConcurrentObservation(t *testing.T) {
 		t.Fatal(err, sink.calls.Load())
 	}
 }
+
+func TestRejectedEntry(t *testing.T) {
+	sink := &fake{}
+
+	e, err := New(Config{Notifiers: []Notifier{sink}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, method := range []string{"POST", "PUT", "OPTIONS"} {
+		e.Observe(t.Context(), hp.Event{Kind: "method_not_allowed", Route: "admin", Method: method, Status: 405, ClientID: "one"})
+	}
+
+	if err := e.Close(t.Context()); err != nil || sink.calls.Load() != 1 {
+		t.Fatal(sink.calls.Load(), err)
+	}
+}

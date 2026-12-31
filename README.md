@@ -6,6 +6,10 @@ Imagine your app has no admin API. Someone requests `/api/admin` anyway. Utgard 
 
 Utgard runs inside your Go service and generates records without querying your database. You choose which paths it owns. Your application keeps its usual authentication and authorization checks.
 
+## Install
+
+In your application module, run `go get github.com/bpradana/utgard@v0.1.0`. To install the optional CLI, run `go install github.com/bpradana/utgard/cmd/utgard@v0.1.0`.
+
 ## Try it locally
 
 From the root of an Utgard checkout, with Go 1.25 or later, run this in a POSIX shell.
@@ -35,7 +39,7 @@ Use links from your own response. Stop the server with Ctrl-C. Restarting it giv
 
 The demo shows the visitor's side. In your own service, attach an **observer** to see events. Opening the conversation produces a `discovery` event at depth 0. Following **messages** produces an `exploration` event at depth 1. Both share a journey ID.
 
-Here's a complete wrapper for a Go HTTP handler. [Set up the local module](docs/installation.md) first. Reserve `/api/legacy` and everything under `/api/v0/resources/` for this example.
+Here's a complete wrapper for a Go HTTP handler. [Install the module](docs/installation.md) first. Reserve `/api/legacy` and everything under `/api/v0/resources/` for this example.
 
 ```go
 package server
@@ -61,9 +65,17 @@ func WithDecoys(app http.Handler, secret string) (http.Handler, error) {
 }
 ```
 
-Call this once at startup with a dedicated secret generated from at least 32 random bytes. Serve the returned handler. Now `GET /api/legacy` produces a log entry, and `/api/admin` goes to your app because `WithRoutes` replaces the default paths.
+Call this once at startup with a dedicated secret generated from at least 32 random bytes. Serve the returned handler. Now `GET /api/legacy` produces a log entry, and `/api/admin` goes to your app because you only reserved `legacy`. Choose entry paths explicitly. Use `WithDefaultRoutes()` only if you can reserve [every demo path](docs/reference/defaults.md).
 
 A visit is a reason to investigate. Scanners and coworkers can find these paths too. Blocking and other responses require an explicit decision from your application.
+
+## Optional modules
+
+Each module has its own install command and example.
+
+- **Frameworks** · [Chi](adapters/chi/README.md) · [Echo](adapters/echo/README.md) · [Fiber v2](adapters/fiberv2/README.md) · [Fiber v3](adapters/fiberv3/README.md) · [Gin](adapters/gin/README.md)
+- **Monitoring** · [OpenTelemetry](integrations/otel/README.md) · [Prometheus](integrations/prometheus/README.md) · [Zap](integrations/zap/README.md) · [Zerolog](integrations/zerolog/README.md)
+- **Alerts and shared state** · [Telegram](integrations/telegram/README.md) · [Redis](integrations/redis/README.md)
 
 ## Where to go next
 
@@ -73,4 +85,4 @@ A visit is a reason to investigate. Scanners and coworkers can find these paths 
 - [Investigate a visit](docs/investigations.md) and [set up notifications](docs/operations/alerting.md).
 - [Review deployment safety](docs/production.md) before using real traffic.
 
-[Documentation](docs/README.md) · [CLI](docs/cli.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [Contributing](https://github.com/bpradana/utgard/blob/main/CONTRIBUTING.md)
+[MIT license](LICENSE) · [Documentation](docs/README.md) · [CLI](docs/cli.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [Contributing](https://github.com/bpradana/utgard/blob/main/CONTRIBUTING.md)

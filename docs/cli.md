@@ -14,7 +14,7 @@
 | `utgard serve --scenario messaging` | Local preview on [127.0.0.1:9080](http://127.0.0.1:9080/api/admin). Stop with Ctrl-C. |
 | `utgard completion zsh` | Completion script on stdout. Also supports bash (default), fish and powershell. |
 
-Serve always uses fresh random keys and rejects a seed. Preview produces fresh encrypted URLs even with reproducible data. Use the running server's own links.
+Serve always uses fresh random keys and rejects a seed. Preview links belong to a separate in-memory store. Use the running server's own links.
 
 ## Build and check scenarios
 
@@ -47,3 +47,7 @@ The walker restarts every 20 steps and varies link choices. It does not exercise
 Use `--json` on inspection commands. Graph becomes a JSON string. Preview already emits JSON. Simulation and benchmark emit one object per entry with `entry`, `steps`, `bytes` and `elapsed`. Audit emits a report including findings, resource counts and reachability.
 
 Exit 0 means success. Audit returns 1 for errors or, with `--strict`, any finding. Other command errors return 2. [Interpret audit results](scenarios/testing.md).
+
+## Review deployment defaults
+
+Run `utgard diagnostics --shape auto --seed demo --json` to inspect example routes, the chosen envelope and warnings. The CLI defaults to `--shape classic`. Use `data`, `result` or `auto` to preview alternatives. Check `engine.Warnings()` for your actual Go configuration.

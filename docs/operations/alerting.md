@@ -21,7 +21,7 @@ func Start(secret string, sink alerts.Notifier) (*utgard.Engine, *alerts.Engine,
 	if err != nil {
 		return nil, nil, err
 	}
-	engine, err := utgard.New(utgard.WithSecret(secret), utgard.WithObserver(worker))
+	engine, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(secret), utgard.WithObserver(worker))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -36,7 +36,7 @@ Stop accepting requests and wait for handlers to finish before calling `worker.C
 
 | Kind | When it qualifies | Suppression |
 |---|---|---|
-| discovery | Successful entry, including HEAD | 15 min per client |
+| discovery | Entry request, including HEAD and rejected methods except OPTIONS | 15 min per client |
 | deep | Successful continuation at depth 10 or greater | 30 min per journey |
 | behavior | Newly crossed behavioral signal without its own alert kind | 15 min per signal and client |
 | honeytoken_used | Recognized fake credential | 15 min per journey and client |

@@ -25,6 +25,7 @@ type WindowStore interface {
 
 type interval struct {
 	Second      int64
+	Discoveries uint64
 	Requests    uint64
 	Uses        uint64
 	Depth       uint64
@@ -127,7 +128,8 @@ func (w *window) add(a Activity, now int64) {
 		b.Invalid++
 	}
 
-	if a.Status != 200 || a.Journey == "" {
+	attempt := a.Kind == "method_not_allowed" && a.Route != "" && a.Method != "OPTIONS"
+	if !attempt && (a.Status != 200 || a.Journey == "") {
 		return
 	}
 
@@ -166,10 +168,17 @@ func (w *window) add(a Activity, now int64) {
 		remember("e" + a.EntityRef)
 	}
 
-	if a.Kind == "discovery" {
+	if a.Kind == "discovery" || attempt {
 		w.sample("first_touch", a, now)
 		w.sample("broad_discovery", a, now)
 		w.sample("repeated_discovery", a, now)
+		remember("d" + a.Route)
+
+		b.Discoveries++
+
+		if attempt {
+			return
+		}
 	}
 
 	if a.Depth > 0 {
@@ -185,11 +194,9 @@ func (w *window) add(a Activity, now int64) {
 	w.learn(a, now)
 	remember("s" + a.Scenario)
 	remember("r" + a.Scenario + "/" + a.Resource)
-	remember("j" + a.Journey)
 
-	if a.Kind == "discovery" {
-		remember("d" + a.Route)
-		remember("a" + a.Journey)
+	if a.Journey != "" {
+		remember("j" + a.Journey)
 	}
 }
 
@@ -224,6 +231,10 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 		s.Revisits += b.Revisited
 
 		shared += b.Shared
+		if now-b.Second < 300 {
+			starts += b.Discoveries
+		}
+
 		if now-b.Second < 60 {
 			invalid += b.Invalid
 			limited += b.Limited
@@ -244,10 +255,6 @@ func (w *window) summarize(id string, t Thresholds, now int64) ClientSummary {
 			s.Resources++
 		case 'j':
 			s.Journeys++
-		case 'a':
-			if now-at < 300 {
-				starts++
-			}
 		case 'd':
 			s.DiscoveryRoutes++
 

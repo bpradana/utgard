@@ -1,6 +1,6 @@
 # Add Utgard to Fiber v2
 
-Use Go 1.26 or later. Follow [workspace setup](../installation.md) including the version replacement, then run `go work use ../utgard/adapters/fiberv2` in the sample app. Save this as `main.go`.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/adapters/fiberv2@v0.1.0`. Save this as `main.go`.
 
 ```go
 package main

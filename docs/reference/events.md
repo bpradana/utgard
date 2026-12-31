@@ -4,7 +4,7 @@
 
 | Kind | Meaning |
 |---|---|
-| `discovery` | An entry started a journey at depth 0 |
+| `discovery` | An entry started or reused a journey at depth 0 |
 | `exploration` | A continuation at depth 1 or 2 |
 | `sustained_exploration` | Depth 3 through 9 |
 | `deep_exploration` | Depth 10 or greater |
@@ -14,6 +14,8 @@
 | `rate_limited` | Client or engine admission failed. Inspect `BudgetReason`. |
 | `render_failed` | A response failed to render, exceeded budget or ended in a server error |
 | `honeytoken_used` | A submitted credential matched a stored origin |
+| `token_store_failed` | Token issuance or recognition failed |
+| `link_store_failed` | A short link or journey could not be saved or retrieved |
 | `state_failed` | A temporary decision could not be saved |
 | `history_failed` | Shared history or window access failed |
 | `history_dropped` | Tracking capacity was unavailable |

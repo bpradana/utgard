@@ -19,10 +19,10 @@ Run `GOWORK=off go run ./cmd/utgard version` from the checkout. If that works, c
 | Entry gets 401 | Check authentication order and active reauthentication decisions. |
 | Real route gets 403 | Check temporary decisions and shared client IDs. |
 | Entry gets 404 | Inspect `engine.Routes()` and gateway rewrites. |
-| Link gets 404 | Get a new link from this server. Check expiry, keys, prefix and scenario revisions across replicas. |
+| Link gets 404 | Get a new link from this server. Check expiry, eviction, shared link storage, keys, prefix and scenario revisions across replicas. |
 | OPTIONS gets 405 | Reserved paths allow GET and HEAD. Review your preflight handling. |
 | 429 | Inspect `BudgetReason` or a throttle decision. [Review limits](operations/resource-limits.md). |
-| 503 | Compare serialized bytes to the response budget and inspect renderer errors. |
+| 503 | Check for `link_store_failed`. Compare serialized bytes to the response budget and inspect renderer errors. |
 | Browser shows JSON | Check the first Accept value. Try `curl -H 'Accept: text/html' http://127.0.0.1:9080/api/admin`. |
 
 ## Nothing shows up in monitoring

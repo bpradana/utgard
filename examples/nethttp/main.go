@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	h, err := utgard.New(utgard.WithSecret(os.Getenv("UTGARD_SECRET")))
+	h, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(os.Getenv("UTGARD_SECRET")))
 	if err != nil {
 		log.Fatal(err)
 	}

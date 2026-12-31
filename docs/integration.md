@@ -8,11 +8,11 @@ From the Utgard repository root, run the [net/http example](../examples/nethttp/
 UTGARD_SECRET="$(openssl rand -hex 32)" GOWORK=off go run ./examples/nethttp
 ```
 
-In a second terminal, try `curl -i http://127.0.0.1:8080/health` and `curl -i http://127.0.0.1:8080/api/admin`. The application returns 204 for health. Utgard returns a fictional company for admin. This example uses the library defaults and has no event logger. Stop it with Ctrl-C.
+In a second terminal, try `curl -i http://127.0.0.1:8080/health` and `curl -i http://127.0.0.1:8080/api/admin`. The application returns 204 for health. Utgard returns a fictional company for admin. This example explicitly reserves the demo routes and has no event logger. Stop it with Ctrl-C.
 
 ## Add logging and choose a single entry
 
-Follow the [local setup](installation.md) in an empty app. Save this as `main.go` there.
+Follow the [installation guide](installation.md) in an empty app. Save this as `main.go` there.
 
 ```go
 package main

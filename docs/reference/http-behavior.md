@@ -20,11 +20,15 @@ The first comma-separated Accept value is trimmed and matched exactly. An unknow
 
 | Media type | Body |
 |---|---|
-| `application/json` | `resource`, `fields` and `links` |
-| `text/plain` | Indented JSON |
+| `application/json` | Selected response profile |
+| `text/plain` | JSON text |
 | `text/html` | Escaped field data and clickable links |
 | `application/xml` | Named field and link elements |
 | `text/csv` | Key-value rows with spreadsheet formula protection |
 | `application/vnd.oai.openapi+json` | OpenAPI 3.0.3 with links represented as GET paths |
+
+The Go library chooses a stable JSON profile using the organization seed. Read `engine.ResponseProfile()` or select one with `WithResponseProfile("classic")`. Classic includes `resource`, `fields` and `links`. Data uses `data` and `links`. Result uses `result` and `navigation`. A custom renderer takes priority.
+
+Review `engine.Warnings()` at startup for the built-in format, default link prefix and reserved email domain. Use `WithWarningHandler` to route warnings to your logger or pass nil to silence them. Use only domains you own.
 
 XML and CSV use JSON text for non-string values. [Customize output](../guides/customizing-responses.md) or review [temporary responses](../guides/active-responses.md).

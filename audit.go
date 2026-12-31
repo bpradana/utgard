@@ -87,7 +87,7 @@ func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]s
 	r := e.catalog[name].Spec.Resources[k]
 	s := state{N: name, R: k, Page: page, ID: "audit00000000000", Seed: "audit00000000000000000", At: e.reference.Unix(), Exp: 4102444800}
 
-	rec := e.record(s, &Event{})
+	rec := e.record(s, &Event{}, e.link)
 	if !reflect.DeepEqual(rec.Fields, e.values(s)) {
 		issue("unstable", "error", "", "Use deterministic generators")
 	}
@@ -100,6 +100,10 @@ func (e *Engine) auditPage(name, k string, page uint64, ids, shared map[string]s
 		if !ok {
 			issue("link", "error", rel, "Check target and encoded link length")
 			continue
+		}
+
+		if rel == "next" && rec.Fields["id"] != nil && reflect.DeepEqual(rec.Fields["id"], e.values(dst)["id"]) {
+			issue("pagination_loop", "error", rel, "Pagination repeats the current record")
 		}
 
 		if rel == "next" || rel == "recent" {
@@ -251,7 +255,7 @@ func (e *Engine) reachable() map[string]bool {
 
 		seen[key] = true
 
-		for _, link := range e.record(s, &Event{}).Links {
+		for _, link := range e.record(s, &Event{}, e.link).Links {
 			if dst, ok := e.decode(strings.TrimPrefix(link, e.Prefix())); ok {
 				queue = append(queue, dst)
 			}

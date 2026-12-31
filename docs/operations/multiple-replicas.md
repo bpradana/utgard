@@ -4,12 +4,12 @@ First test a link issued by instance A on instance B. Both need matching keys, p
 
 | What should survive a change of instance? | What to configure |
 |---|---|
-| Following an encrypted link | Matching engine configuration |
-| Recognition of fake credentials and temporary decisions | `WithStateStore` |
+| Following a short link | `WithLinkStore` with shared storage and matching engine configuration |
+| Recognition of fake credentials and temporary decisions | `WithHoneytokenStore` and `WithDecisionStore` |
 | Earlier steps and adaptive feedback | `WithInvestigationStore` with window support |
 | Alert cooldowns and destination quotas | `alerts.Config.Store` |
 
-[Redis setup](../integrations/redis.md) covers the three independent storage roles. Request and concurrency limits still apply per engine. A shared proxy can enforce a fleet-wide budget.
+[Redis setup](../integrations/redis.md) covers each storage role. Request and concurrency limits still apply per engine. A shared proxy can enforce a fleet-wide budget.
 
 ## If storage goes away
 

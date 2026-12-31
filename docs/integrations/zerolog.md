@@ -1,6 +1,6 @@
 # Log visits with Zerolog
 
-Use Go 1.26 and [workspace setup](../installation.md). Run `go work use ../utgard/integrations/zerolog`. Reuse your application's logger.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/zerolog@v0.1.0`. Reuse your application's logger.
 
 ```go
 package monitoring

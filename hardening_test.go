@@ -156,7 +156,7 @@ func TestGuard(t *testing.T) {
 }
 
 func TestDelay(t *testing.T) {
-	e := engine(t, WithDelayLimit(1), WithOnHit(func(context.Context, Event) Decision { return Decision{Action: Delay} }))
+	e := engine(t, WithClientID(metadataID), WithDelayLimit(1), WithOnHit(func(context.Context, Event) Decision { return Decision{Action: Delay} }))
 	m := Metadata{ClientID: "a"}
 	e.HandleWithMetadata(t.Context(), Request{"GET", "/api/admin", ""}, m)
 
@@ -184,13 +184,13 @@ func TestDelay(t *testing.T) {
 }
 
 func TestStateLifetime(t *testing.T) {
-	e := engine(t, WithHoneytokens("configuration"), WithOnHit(func(context.Context, Event) Decision { panic("callback failed") }))
+	e := engine(t, WithClientID(metadataID), WithHoneytokens("configuration"), WithOnHit(func(context.Context, Event) Decision { panic("callback failed") }))
 	ctx := t.Context()
-	store := e.store.(*memoryState)
+	store := e.origins.(*memoryState)
 	expired := state{ID: "origin", N: "configuration", Exp: time.Now().Add(-time.Hour).Unix()}
 
-	token := e.issue(ctx, expired, "")
-	if origin, err := store.Lookup(ctx, e.stateKey("token", token)); err != nil || origin != "origin/configuration" {
+	token := e.issue(ctx, expired, "user")
+	if origin, err := store.Lookup(ctx, e.stateKey("token", token)); err != nil || !strings.Contains(origin, "origin") {
 		t.Fatal(origin, err)
 	}
 
@@ -198,7 +198,7 @@ func TestStateLifetime(t *testing.T) {
 	e.HandleWithMetadata(ctx, Request{"GET", "/api/admin", ""}, m)
 
 	key := e.stateKey("decision", "user")
-	if err := store.Save(ctx, key, string(Block), -time.Second); err != nil {
+	if err := e.decisions.Save(ctx, key, string(Block), -time.Second); err != nil {
 		t.Fatal(err)
 	}
 
@@ -254,7 +254,7 @@ func TestArchiveDates(t *testing.T) {
 
 func TestResponseDecisions(t *testing.T) {
 	for action, status := range map[Action]int{Throttle: 429, Reauthenticate: 401, Block: 403} {
-		e := engine(t, WithOnHit(func(context.Context, Event) Decision { return Decision{Action: action} }))
+		e := engine(t, WithClientID(metadataID), WithOnHit(func(context.Context, Event) Decision { return Decision{Action: action} }))
 		m := Metadata{ClientID: "known"}
 		e.HandleWithMetadata(t.Context(), Request{"GET", "/api/admin", ""}, m)
 
@@ -290,3 +290,5 @@ func TestInvalidConfig(t *testing.T) {
 		}
 	}
 }
+
+func metadataID(_ context.Context, m Metadata) string { return m.ClientID }

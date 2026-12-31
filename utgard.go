@@ -144,6 +144,11 @@ func WithPreset(v string) Option { return func(e *Engine) { e.preset = v } }
 // WithScenarios selects an ordered list of packs, overriding the preset when nonempty.
 func WithScenarios(v ...string) Option { return func(e *Engine) { e.names = slices.Clone(v) } }
 
+// WithDefaultRoutes explicitly reserves the demonstration endpoints.
+func WithDefaultRoutes() Option {
+	return WithRoutes("admin", "debug", "config", "v0", "v0/openapi.json", "backups", "exports")
+}
+
 // WithRoutes replaces discovery paths with names relative to the base path.
 func WithRoutes(v ...string) Option { return func(e *Engine) { e.routes = slices.Clone(v) } }
 
@@ -179,12 +184,12 @@ func DefaultBudget() Budget { return Budget{50, 100, 32, 8192} }
 // New validates the options and compiles the catalog before returning an engine.
 func New(opts ...Option) (*Engine, error) {
 	e := &Engine{
-		settings:  defaults(),
-		base:      "/api",
-		preset:    "minimal",
-		ttl:       24 * time.Hour,
-		budget:    DefaultBudget(),
-		routes:    []string{"admin", "debug", "config", "v0", "v0/openapi.json", "backups", "exports"},
+		settings: defaults(),
+		base:     "/api",
+		preset:   "minimal",
+		ttl:      24 * time.Hour,
+		budget:   DefaultBudget(),
+
 		catalog:   map[string]pack{},
 		renderers: defaultRenderers(),
 		generators: map[string]Generator{
@@ -210,13 +215,21 @@ func New(opts ...Option) (*Engine, error) {
 		return nil, fmt.Errorf("invalid budget or journey lifetime")
 	}
 
-	if !regexp.MustCompile("^(/[a-z0-9_-]+)+$").MatchString(e.base) || len(e.base) > 128 || len(e.routes) == 0 {
+	if e.base != "" && !regexp.MustCompile("^(/[a-z0-9_-]+)+$").MatchString(e.base) || len(e.base) > 128 || len(e.routes) == 0 {
 		return nil, fmt.Errorf("invalid base path or empty routes")
 	}
 
+	segment := regexp.MustCompile("^[a-zA-Z0-9_.-]+$")
+
 	for i, v := range e.routes {
-		if !regexp.MustCompile(`^[a-z0-9_-]+(/[a-z0-9_-]+)*(\.json)?$`).MatchString(v) || strings.HasPrefix(v, e.namespace+"/") || slices.Contains(e.routes[:i], e.base+"/"+v) {
+		if len(v) > 256 || strings.TrimSuffix(v, "/") == e.namespace || strings.HasPrefix(v, e.namespace+"/") || slices.Contains(e.routes[:i], e.base+"/"+v) {
 			return nil, fmt.Errorf("invalid route %q", v)
+		}
+
+		for _, part := range strings.Split(strings.TrimSuffix(v, "/"), "/") {
+			if part == "." || part == ".." || !segment.MatchString(part) {
+				return nil, fmt.Errorf("invalid route %q", v)
+			}
 		}
 
 		e.routes[i] = e.base + "/" + v
@@ -282,6 +295,7 @@ func (e *Engine) Prefix() string { return e.prefix }
 func (e *Engine) Routes() []string { return append(slices.Clone(e.routes), e.Prefix()+"{ref}") }
 
 type state struct {
+	Entry  string
 	Parent string  `json:"p,omitempty"`
 	Edge   string  `json:"l,omitempty"`
 	Reason string  `json:"c,omitempty"`
@@ -355,6 +369,7 @@ func (e *Engine) Handle(ctx context.Context, r Request) (Response, bool) {
 
 // Metadata carries optional transport data without retaining request buffers.
 type Metadata struct {
+	RawQuery  string
 	UserAgent string
 	ClientID  string
 	PeerIP    string
@@ -404,7 +419,7 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 
 		e.finish(r, &out)
 
-		if out.Status >= 500 {
+		if out.Status >= 500 && ev.Kind != "link_store_failed" {
 			ev.Kind = "render_failed"
 		}
 
@@ -415,7 +430,7 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 		ev.Inflight = len(e.slots)
 		e.track(ctx, &ev)
 
-		if ev.Kind == "discovery" && out.Status == 200 {
+		if ev.Kind == "discovery" && out.Status == 200 || ev.Kind == "method_not_allowed" && ev.Route != "" && r.Method != "OPTIONS" {
 			e.react(ctx, ev)
 		}
 
@@ -453,17 +468,35 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 	if r.Method != "GET" && r.Method != "HEAD" {
 		out.Status = 405
 		out.Headers["Allow"] = "GET, HEAD"
+
 		ev.Kind = "method_not_allowed"
+		if !cont {
+			ev.Route = strings.Clone(strings.TrimPrefix(r.Path, e.base+"/"))
+			ev.Scenario = name
+			ev.Resource = e.catalog[name].Spec.Entry
+		}
 
 		return
 	}
+
+	linkCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
 
 	var s state
 
 	if cont {
 		var ok bool
 
-		s, ok = e.decode(strings.TrimPrefix(r.Path, e.Prefix()))
+		var err error
+
+		s, ok, err = e.resolveLink(linkCtx, strings.TrimPrefix(r.Path, e.Prefix()))
+		if err != nil {
+			out.Status = 503
+			ev.Kind = "link_store_failed"
+
+			return
+		}
+
 		if !ok {
 			out.Status = 404
 			ev.Kind = "invalid_reference"
@@ -496,14 +529,14 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 			s.At = e.now().Unix()
 		}
 
-		var id [12]byte
+		var randomID [12]byte
 		if e.previewSeed == "" {
-			rand.Read(id[:])
+			rand.Read(randomID[:])
 		} else {
-			copy(id[:], sign(e.secret, e.previewSeed))
+			copy(randomID[:], sign(e.secret, e.previewSeed))
 		}
 
-		s.ID = enc.EncodeToString(id[:])
+		s.ID = enc.EncodeToString(randomID[:])
 		s.N = name
 		s.Seed = enc.EncodeToString(sign(e.secret, "record/"+r.Path+"/"+e.previewSeed))
 		s.R = e.catalog[s.N].Spec.Entry
@@ -511,6 +544,23 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 		s.Exp = time.Now().Add(e.ttl).Unix()
 		if e.previewSeed != "" {
 			s.Exp = 4102444800
+		}
+
+		s.Entry = ev.Route
+
+		s.V = e.catalog[name].revision
+		if !e.stateless && id != "" && e.reuse > 0 {
+			key := e.stateKey("entry", e.ClientRef(id)+e.prefix+"/"+s.Entry+"/"+name+"/"+s.V)
+
+			var ok bool
+
+			s, ok = e.retain(linkCtx, key, s, min(e.reuse, time.Until(time.Unix(s.Exp, 0))))
+			if !ok {
+				out.Status = 503
+				ev.Kind = "link_store_failed"
+
+				return
+			}
 		}
 
 		ev.Kind = "discovery"
@@ -524,7 +574,28 @@ func (e *Engine) serveDecoy(ctx context.Context, r Request, m Metadata, id, name
 	ev.Scenario = s.N
 	ev.Resource = s.R
 
-	rec := e.record(s, &ev)
+	link := e.link
+	if !e.stateless {
+		link = func(dst state) string { return e.shortLink(linkCtx, dst) }
+	}
+
+	rec := e.record(s, &ev, link)
+	if mem, ok := e.links.(*memoryState); ok && !e.stateless && len(rec.Links)+1 > mem.capacity {
+		out.Status = 503
+		ev.Kind = "link_store_failed"
+
+		return
+	}
+
+	for _, url := range rec.Links {
+		if url == "" {
+			out.Status = 503
+			ev.Kind = "link_store_failed"
+
+			return
+		}
+	}
+
 	if e.tokens[s.N] && s.R == e.catalog[s.N].Spec.Entry && r.Method == "GET" {
 		if token := e.issue(ctx, s, id); token != "" {
 			rec.Fields["api_key"] = token
@@ -565,7 +636,7 @@ func (e *Engine) observe(c context.Context, v Event) {
 	e.observer.Observe(c, v)
 }
 
-func (e *Engine) record(s state, ev *Event) Record {
+func (e *Engine) record(s state, ev *Event, link func(state) string) Record {
 	rec := Record{Scenario: s.N, Resource: s.R, Page: s.Page, Links: map[string]string{}}
 
 	resource := e.catalog[s.N].Spec.Resources[s.R]
@@ -589,7 +660,21 @@ func (e *Engine) record(s state, ev *Event) Record {
 	next := s
 	next.Edge = "next"
 	next.Page++
-	rec.Links["next"] = e.link(next)
+
+	if s.N == "organizations" {
+		switch s.R {
+		case "companies":
+			next.R = "departments"
+			next.Page = 0
+		case "departments":
+			if next.Page >= uint64(len(e.org.Departments)) {
+				next.R = "teams"
+				next.Page = 0
+			}
+		}
+	}
+
+	rec.Links["next"] = link(next)
 
 	if resource.Entity != "" && !persistentEntity(resource.Entity) {
 		recent := s
@@ -597,13 +682,13 @@ func (e *Engine) record(s state, ev *Event) Record {
 
 		recent.Day = time.Unix(s.At, 0).UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour).Unix()
 		if s.Day == 0 {
-			rec.Links["recent"] = e.link(recent)
+			rec.Links["recent"] = link(recent)
 		} else {
 			recent.Edge = "previous_day"
 
 			recent.Day = s.Day - 86400
 			if recent.Day >= e.established.Unix() {
-				rec.Links["previous_day"] = e.link(recent)
+				rec.Links["previous_day"] = link(recent)
 			}
 		}
 	}
@@ -619,12 +704,12 @@ func (e *Engine) record(s state, ev *Event) Record {
 			child.Page = 0
 		}
 
-		rec.Links[k] = e.link(child)
+		rec.Links[k] = link(child)
 	}
 
 	if target, ok := e.related(s); ok {
 		target.Edge = "related"
-		rec.Links["related"] = e.link(target)
+		rec.Links["related"] = link(target)
 		ev.Offered = append(ev.Offered, target.N)
 		ev.Preference = s.Prefer
 		ev.Related = target.N
@@ -645,7 +730,7 @@ func (e *Engine) record(s state, ev *Event) Record {
 			other := s
 			other.N, other.R = n, k
 			other.Page = e.entityIndex(resource.Entity, e.catalog[n].Spec.Resources[k].Entity, s.Page)
-			rec.Links[n+"."+k] = e.link(other)
+			rec.Links[n+"."+k] = link(other)
 		}
 	}
 

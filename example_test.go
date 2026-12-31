@@ -12,7 +12,7 @@ import (
 )
 
 func ExampleNew() {
-	e, err := utgard.New(utgard.WithSecret(strings.Repeat("x", 32)))
+	e, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		panic(err)
 	}
@@ -24,7 +24,7 @@ func ExampleNew() {
 }
 
 func TestMiddleware(t *testing.T) {
-	e, err := utgard.New(utgard.WithSecret(strings.Repeat("x", 32)))
+	e, err := utgard.New(utgard.WithDefaultRoutes(), utgard.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		t.Fatal(err)
 	}

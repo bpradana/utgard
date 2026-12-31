@@ -137,6 +137,10 @@ func describe(a alerts.Alert) (string, string) {
 
 	switch a.Signal {
 	case "first_touch":
+		if a.Event.Kind == "method_not_allowed" {
+			return "Decoy method rejected", fmt.Sprintf("The client attempted %s on a decoy (HTTP %d).", clean(a.Event.Method, 16), a.Event.Status)
+		}
+
 		return "Decoy discovered", "A client accessed a fictional API endpoint."
 	case "broad_discovery":
 		return "Broad discovery", observed("visited " + quantity(m.Count, "distinct entry route"))

@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,38 +31,54 @@ func uuid(x uint64) string {
 type settings struct {
 	worldConfig
 	investigation
-	parallel    int
-	prefix      string
-	namespace   string
-	domain      string
-	bindings    map[string]string
-	overrides   map[string]string
-	headers     map[string]string
-	enabled     map[string]bool
-	tokens      map[string]bool
-	keys        []cipher.AEAD
-	customize   func(Request, *Response)
-	resolve     func(context.Context, Metadata) string
-	hit         func(context.Context, Event) Decision
-	allowed     func(string) bool
-	store       StateStore
-	credentials []string
-	maxHeld     int
-	rps         int
-	burst       int
-	held        chan struct{}
-	mu          sync.Mutex
-	clients     map[string]*bucket
-	sweep       time.Time
-	wait        func(context.Context, time.Duration) error
+	parallel        int
+	prefix          string
+	namespace       string
+	domain          string
+	bindings        map[string]string
+	overrides       map[string]string
+	headers         map[string]string
+	enabled         map[string]bool
+	tokens          map[string]bool
+	keys            []cipher.AEAD
+	customize       func(Request, *Response)
+	resolve         func(context.Context, Metadata) string
+	hit             func(context.Context, Event) Decision
+	allowed         func(string) bool
+	decisions       DecisionStore
+	origins         ReferenceStore
+	links           ReferenceStore
+	limitsState     [3]int
+	proxies         []string
+	trusted         []netip.Prefix
+	ipv4            int
+	ipv6            int
+	queries         []string
+	reuse           time.Duration
+	stateless       bool
+	customJSON      bool
+	customText      bool
+	responseProfile string
+	warnings        func(string)
+	credentials     []string
+	maxHeld         int
+	rps             int
+	burst           int
+	held            chan struct{}
+	mu              sync.Mutex
+	clients         map[string]*bucket
+	sweep           time.Time
+	wait            func(context.Context, time.Duration) error
 }
 
 func defaults() settings {
 	return settings{
-		parallel:    4,
+		parallel: 4, ipv4: 32, ipv6: 64, reuse: 15 * time.Minute,
+		warnings:    func(msg string) { slog.Warn(msg) },
+		queries:     []string{"api_key"},
 		namespace:   "v0/resources",
 		headers:     map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
-		credentials: []string{"Authorization", "X-API-Key"},
+		credentials: []string{"Authorization", "X-API-Key", "Api-Key"},
 		maxHeld:     8,
 		rps:         5,
 		burst:       10,
@@ -172,7 +190,7 @@ func (e *Engine) configure(explicit bool) error {
 	}
 
 	for n := range e.tokens {
-		if !e.enabled[n] || len(e.credentials) == 0 {
+		if !e.enabled[n] || len(e.credentials)+len(e.queries) == 0 {
 			return fmt.Errorf("invalid honeytoken configuration for %q", n)
 		}
 	}
@@ -180,11 +198,29 @@ func (e *Engine) configure(explicit bool) error {
 	e.clients = map[string]*bucket{}
 
 	e.held = make(chan struct{}, e.maxHeld)
-	if e.store == nil {
-		e.store = NewMemoryState()
+	for _, limit := range e.limitsState {
+		if limit < 0 {
+			return fmt.Errorf("invalid store limit")
+		}
 	}
 
-	return nil
+	if e.decisions == nil {
+		e.decisions = newMemory(e.limitsState[0])
+	}
+
+	if e.origins == nil {
+		e.origins = newMemory(e.limitsState[1])
+	}
+
+	if e.links == nil {
+		e.links = newMemory(e.limitsState[2])
+	}
+
+	if err := e.configureIdentity(); err != nil {
+		return err
+	}
+
+	return e.configureProfile()
 }
 
 func (e *Engine) response(status int) Response {

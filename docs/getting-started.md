@@ -17,7 +17,7 @@ Open [http://127.0.0.1:9080/api/admin](http://127.0.0.1:9080/api/admin). The pat
 3. Select **parent**. The original conversation returns.
 4. Choose **next**. The ID changes. Refresh this page and check that the new ID stays the same.
 
-You've followed a **journey**, a sequence of visits connected by links. A fresh visit to the entry path starts another journey, even when the first record looks familiar.
+You've followed a **journey**, a sequence of visits connected by links. Refresh the entry from the same client within 15 minutes to reuse its journey. Following a link does not extend that interval. Links expire 24 hours after discovery by default and can disappear sooner if the local store restarts or evicts them.
 
 ## Check what else the server handles
 

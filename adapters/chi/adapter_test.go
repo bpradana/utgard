@@ -11,7 +11,7 @@ import (
 )
 
 func TestAdapter(t *testing.T) {
-	e, err := hp.New(hp.WithSecret(strings.Repeat("x", 32)))
+	e, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestAdapter(t *testing.T) {
 }
 
 func TestRegistered(t *testing.T) {
-	e, err := hp.New(hp.WithSecret(strings.Repeat("x", 32)))
+	e, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
 	if err != nil {
 		t.Fatal(err)
 	}

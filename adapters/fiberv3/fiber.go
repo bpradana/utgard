@@ -11,7 +11,7 @@ import (
 // New returns middleware that forwards unrelated requests.
 func New(e *hp.Engine) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		out, ok := e.HandleWithMetadata(c.Context(), hp.Request{Method: c.Method(), Path: c.Path(), Accept: c.Get("Accept")}, hp.Metadata{UserAgent: c.Get("User-Agent"), PeerIP: c.RequestCtx().RemoteIP().String(), Header: func(k string) string { return c.Get(k) }})
+		out, ok := e.HandleWithMetadata(c.Context(), hp.Request{Method: c.Method(), Path: string(c.Request().URI().PathOriginal()), Accept: c.Get("Accept")}, hp.Metadata{RawQuery: string(c.Request().URI().QueryString()), UserAgent: c.Get("User-Agent"), PeerIP: c.RequestCtx().RemoteIP().String(), Header: func(k string) string { return c.Get(k) }})
 		if !ok {
 			return c.Next()
 		}

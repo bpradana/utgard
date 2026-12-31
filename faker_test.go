@@ -48,7 +48,7 @@ spec:
         display: {generator: faker.name, prefix: "Member "}
         mail: {generator: faker.email}
 `)}}
-	opts := []Option{WithScenarioFS(fs), WithScenarios("contacts"), WithPreviewSeed("demo")}
+	opts := []Option{WithStatelessLinks(true), WithScenarioFS(fs), WithScenarios("contacts"), WithPreviewSeed("demo")}
 	a, b := engine(t, opts...), engine(t, opts...)
 
 	first := request(t, a, "/api/admin")

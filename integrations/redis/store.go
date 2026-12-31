@@ -114,11 +114,27 @@ func (s Store) UpdateWindow(ctx context.Context, key string, ttl time.Duration, 
 	return redis.TxFailedErr
 }
 
-// SaveOrigin preserves the first issuer across concurrent visits and replicas.
-func (s Store) SaveOrigin(ctx context.Context, key, value string, ttl time.Duration) error {
+// LoadOrStore returns the first unexpired credential origin or encrypted reference.
+func (s Store) LoadOrStore(ctx context.Context, key, value string, ttl time.Duration) (string, error) {
 	if ttl <= 0 {
-		return errors.New("positive TTL required")
+		return "", errors.New("positive TTL required")
 	}
 
-	return s.Client.SetNX(ctx, key, value, ttl).Err()
+	for range 2 {
+		created, err := s.Client.SetNX(ctx, key, value, ttl).Result()
+		if err != nil {
+			return "", err
+		}
+
+		if created {
+			return value, nil
+		}
+
+		stored, err := s.Client.Get(ctx, key).Result()
+		if !errors.Is(err, redis.Nil) {
+			return stored, err
+		}
+	}
+
+	return "", errors.New("reference expired during lookup")
 }

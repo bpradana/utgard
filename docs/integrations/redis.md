@@ -1,6 +1,6 @@
 # Share state with Redis
 
-Use Go 1.26 and [workspace setup](../installation.md), then run `go work use ../utgard/integrations/redis`. Reuse a host-owned go-redis client.
+Use Go 1.26 or later. In your app, run `go get github.com/bpradana/utgard/integrations/redis@v0.1.0`. Reuse a host-owned go-redis client.
 
 ```go
 package monitoring
@@ -16,7 +16,9 @@ func Shared(client redis.UniversalClient, cfg *alerts.Config) []utgard.Option {
 	store := shared.Store{Client: client}
 	cfg.Store = store
 	return []utgard.Option{
-		utgard.WithStateStore(store),
+		utgard.WithLinkStore(store),
+		utgard.WithDecisionStore(store),
+		utgard.WithHoneytokenStore(store),
 		utgard.WithInvestigationStore(store),
 	}
 }
@@ -27,10 +29,12 @@ Call this before `alerts.New`, append the returned options to your engine option
 | Setting | Shared data |
 |---|---|
 | `cfg.Store` | Alert counters, cooldowns and destination quotas |
-| `WithStateStore` | Token origins and temporary decisions |
+| `WithLinkStore` | Short links and reusable journeys |
+| `WithHoneytokenStore` | Token origins |
+| `WithDecisionStore` | Temporary decisions |
 | `WithInvestigationStore` | Activity lists and rolling windows, including feedback |
 
-The first token issuer wins. Lists are trimmed per client with expiry refreshed on append. Window updates retry transaction conflicts up to four times. Reads don't extend retention. Set Redis memory and eviction policies separately. Local global history caps do not bound Redis.
+The first token issuer wins. Lists are trimmed per client with expiry refreshed on append. Window updates retry transaction conflicts up to four times. Reads don't extend retention. Use separate Redis instances if decisions need independent capacity. Set Redis memory and eviction policies separately. Local global history caps do not bound Redis.
 
 Use a dedicated deployment namespace or isolated database. State keys depend on base path and identity or token. Service and environment scope alert counters, with quotas shared by destination.
 

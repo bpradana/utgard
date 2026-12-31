@@ -14,7 +14,7 @@ import (
 func engine(tb testing.TB, opts ...Option) *Engine {
 	tb.Helper()
 
-	e, err := New(append([]Option{WithSecret(strings.Repeat("x", 32)), WithBudget(Budget{1000000, 1000000, 32, 8192})}, opts...)...)
+	e, err := New(append([]Option{WithDefaultRoutes(), WithWarningHandler(nil), WithSecret(strings.Repeat("x", 32)), WithBudget(Budget{1000000, 1000000, 32, 8192})}, opts...)...)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -32,13 +32,21 @@ func request(tb testing.TB, e *Engine, p string) Record {
 		tb.Fatalf("%s: %d", p, o.Status)
 	}
 
-	next, valid := e.decode(strings.TrimPrefix(r.Links["next"], e.Prefix()))
+	if name := e.bindings[p]; name != "" {
+		r.Scenario = name
+		r.Resource = e.catalog[name].Spec.Entry
+
+		return r
+	}
+
+	next, valid, _ := e.resolveLink(tb.Context(), strings.TrimPrefix(p, e.Prefix()))
 	if !valid {
 		tb.Fatal("missing next state")
 	}
 
 	r.Scenario = next.N
-	r.Page = next.Page - 1
+	r.Resource = next.R
+	r.Page = next.Page
 
 	return r
 }
@@ -46,7 +54,7 @@ func request(tb testing.TB, e *Engine, p string) Record {
 func TestAll(t *testing.T) {
 	for _, n := range engine(t, WithPreset("all")).Scenarios() {
 		t.Run(n, func(t *testing.T) {
-			a, b := engine(t, WithScenarios(n)), engine(t, WithScenarios(n))
+			a, b := engine(t, WithStatelessLinks(true), WithScenarios(n)), engine(t, WithStatelessLinks(true), WithScenarios(n))
 
 			p := "/api/admin"
 			for i := 0; i < 100; i++ {
@@ -66,9 +74,9 @@ func TestAll(t *testing.T) {
 }
 
 func TestSecurity(t *testing.T) {
-	a := engine(t)
+	a := engine(t, WithStatelessLinks(true))
 	p := request(t, a, "/api/admin").Links["next"]
-	b := engine(t, WithSecret(strings.Repeat("y", 32)), WithPreviousSecret(a.secret))
+	b := engine(t, WithStatelessLinks(true), WithSecret(strings.Repeat("y", 32)), WithPreviousSecret(a.secret))
 	request(t, b, p)
 
 	for _, v := range []string{p + "!", a.link(state{Exp: time.Now().Unix() - 1, N: "organizations"})} {
@@ -85,7 +93,7 @@ func TestSecurity(t *testing.T) {
 		}
 	}
 
-	if _, err := New(WithSecret(a.secret), WithScenarioFS(fstest.MapFS{"bad.yaml": {Data: []byte("invalid: field")}})); err == nil {
+	if _, err := New(WithDefaultRoutes(), WithSecret(a.secret), WithScenarioFS(fstest.MapFS{"bad.yaml": {Data: []byte("invalid: field")}})); err == nil {
 		t.Fatal("bad scenario accepted")
 	}
 }

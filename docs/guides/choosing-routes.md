@@ -21,7 +21,9 @@ utgard.WithContinuationPath("records"),
 
 Reserve `/internal/settings`, `/internal/snapshots` and `/internal/records/` with all its descendants. Preserve the public path through reverse proxies. Links start at the origin root.
 
-`WithRoutes` replaces the default entries. Names are relative, lowercase, and may contain digits, underscores, hyphens and internal slashes. An entry can end in `.json`. The base starts with a slash. Omit trailing slashes.
+Choose `WithRoutes` or explicitly opt into `WithDefaultRoutes()`. Entries match exactly. Reserving `admin` leaves `/api/admin/` and `/api/admin/users` with your application. Add `admin/` separately only if you own that spelling too.
+
+To reserve root paths use `WithBasePath("")` and `WithRoutes(".env", ".git/config", "wp-login.php")`. The continuation prefix then starts at the root too. Avoid empty segments, `.` and `..`.
 
 By default, entries use the first selected scenario. Standard bindings for `config`, `backups`, `exports` and `debug` can activate extra packs with a preset. An explicit scenario list restricts those automatic bindings to selected names. An explicit route mapping can enable another catalog entry. See [defaults](../reference/defaults.md).
 

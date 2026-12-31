@@ -2,7 +2,7 @@
 
 Start by observing. A discovery might come from an internal scanner. Review who shares each [client identity](client-identity.md) and decide which clients should be exempt.
 
-This policy fragment asks a client to sign in again only after use of a [honeytoken](honeytokens.md). Add it to `utgard.New` with the token option. Import `context` and `time`.
+This policy fragment asks a client to sign in again only after use of a [honeytoken](honeytokens.md). Add it to `utgard.New` with the token option and either `WithClientID` or `WithTrustedProxies`. Import `context` and `time`.
 
 ```go
 utgard.WithAllowlist(func(id string) bool { return id == "internal-check" }),
@@ -23,7 +23,7 @@ Use a trusted identity for the exemption. The allowlist skips decisions while ob
 | `Block` | 403 |
 | `Delay` | Wait 2 to under 4 seconds, then continue. Cancellation returns 408. |
 
-A successful discovery can affect subsequent requests. Token recognition runs before dispatch, so a saved decision can affect the request carrying the token. A zero decision leaves existing state alone. A nonpositive TTL on an action defaults to 15 minutes.
+Discovery and rejected entry methods except OPTIONS can affect subsequent requests. Check `event.Kind` for `method_not_allowed` and `event.Method` for the verb. Token recognition runs before dispatch, so a saved decision can affect the request carrying the token. A zero decision leaves existing state alone. A nonpositive TTL on an action defaults to 15 minutes.
 
 At most eight requests wait at once by default. Change this with `WithDelayLimit`. Excess requests skip the delay. State lookups can fail open. Maintain independent access controls.
 
