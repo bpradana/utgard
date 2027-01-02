@@ -1,0 +1,98 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "observability"
+  },
+  "spec": {
+    "resources": {
+      "dashboards": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "published",
+              "draft"
+            ]
+          },
+          "severity": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "observability_dashboards",
+        "dated": [
+          "published"
+        ]
+      },
+      "monitors": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "enabled",
+              "paused"
+            ]
+          },
+          "severity": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "observability_monitors"
+      },
+      "alerts": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "firing",
+              "resolved"
+            ]
+          },
+          "severity": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "observability_alerts",
+        "dated": [
+          "resolved"
+        ]
+      }
+    }
+  }
+}

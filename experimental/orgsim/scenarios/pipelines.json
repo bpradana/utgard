@@ -1,0 +1,157 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "pipelines"
+  },
+  "spec": {
+    "resources": {
+      "builds": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "queued",
+              "running",
+              "passed",
+              "failed"
+            ]
+          },
+          "trigger": {
+            "generator": "enum",
+            "values": [
+              "push",
+              "manual",
+              "schedule"
+            ]
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "build",
+        "dated": [
+          "passed",
+          "failed"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      },
+      "stages": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "queued",
+              "running",
+              "passed",
+              "failed"
+            ]
+          },
+          "trigger": {
+            "generator": "enum",
+            "entity": "build",
+            "values": [
+              "push",
+              "manual",
+              "schedule"
+            ]
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "pipelines_stages",
+        "dated": [
+          "passed",
+          "failed"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      },
+      "artifacts": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "available",
+              "expired"
+            ]
+          },
+          "trigger": {
+            "generator": "enum",
+            "entity": "build",
+            "values": [
+              "push",
+              "manual",
+              "schedule"
+            ]
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "pipelines_artifacts",
+        "dated": [
+          "expired"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      }
+    }
+  }
+}

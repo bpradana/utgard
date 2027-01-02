@@ -1,0 +1,132 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "billing"
+  },
+  "spec": {
+    "resources": {
+      "subscriptions": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "trial",
+              "active",
+              "cancelled"
+            ]
+          },
+          "cycle": {
+            "generator": "enum",
+            "values": [
+              "monthly",
+              "yearly"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "billing_subscriptions",
+        "dated": [
+          "cancelled"
+        ]
+      },
+      "plans": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "available",
+              "retired"
+            ]
+          },
+          "cycle": {
+            "generator": "enum",
+            "values": [
+              "monthly",
+              "yearly"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "billing_plans",
+        "dated": [
+          "retired"
+        ]
+      },
+      "cycles": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "closed"
+            ]
+          },
+          "cycle": {
+            "generator": "enum",
+            "values": [
+              "monthly",
+              "yearly"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "billing_cycles",
+        "dated": [
+          "closed"
+        ]
+      }
+    }
+  }
+}

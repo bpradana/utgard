@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +26,12 @@ func TestLearnWritesAProfile(t *testing.T) {
 
 	var output, notes bytes.Buffer
 
-	err = run([]string{"learn", sample}, &output, log.New(&notes, "", 0))
+	root := newRoot()
+	root.SetArgs([]string{"learn", sample})
+	root.SetOut(&output)
+	root.SetErr(&notes)
+
+	err = root.Execute()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,8 +51,13 @@ func TestLearnWritesAProfile(t *testing.T) {
 func TestRunRejects(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{nil, {"serve"}, {"learn"}, {"learn", "missing.http"}} {
-		err := run(args, io.Discard, log.New(io.Discard, "", 0))
+	for _, args := range [][]string{{"serve"}, {"learn"}, {"learn", "missing.http"}} {
+		root := newRoot()
+		root.SetArgs(args)
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+
+		err := root.Execute()
 		if err == nil {
 			t.Errorf("%q was accepted", args)
 		}

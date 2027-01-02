@@ -1,0 +1,124 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "messaging"
+  },
+  "spec": {
+    "resources": {
+      "conversations": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "archived"
+            ]
+          },
+          "visibility": {
+            "generator": "enum",
+            "values": [
+              "private",
+              "group",
+              "channel"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          }
+        },
+        "entity": "messaging_conversations",
+        "dated": [
+          "archived"
+        ]
+      },
+      "messages": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "sent",
+              "draft"
+            ]
+          },
+          "visibility": {
+            "generator": "enum",
+            "values": [
+              "private",
+              "group",
+              "channel"
+            ],
+            "entity": "messaging_conversations"
+          },
+          "sender": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "body": {
+            "generator": "business.text"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          }
+        },
+        "entity": "messaging_messages",
+        "dated": [
+          "sent"
+        ],
+        "groups": {
+          "messaging_conversations": 5
+        }
+      },
+      "attachments": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "uploaded",
+              "expired"
+            ]
+          },
+          "visibility": {
+            "generator": "enum",
+            "values": [
+              "private",
+              "group",
+              "channel"
+            ],
+            "entity": "messaging_conversations"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          }
+        },
+        "entity": "messaging_attachments",
+        "dated": [
+          "expired"
+        ],
+        "groups": {
+          "messaging_conversations": 5
+        }
+      }
+    }
+  }
+}

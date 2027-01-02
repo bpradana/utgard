@@ -1,0 +1,79 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "configuration"
+  },
+  "spec": {
+    "resources": {
+      "configuration": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "environment": {
+            "generator": "enum",
+            "values": [
+              "production",
+              "staging"
+            ]
+          },
+          "log_level": {
+            "generator": "enum",
+            "values": [
+              "info",
+              "warn"
+            ]
+          },
+          "api_version": {
+            "generator": "enum",
+            "values": [
+              "v1",
+              "v2"
+            ]
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "enabled",
+              "disabled"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "allowed_origins": {
+            "generator": "enum",
+            "values": [
+              "[]"
+            ],
+            "type": "json"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          },
+          "retry_attempts": {
+            "generator": "enum",
+            "values": [
+              "2",
+              "3",
+              "5"
+            ],
+            "type": "json"
+          },
+          "retry_jitter": {
+            "generator": "enum",
+            "values": [
+              "true",
+              "false"
+            ],
+            "type": "json"
+          }
+        },
+        "entity": "configuration_configuration"
+      }
+    }
+  }
+}

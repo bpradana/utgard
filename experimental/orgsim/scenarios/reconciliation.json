@@ -1,0 +1,173 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "reconciliation"
+  },
+  "spec": {
+    "resources": {
+      "statements": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "imported",
+              "processed"
+            ]
+          },
+          "source": {
+            "generator": "enum",
+            "values": [
+              "ledger",
+              "settlement",
+              "journal"
+            ]
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
+          },
+          "invoice_id": {
+            "generator": "uuid",
+            "entity": "invoice"
+          },
+          "total": {
+            "generator": "invoice.total",
+            "entity": "invoice",
+            "type": "number"
+          },
+          "currency": {
+            "generator": "organization.currency",
+            "entity": "organization"
+          }
+        },
+        "entity": "reconciliation_statements",
+        "dated": [
+          "processed"
+        ]
+      },
+      "entries": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "pending",
+              "matched"
+            ]
+          },
+          "source": {
+            "generator": "enum",
+            "values": [
+              "ledger",
+              "settlement",
+              "journal"
+            ]
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
+          },
+          "invoice_id": {
+            "generator": "uuid",
+            "entity": "invoice"
+          },
+          "total": {
+            "generator": "invoice.total",
+            "entity": "invoice",
+            "type": "number"
+          },
+          "currency": {
+            "generator": "organization.currency",
+            "entity": "organization"
+          }
+        },
+        "entity": "reconciliation_entries",
+        "dated": [
+          "matched"
+        ]
+      },
+      "matches": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "proposed",
+              "approved"
+            ]
+          },
+          "source": {
+            "generator": "enum",
+            "values": [
+              "ledger",
+              "settlement",
+              "journal"
+            ]
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
+          },
+          "invoice_id": {
+            "generator": "uuid",
+            "entity": "invoice"
+          },
+          "total": {
+            "generator": "invoice.total",
+            "entity": "invoice",
+            "type": "number"
+          },
+          "currency": {
+            "generator": "organization.currency",
+            "entity": "organization"
+          }
+        },
+        "entity": "reconciliation_matches",
+        "dated": [
+          "approved"
+        ]
+      }
+    }
+  }
+}

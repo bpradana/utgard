@@ -1,0 +1,156 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "invoicing"
+  },
+  "spec": {
+    "resources": {
+      "invoices": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "issued",
+              "paid",
+              "overdue",
+              "void"
+            ]
+          },
+          "currency": {
+            "generator": "organization.currency"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "total": {
+            "generator": "invoice.total",
+            "type": "number"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
+          }
+        },
+        "entity": "invoice",
+        "dated": [
+          "paid"
+        ]
+      },
+      "items": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "billable",
+              "credited"
+            ]
+          },
+          "currency": {
+            "generator": "organization.currency"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "invoice_id": {
+            "generator": "uuid",
+            "entity": "invoice"
+          },
+          "quantity": {
+            "generator": "invoice.quantity",
+            "type": "number"
+          },
+          "unit_price": {
+            "generator": "invoice.unit_price",
+            "type": "number"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
+          }
+        },
+        "entity": "invoicing_items"
+      },
+      "receipts": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "pending",
+              "settled",
+              "void"
+            ]
+          },
+          "currency": {
+            "generator": "organization.currency"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "invoice_id": {
+            "generator": "uuid",
+            "entity": "invoice"
+          },
+          "total": {
+            "generator": "invoice.total",
+            "type": "number"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          },
+          "payment_id": {
+            "generator": "uuid",
+            "entity": "payment"
+          }
+        },
+        "entity": "invoicing_receipts",
+        "dated": [
+          "settled"
+        ]
+      }
+    }
+  }
+}

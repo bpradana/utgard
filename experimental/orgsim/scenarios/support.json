@@ -1,0 +1,155 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "support"
+  },
+  "spec": {
+    "resources": {
+      "queues": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "closed"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "urgent",
+              "normal",
+              "low"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "support_queues",
+        "dated": [
+          "closed"
+        ]
+      },
+      "tickets": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "assigned",
+              "resolved",
+              "closed"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "urgent",
+              "normal",
+              "low"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "title": {
+            "generator": "business.text"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "support_tickets",
+        "dated": [
+          "resolved",
+          "closed"
+        ]
+      },
+      "replies": {
+        "fields": {
+          "body": {
+            "generator": "business.text"
+          },
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "sent"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "urgent",
+              "normal",
+              "low"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "support_replies",
+        "dated": [
+          "sent"
+        ]
+      }
+    }
+  }
+}

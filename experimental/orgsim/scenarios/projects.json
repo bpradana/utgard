@@ -1,0 +1,179 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "projects"
+  },
+  "spec": {
+    "resources": {
+      "projects": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "planned",
+              "active",
+              "archived"
+            ]
+          },
+          "milestone": {
+            "generator": "enum",
+            "values": [
+              "discovery",
+              "release",
+              "maintenance"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "name": {
+            "generator": "faker.app_name",
+            "entity": "project"
+          },
+          "team_id": {
+            "generator": "uuid",
+            "entity": "organizations_teams"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          }
+        },
+        "entity": "project",
+        "dated": [
+          "archived"
+        ],
+        "groups": {
+          "organizations_teams": 3,
+          "repository": 1
+        }
+      },
+      "milestones": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "scheduled",
+              "completed"
+            ]
+          },
+          "milestone": {
+            "generator": "enum",
+            "values": [
+              "discovery",
+              "release",
+              "maintenance"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          }
+        },
+        "entity": "projects_milestones",
+        "dated": [
+          "completed"
+        ],
+        "groups": {
+          "repository": 1
+        }
+      },
+      "issues": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "resolved"
+            ]
+          },
+          "milestone": {
+            "generator": "enum",
+            "values": [
+              "discovery",
+              "release",
+              "maintenance"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "title": {
+            "generator": "business.text"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          }
+        },
+        "entity": "projects_issues",
+        "dated": [
+          "resolved"
+        ],
+        "groups": {
+          "repository": 1
+        }
+      }
+    }
+  }
+}

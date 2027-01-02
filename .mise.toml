@@ -45,7 +45,7 @@ run = '''
 set -eu
 export GOWORK=off
 go vet ./...
-ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go vet ./...'
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go vet ./...'
 '''
 
 [tasks.lint]
@@ -65,14 +65,14 @@ exit 2
 {% endif %}
 golangci-lint fmt ./...
 golangci-lint run --allow-parallel-runners --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./...
-ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./...'
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./...'
 {% endif %}
 golangci-lint run --allow-parallel-runners ./...
-ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners ./...'
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners ./...'
 '''
 
 [tasks.test]
-description = "Test core, adapters and integrations"
+description = "Test every module"
 usage = '''
 flag "--race"
 flag "--coverage"
@@ -81,7 +81,7 @@ run = '''
 set -eu
 export GOWORK=off
 go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./...
-ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./...'
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./...'
 '''
 
 [tasks.security]
@@ -94,34 +94,30 @@ set -eu
 export GOWORK=off
 {% if usage.vuln %}
 govulncheck ./...
-ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && govulncheck ./...'
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && govulncheck ./...'
 {% else %}
 golangci-lint run --allow-parallel-runners --enable-only gosec ./...
-ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --enable-only gosec ./...'
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --enable-only gosec ./...'
 {% endif %}
 '''
 
 [tasks.build]
 description = "Build the local CLI"
-run = "go build -trimpath -o bin/utgard ./internal/legacy/cmd/utgard"
+dir = "cmd/utgard"
+run = "GOWORK=off go build -trimpath -o ../../bin/utgard ."
 
 [tasks.run]
-description = "Start a loopback-only preview"
-run = "go run ./internal/legacy/cmd/utgard serve"
-
-[tasks.scenarios]
-description = "Validate and simulate every embedded scenario"
-run = '''
-set -eu
-go run ./internal/legacy/cmd/utgard audit --all --strict --deep --seed ci
-go run ./internal/legacy/cmd/utgard simulate --adaptive --preset enterprise --seed ci --steps 100
-go run ./internal/legacy/cmd/utgard simulate --seed ci --all --steps 10000
-go run ./internal/legacy/cmd/utgard simulate --catalog --seed ci --all --steps 10000
-'''
+description = "Run the net/http example on a local server"
+run = "GOWORK=off go run ./examples/nethttp"
 
 [tasks.bench]
-description = "Benchmark resource generation"
-run = "go test -run '^$' -bench . -benchmem ./..."
+description = "Benchmark core and the experimental modules"
+run = '''
+set -eu
+export GOWORK=off
+go test -run '^$' -bench . -benchmem ./...
+for module in experimental/*/; do (cd "$module" && go test -run '^$' -bench . -benchmem ./...); done
+'''
 
 [tasks.check]
 description = "Run checks, full quality checks or pre-commit"
@@ -139,7 +135,6 @@ mise run vet
 mise run lint
 {% if usage.quality %}
 mise run test --race --coverage
-mise run scenarios
 {% else %}
 mise run test
 {% endif %}
@@ -152,4 +147,5 @@ run = "go doc -all ."
 
 [tasks.install-cli]
 description = "Install the CLI from this checkout without a workspace"
-run = "GOWORK=off go install ./internal/legacy/cmd/utgard"
+dir = "cmd/utgard"
+run = "GOWORK=off go install ."

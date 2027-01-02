@@ -3,33 +3,55 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
+	"runtime/debug"
+
+	"github.com/spf13/cobra"
 
 	"github.com/bpradana/utgard/internal/learn"
 )
 
-// Each RESPONSE is one saved response. Useful samples are a list, a record, and the 401, 403, 404, 405 and 429 errors.
-var errUsage = errors.New(`usage: utgard learn RESPONSE... > profile.json (save each RESPONSE with "curl -i")`)
-
 func main() {
-	notes := log.New(os.Stderr, "", 0)
-
-	err := run(os.Args[1:], os.Stdout, notes)
+	err := newRoot().Execute()
 	if err != nil {
-		notes.Fatal(err)
+		os.Exit(1)
 	}
 }
 
-func run(args []string, output io.Writer, notes *log.Logger) error {
-	if len(args) < 2 || args[0] != "learn" {
-		return errUsage
+func newRoot() *cobra.Command {
+	root := &cobra.Command{
+		Use: "utgard", Short: "Prepare configuration for the Utgard library", Version: version(), SilenceUsage: true,
+	}
+	root.AddCommand(&cobra.Command{
+		Use:   "learn RESPONSE...",
+		Short: "Print a host profile that matches saved responses",
+		Long: "Print a host profile that matches saved responses. Save each one with \"curl -i\". Useful samples are a " +
+			"list, a\nrecord, and the 401, 403, 404, 405 and 429 errors. The profile keeps structure, not values.",
+		Example: "  utgard learn list.http record.http missing.http > profile.json",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(command *cobra.Command, paths []string) error {
+			return writeProfile(paths, command.OutOrStdout(), command.ErrOrStderr())
+		},
+	})
+
+	return root
+}
+
+// version is the module version of an installed build, or the commit of a local one.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "unknown"
 	}
 
-	samples, err := readSamples(args[1:])
+	return info.Main.Version
+}
+
+// writeProfile writes the profile to output, and what it could not keep to notes.
+func writeProfile(paths []string, output, notes io.Writer) error {
+	samples, err := readSamples(paths)
 	if err != nil {
 		return err
 	}
@@ -40,7 +62,10 @@ func run(args []string, output io.Writer, notes *log.Logger) error {
 	}
 
 	for _, remark := range remarks {
-		notes.Println(remark)
+		_, err = fmt.Fprintln(notes, remark)
+		if err != nil {
+			return fmt.Errorf("write notes: %w", err)
+		}
 	}
 
 	encoder := json.NewEncoder(output)

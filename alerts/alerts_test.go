@@ -228,6 +228,31 @@ func TestCloseDeliversQueuedAlerts(t *testing.T) {
 	})
 }
 
+func TestConcurrentEvents(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const clients = 50
+
+		target := &recorder{}
+		sink := newEngine(t, alerts.Config{CriticalPerMinute: clients}, target)
+
+		var group sync.WaitGroup
+
+		for client := range clients {
+			group.Go(func() {
+				sink.Observe(t.Context(), keyUsed(strconv.Itoa(client)))
+				sink.Observe(t.Context(), keyUsed(strconv.Itoa(client)))
+			})
+		}
+
+		group.Wait()
+
+		if sent := target.sent(); len(sent) != clients || sink.Stats().Suppressed != clients {
+			t.Errorf("sent %d, stats %+v", len(sent), sink.Stats())
+		}
+	})
+}
+
 func TestNewRejects(t *testing.T) {
 	t.Parallel()
 

@@ -1,0 +1,149 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "collaboration"
+  },
+  "spec": {
+    "resources": {
+      "workspaces": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "active",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "low",
+              "normal",
+              "high"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          }
+        },
+        "entity": "collaboration_workspaces",
+        "dated": [
+          "archived"
+        ],
+        "groups": {
+          "repository": 1
+        }
+      },
+      "boards": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "archived"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "low",
+              "normal",
+              "high"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          }
+        },
+        "entity": "collaboration_boards",
+        "dated": [
+          "archived"
+        ],
+        "groups": {
+          "repository": 1
+        }
+      },
+      "tasks": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "completed"
+            ]
+          },
+          "priority": {
+            "generator": "enum",
+            "values": [
+              "low",
+              "normal",
+              "high"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "title": {
+            "generator": "business.text"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          }
+        },
+        "entity": "collaboration_tasks",
+        "dated": [
+          "completed"
+        ],
+        "groups": {
+          "repository": 1
+        }
+      }
+    }
+  }
+}

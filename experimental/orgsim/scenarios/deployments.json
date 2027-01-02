@@ -1,0 +1,155 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "deployments"
+  },
+  "spec": {
+    "resources": {
+      "environments": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "online",
+              "maintenance"
+            ]
+          },
+          "environment": {
+            "generator": "enum",
+            "values": [
+              "staging",
+              "preview",
+              "production"
+            ]
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "deployments_environments",
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      },
+      "rollouts": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "deploying",
+              "deployed",
+              "failed",
+              "blocked"
+            ]
+          },
+          "environment": {
+            "generator": "enum",
+            "entity": "deployments_environments",
+            "values": [
+              "staging",
+              "preview",
+              "production"
+            ]
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "deployments_rollouts",
+        "dated": [
+          "deployed",
+          "failed"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      },
+      "revisions": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "staged",
+              "released"
+            ]
+          },
+          "environment": {
+            "generator": "enum",
+            "entity": "deployments_environments",
+            "values": [
+              "staging",
+              "preview",
+              "production"
+            ]
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "deployments_revisions",
+        "dated": [
+          "released"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      }
+    }
+  }
+}

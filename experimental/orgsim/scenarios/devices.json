@@ -1,0 +1,116 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "devices"
+  },
+  "spec": {
+    "resources": {
+      "devices": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "online",
+              "offline"
+            ]
+          },
+          "connectivity": {
+            "generator": "enum",
+            "values": [
+              "wifi",
+              "ethernet",
+              "lte"
+            ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "devices_devices"
+      },
+      "sensors": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "calibrated",
+              "disabled"
+            ]
+          },
+          "connectivity": {
+            "generator": "enum",
+            "values": [
+              "wifi",
+              "ethernet",
+              "lte"
+            ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "devices_sensors"
+      },
+      "readings": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "valid",
+              "rejected"
+            ]
+          },
+          "connectivity": {
+            "generator": "enum",
+            "values": [
+              "wifi",
+              "ethernet",
+              "lte"
+            ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "devices_readings"
+      }
+    }
+  }
+}

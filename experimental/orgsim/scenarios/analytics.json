@@ -1,0 +1,95 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "analytics"
+  },
+  "spec": {
+    "resources": {
+      "datasets": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "ready",
+              "refreshing"
+            ]
+          },
+          "dimension": {
+            "generator": "enum",
+            "values": [
+              "region",
+              "cohort",
+              "product"
+            ]
+          },
+          "analyst_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          }
+        },
+        "entity": "analytics_datasets"
+      },
+      "reports": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "published",
+              "draft"
+            ]
+          },
+          "dimension": {
+            "generator": "enum",
+            "values": [
+              "region",
+              "cohort",
+              "product"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "analytics_reports",
+        "dated": [
+          "published"
+        ]
+      },
+      "dimensions": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "indexed",
+              "pending"
+            ]
+          },
+          "dimension": {
+            "generator": "enum",
+            "values": [
+              "region",
+              "cohort",
+              "product"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "analytics_dimensions"
+      }
+    }
+  }
+}

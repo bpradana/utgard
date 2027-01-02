@@ -1,0 +1,142 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "marketplace"
+  },
+  "spec": {
+    "resources": {
+      "shops": {
+        "fields": {
+          "name": {
+            "generator": "faker.company"
+          },
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "closed"
+            ]
+          },
+          "category": {
+            "generator": "enum",
+            "values": [
+              "appliances",
+              "accessories",
+              "stationery"
+            ]
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "marketplace_shops",
+        "dated": [
+          "closed"
+        ]
+      },
+      "products": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "listed",
+              "unlisted"
+            ]
+          },
+          "category": {
+            "generator": "enum",
+            "values": [
+              "appliances",
+              "accessories",
+              "stationery"
+            ]
+          },
+          "name": {
+            "generator": "faker.product_name"
+          },
+          "color": {
+            "generator": "faker.color"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "marketplace_products"
+      },
+      "orders": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "pending",
+              "fulfilled",
+              "cancelled"
+            ]
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "order",
+        "dated": [
+          "fulfilled",
+          "cancelled"
+        ]
+      }
+    }
+  }
+}

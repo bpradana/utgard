@@ -1,0 +1,119 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "knowledge"
+  },
+  "spec": {
+    "resources": {
+      "categories": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "visible",
+              "hidden"
+            ]
+          },
+          "audience": {
+            "generator": "enum",
+            "values": [
+              "editors",
+              "members",
+              "public"
+            ]
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "knowledge_categories"
+      },
+      "articles": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "published",
+              "archived"
+            ]
+          },
+          "audience": {
+            "generator": "enum",
+            "values": [
+              "editors",
+              "members",
+              "public"
+            ]
+          },
+          "title": {
+            "generator": "business.text"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "knowledge_articles",
+        "dated": [
+          "published",
+          "archived"
+        ]
+      },
+      "revisions": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "approved"
+            ]
+          },
+          "audience": {
+            "generator": "enum",
+            "values": [
+              "editors",
+              "members",
+              "public"
+            ]
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "knowledge_revisions",
+        "dated": [
+          "approved"
+        ]
+      }
+    }
+  }
+}

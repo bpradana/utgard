@@ -28,7 +28,7 @@ go vet ./... ./adapters/* ./integrations/*
 
 Keep nonempty structs multiline with one field per line. Separate type declarations with a blank line, including grouped declarations. Keep comments attached to their declarations. Empty `struct{}` stays compact. Review layout alongside standard formatting.
 
-Add a test that demonstrates the behavior. For scenario changes, check [the graph and generated records](docs/scenarios/testing.md). For documentation, run the examples from the stated directory and verify relative links.
+Add a test that demonstrates the behavior. For scenario changes, run the tests of [orgsim](experimental/orgsim/README.md), which audit every record kind. For documentation, run the examples from the stated directory and verify relative links.
 
 | Run after `mise run` | Purpose |
 |---|---|
@@ -38,16 +38,15 @@ Add a test that demonstrates the behavior. For scenario changes, check [the grap
 | `lint`, `lint --ci` | Verify configuration and run the full golangci-lint suite |
 | `lint --fix` | Apply safe formatting and spelling fixes, then run all rules |
 | `test --race --coverage` | Test all modules and write coverage.out |
-| `scenarios` | Run deep audit, adaptive simulation, deployment and catalog walks |
-| `check --quality` | Run formatting checks, vet, lint, race coverage and scenario checks |
+| `check --quality` | Run formatting checks, vet, lint and race coverage |
 | `check --pre-commit` | Run hooks on tracked files. Some hooks edit whitespace. |
 | `security`, `security --vuln` | Run gosec or query the vulnerability database over the network |
 | `bench`, `docs` | Benchmark generation or print the Go API |
-| `build`, `run`, `install-cli` | Build bin/utgard, serve a local preview or install the CLI |
+| `build`, `run`, `install-cli` | Build bin/utgard, run the net/http example or install the CLI |
 
 Keep cyclomatic and cognitive complexity at 8 or less in every function, including tests and benchmarks. Limit functions to 60 lines and 40 statements. Use 120 columns or fewer. Extract domain operations and test helpers when a function does too much. Check the result of automatic changes with `git diff`. The fix task avoids rewriting scoped error checks because that can change variable scope.
 
-Run `mise run check --quality` before submitting. [CI](.github/workflows/ci.yml) also builds and installs the CLI, checks the library scenario, tests the isolated core and fuzzes link and scenario decoding.
+Run `mise run check --quality` before submitting. [CI](.github/workflows/ci.yml) also builds the CLI, fuzzes the decoders, and tests core without the optional modules.
 
 ## Release order
 

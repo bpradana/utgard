@@ -11,8 +11,7 @@ Differences between the v1 brief and the code, and choices made where the brief 
 ## General
 
 - **No backward compatibility.** The owner confirmed this on 2027-01-02. v1 has no shims, aliases for old names,
-  deprecated wrappers or decoding of v0.2.0 links. `internal/legacy` is not a compatibility layer: nothing outside
-  this module can import it, and M4 deletes it.
+  deprecated wrappers or decoding of v0.2.0 links. `internal/legacy` is not a compatibility layer: M4 deleted it.
 
 ## M1
 
@@ -102,3 +101,28 @@ Differences between the v1 brief and the code, and choices made where the brief 
   replicas, each one applies its own cooldown. A failed delivery no longer starts the cooldown.
 - **Scripted client.** It calls the handler in the test process with a fake clock and simulated addresses. It opens no
   network connection.
+
+## M4
+
+- **One kind per entity.** `orgsim` kinds are entities such as `order`, not scenario resources. An encrypted ID contains
+  the kind, so one order under two kinds would have two IDs.
+- **No navigation in scenario files.** 236 of 367 declared links had no matching reference, and only the old link engine
+  used them. `entry`, `relations`, `related` and `id` are gone from the 32 files and the schema.
+- **Finite counts.** Sizes follow the number of employees, or `Business`. Child collections follow their groups, such as 5
+  messages for each conversation. Every reference is reduced to an index that exists. Five kinds appear only in
+  references: `commit`, `contract`, `payment`, `repository` and `supplier`.
+- **No dated copies.** v0.2.0 repeated each page for earlier business days. That has no place in a finite collection.
+- **Reference time and clock.** Creation times depend only on `Reference`, default 2026-01-01, so replicas agree. Statuses
+  follow the clock, because a build that runs for a year looks fake.
+- **Names without storage.** A name follows from the index by a permutation of 802,278 combinations. Names, and therefore
+  addresses, repeat only beyond that. A repeated address gets a number.
+- **Email domain.** The default is the company name under `.internal`. `example.invalid` gave the decoy away.
+- **Dropped options.** Custom generators, the relationship graph, `Schema` and `Starter`. A custom `Source` or an editor with
+  the schema files covers them.
+- **Larger outcome sample.** `DeepAudit` needs 256 builds before it reports that all have one outcome. With 32, chance
+  alone raised it for 3 of 400 seeds.
+- **CLI.** `cmd/utgard` has `learn`, and cobra adds `completion` and `--version`. Scenario checks are a Go test with `DeepAudit`, so
+  the command does not depend on an experimental module.
+- **Local `replace`.** `cmd/utgard` and `experimental/orgsim` point to the core in this checkout, because no v1 core is
+  published. `go install ...@version` refuses a module with `replace`, so the release must remove it. The
+  lint rule `gomoddirectives` allows local paths for this.
