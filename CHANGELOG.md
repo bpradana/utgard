@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## v1.0.0-rc.1
+
+A new and smaller design. It is not compatible with v0.2.0. [Read the migration guide](docs/migration-v1.md).
+
+- **One `Config`** replaces 50 options. You list each decoy path yourself, and there are no default routes.
+- **Decoy keys.** A decoy can show a fake API key on each record, and a key can unlock another decoy. Using one raises a critical event, on real routes too.
+- **Encrypted record IDs** replace generated UUIDs and stored links. They work on every replica without a store.
+- **Host profiles** copy the envelope, field style, ID format, headers and errors of your API. `utgard learn` writes one from saved responses.
+- **Eight signals** with fixed thresholds replace journeys and investigations.
+- **Failure rules.** A problem in Utgard never keeps a request from your application. Alerts and Redis work outside the request.
+- **Smaller core** with one dependency. The `utgard` command and the company simulation `orgsim` are separate modules.
+- **New and experimental:** `arcade`, a puzzle that gives a decoy key as its prize.
+
 ## v0.2.0
 
 - Generated organization and partner names now use paired surnames. Set an explicit organization name to keep it stable across upgrades. Marketplace and export definitions changed, so issue fresh links for those scenarios.
@@ -10,11 +23,11 @@
 
 - Some errors from alert shutdown, Redis and Prometheus now include operation details. Use `errors.Is` or `errors.As` when checking underlying errors.
 
-- Configure one shared [organization](docs/organization.md) with variable team sizes, career events, business record counts and conversation topics. Check the [coverage matrix](docs/scenarios/testing.md) before rollout.
+- Configure one shared organization with variable team sizes, career events, business record counts and conversation topics. Check the coverage matrix before rollout.
 - Zap and Zerolog now emit `client_ref` in place of `client_id`. Slog clears the host identifier and user agent. Update log queries and dashboards before upgrading.
-- Credential observations no longer inflate request totals. HEAD requests add no delivered pages. Review [investigation counts and gaps](docs/investigations.md) when comparing historical measurements.
+- Credential observations no longer inflate request totals. HEAD requests add no delivered pages. Review investigation counts and gaps when comparing historical measurements.
 
-- Run `utgard serve --scenario messaging --observe` to [observe two local visitors](docs/getting-started.md#observe-two-clients) with JSON events and console notifications.
+- Run `utgard serve --scenario messaging --observe` to observe two local visitors with JSON events and console notifications.
 - The alerts worker now sends `first_exploration` at Warning on the first successful GET continuation per client and journey. Review explicit signal lists before upgrading. Keep deep exploration as a separate milestone.
 - Check for a missing `next` link at the end of finite collections.
 
@@ -33,7 +46,7 @@
 
 ### Observing visits
 
-- [Notifications](docs/reference/notifications.md) include measured evidence, client references and recommended checks. Configure severity and signal filters, with reserved capacity for critical alerts. Update custom notifiers to read `Alert.Signal` and `Alert.Evidence`, and review the [new suppression metrics](docs/operations/alerting.md#delivery-under-load).
+- Notifications include measured evidence, client references and recommended checks. Configure severity and signal filters, with reserved capacity for critical alerts. Update custom notifiers to read `Alert.Signal` and `Alert.Evidence`, and review the new suppression metrics.
 
 - Review evidence across journeys with rolling summaries, `Investigate`, `Replay` and `Compare`. Optionally adapt navigation using recent feedback.
 - Recognize copied synthetic credentials, compare issuer references and opt into temporary application-wide responses.
@@ -42,7 +55,7 @@
 ### Updating an earlier checkout
 
 - Coordinate replica upgrades. Plaintext signed links now return 404. Short links use bounded local storage by default. Share them with Redis or enable stateless encrypted URLs. Identified visitors reuse a journey for 15 minutes per entry. Generated UUIDs and scenario revisions changed.
-- Check every method on reserved paths. Unsupported methods return 405. JSON and plain text omit scenario and page. XML uses structured elements. Review [headers and errors](docs/reference/http-behavior.md).
+- Check every method on reserved paths. Unsupported methods return 405. JSON and plain text omit scenario and page. XML uses structured elements. Review headers and errors.
 - Renderers receive `map[string]any` fields. Use keyed literals for `Metadata`, `Event` and `alerts.Policy`. Configure client identity for per-client discovery cooldowns.
 - Upgrade Redis integration and core together. Configure independent link, honeytoken and decision stores. Tokens are stable per client and entry.
 - Reserve exact paths explicitly with `WithRoutes` or `WithDefaultRoutes`. Review startup warnings and the selected response profile with `utgard diagnostics`.

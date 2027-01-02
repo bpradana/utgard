@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 498 138" role="img" aria-labelledby="title">
+  <title id="title">Utgard</title>
+  <path fill="#f5f6f8" d="M0 0H36.43L41.93 41.89A19 19 0 1 0 62.07 41.89L67.57 0H104V58A52 52 0 0 1 0 58Z" transform="translate(4 8)"/>
+  <g transform="translate(146 0)" fill="none" stroke="#f5f6f8" stroke-width="12">
+    <path d="M6 40V69a23 23 0 0 0 46 0M52 40V98"/>
+    <path d="M84 22V76a16 16 0 0 0 16 16h8M68 46H108"/>
+    <circle cx="143" cy="69" r="23"/><path d="M166 40V98a23 23 0 0 1-42.5 11.5"/>
+    <circle cx="211" cy="69" r="23"/><path d="M234 40V98"/>
+    <path d="M260 98V40M260 69a23 23 0 0 1 23-23"/>
+    <circle cx="319" cy="69" r="23"/><path d="M342 12V98"/>
+  </g>
+</svg>

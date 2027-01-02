@@ -168,3 +168,15 @@ Differences between the v1 brief and the code, and choices made where the brief 
 - **Repeated wins.** A visitor who sends the winning request again gets the key and `trap_won` again. Detecting that would
   need state on the server. The cooldown in `alerts` groups these events.
 - **The rate limit is local to a replica** and remembers 16,384 clients.
+
+## M7
+
+- **Docs for people.** The 56 pages became 11 short guides that follow a reader from the first alert to production. The
+  module READMEs hold everything about one module. Project records such as this file are listed separately.
+- **Logo.** It is a U whose opening is a keyhole. The light and dark files hold paths only, so they need no font.
+- **Binaries belong to `cmd/utgard` tags.** The command is its own module, so its version cannot come from the core tag.
+- **`replace` lines stay in development.** `mise run pin VERSION` removes them for a release commit, because the nested modules
+  can only require a core version that is already published. The release workflow refuses a module with a `replace` line.
+- **Experimental modules** can only be released as v0. The workflow checks this.
+- **Two new release tests.** `TestOldSeedRecoveryFindsNothing` applies the v0.2.0 seed recovery to 100,000 IDs.
+  `TestDeploymentsShareNoText` compares all response texts of 100 secrets.

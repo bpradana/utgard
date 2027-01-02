@@ -1,30 +1,38 @@
-# Learn Utgard
+# Utgard guides
 
-Start with [your first conversation](getting-started.md). You'll see the API a visitor sees. Then choose what you'd like to do with it.
+New here? Read the first two pages in order. They take about ten minutes.
 
-## Add decoys to an API
+**Start**
 
-1. [Understand routes, records and journeys](concepts.md).
-2. [Set up Go](installation.md) and [wrap a handler](integration.md) or [choose your framework](adapters/README.md).
-3. [Choose unused paths](guides/choosing-routes.md) and [match your response format](guides/customizing-responses.md).
-4. [Log visits](observability.md) or [connect an existing tool](integrations/README.md).
+1. [Getting started](getting-started.md): from nothing to your first alert
+2. [How it works](how-it-works.md): decoys, keys and signals in plain words
 
-## Create believable data
+**Set it up well**
 
-Start with [scenario authoring](scenarios.md). Learn how to [connect records](scenarios/relationships.md), [customize a company](organization.md), and [check the result](scenarios/testing.md).
+3. [Choosing decoys](choosing-decoys.md): which paths to use, and which to avoid
+4. [Matching your API](matching-your-api.md): make decoys look like the routes around them
+5. [Your own records](custom-records.md): replace the built-in fictional data
 
-## Investigate unexpected traffic
+**Run it**
 
-[Identify a client](guides/client-identity.md) → [reconstruct their visits](investigations.md) → [interpret signals](investigations/behavioral-signals.md).
+6. [Signals and alerts](alerts.md): what each signal means, and what to do
+7. [Blocking](blocking.md): slow down or refuse a client
+8. [Going to production](production.md): checklist, replicas, secrets and monitoring
 
-Explore [adaptive navigation](guides/adaptive-behavior.md), [fake credentials](guides/honeytokens.md), and [temporary responses](guides/active-responses.md) independently. You can observe visits without enabling any of them.
+**Look it up**
 
-## Operate a service
+- [Configuration](configuration.md): every setting and default
+- [Questions and problems](faq.md)
+- [Go reference](https://pkg.go.dev/github.com/bpradana/utgard)
+- Modules: [adapters](../adapters), [integrations](../integrations), [the `utgard` command](../cmd/utgard/README.md)
+- [Upgrading from v0.2.0](migration-v1.md)
 
-Use the [deployment checklist](production.md), [configure alerts](operations/alerting.md), or [diagnose a problem](troubleshooting.md).
+<details>
+<summary>Project records, for maintainers</summary>
 
-## Look something up
+- [Design decisions](decisions.md)
+- [Release check](release-check.md)
+- [Approved v1 API](api-v1.md)
+- [Measurements before v1](baseline.md)
 
-[Commands](cli.md) · [Go options](reference/configuration.md) · [Defaults](reference/defaults.md) · [HTTP](reference/http-behavior.md) · [Events](reference/events.md) · [Architecture](architecture.md) · [FAQ](faq.md)
-
-[Read a notification](reference/notifications.md) to interpret severity, evidence and suggested follow-up checks.
+</details>

@@ -15,14 +15,7 @@ mise run check
 
 The tools task initializes an ignored go.work if absent and installs the Git hook. The first hook run downloads dependencies. Hooks check structured files, whitespace, conflicts, file size, secrets and Go code.
 
-Without mise, use these commands in a fresh checkout. If you already have a workspace, inspect it and add missing modules with `go work use`.
-
-```sh
-go work init . adapters/* integrations/*
-go work edit -replace github.com/bpradana/utgard@v0.2.0=.
-go test -race ./... ./adapters/* ./integrations/*
-go vet ./... ./adapters/* ./integrations/*
-```
+Each module builds on its own against the core in your checkout, through a `replace` line in its `go.mod`. Without mise, run `GOWORK=off go test ./...` in the directory of each module that you change.
 
 ## Prepare a change
 
@@ -41,21 +34,28 @@ Add a test that demonstrates the behavior. For scenario changes, run the tests o
 | `check --quality` | Run formatting checks, vet, lint and race coverage |
 | `check --pre-commit` | Run hooks on tracked files. Some hooks edit whitespace. |
 | `security`, `security --vuln` | Run gosec or query the vulnerability database over the network |
-| `bench`, `docs` | Benchmark generation or print the Go API |
+| `bench`, `docs` | Benchmark the core or print the Go API |
+| `pin VERSION` | Prepare the nested modules for a release |
 | `build`, `run`, `install-cli` | Build bin/utgard, run the net/http example or install the CLI |
 
 Keep cyclomatic and cognitive complexity at 8 or less in every function, including tests and benchmarks. Limit functions to 60 lines and 40 statements. Use 120 columns or fewer. Extract domain operations and test helpers when a function does too much. Check the result of automatic changes with `git diff`. The fix task avoids rewriting scoped error checks because that can change variable scope.
 
 Run `mise run check --quality` before submitting. [CI](.github/workflows/ci.yml) also builds the CLI, fuzzes the decoders, and tests core without the optional modules.
 
+## Writing docs
+
+People read these pages when they are busy, or worried. Lead with what the reader wants to do, use short sentences and show real output. CI compiles every Go example that starts with `package`. Run the commands yourself before you write down their results.
+
 ## Release order
 
-The [release workflow](.github/workflows/release.yml) consumes existing tags. The examples below illustrate tag names. They do not indicate published versions.
+Every module has its own tag, and the core comes first. The [release workflow](.github/workflows/release.yml) starts when a tag arrives.
 
-1. Check the core dependency version in every nested module and its workspace replacement. Run the quality checks. Move release notes under an exact heading such as `## v0.1.0` in [CHANGELOG.md](CHANGELOG.md). Without matching notes the workflow generates them.
-2. Tag the intended commit with the root version and push that tag first. Wait until the Go proxy resolves it. The core and CLI share one tag.
-3. Tag each adapter and integration separately, for example `adapters/fiberv3/v0.1.0` or `integrations/zap/v0.1.0`. Push tags individually. They can point to the same commit. Nested releases run isolated tests and lint and publish module-specific notes.
+1. Run `mise run check --quality`. Move the notes in [CHANGELOG.md](CHANGELOG.md) under a heading with the exact version, such as `## v1.0.0`.
+2. Tag the core, such as `v1.0.0`, and push the tag. Wait until `go list -m github.com/bpradana/utgard@v1.0.0` finds it.
+3. Run `mise run pin v1.0.0`. It removes the `replace` lines and requires the published core. Commit this.
+4. Tag that commit once for each module and push the tags one at a time: `adapters/gin/v1.0.0`, `integrations/redis/v1.0.0`, `cmd/utgard/v1.0.0` and so on. Modules in `experimental` stay at v0, such as `experimental/orgsim/v0.1.0`.
+5. Revert the commit of step 3, so that development uses the core in the checkout again.
 
-Current module paths support v0 and v1, including prereleases such as `v0.2.0-rc.1`. To retry, select **Actions → Release → Run workflow** with an existing tag. Published releases are left intact.
+The workflow refuses a module that still has a `replace` line. To try again, select **Actions → Release → Run workflow** with the existing tag. It never changes a published release.
 
-The root release packages Linux, macOS and Windows binaries for amd64 and arm64 with documentation, examples and schema. Check the SPDX bills of materials and verify the checksum manifest with `gh attestation verify SHA256SUMS --repo bpradana/utgard`. Compare the downloaded archive's SHA-256 digest with its entry before using it.
+The `cmd/utgard` release has binaries for Linux, macOS and Windows, with bills of materials and a signed checksum file. To check a download, run `gh attestation verify SHA256SUMS --repo bpradana/utgard` and compare its SHA-256 sum.

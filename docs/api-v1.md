@@ -1,11 +1,11 @@
-# Proposed v1 public API
+# Approved v1 public API
 
 Status: approved by the owner on 2027-01-02. The owner also approved the M2 changes to
 `ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`. M3 added `Event.Operation`. M6 added `TrapContext.Refuse`. Everything below exists now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
 
-```go
-package utgard
+Package `utgard`:
 
+```go
 type Config struct {
 	Secret          []byte   // At least 32 random bytes.
 	PreviousSecrets [][]byte // Decode only.

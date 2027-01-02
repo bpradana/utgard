@@ -4,11 +4,12 @@
   "panels": [
     {
       "id": 1,
-      "title": "Requests",
-      "type": "timeseries",
+      "title": "Critical signals in this time range",
+      "type": "stat",
       "targets": [
         {
-          "expr": "sum by (outcome) (rate(utgard_requests_total[5m]))",
+          "expr": "sum(increase(utgard_signals_total{signal=~\"decoy_key_used|key_shared_across_clients\"}[$__range]))",
+          "legendFormat": "critical",
           "refId": "A"
         }
       ],
@@ -21,11 +22,12 @@
     },
     {
       "id": 2,
-      "title": "Rejections",
+      "title": "Signals",
       "type": "timeseries",
       "targets": [
         {
-          "expr": "sum(rate(utgard_rejections_total[5m]))",
+          "expr": "sum by (signal) (increase(utgard_signals_total[$__rate_interval]))",
+          "legendFormat": "{{signal}}",
           "refId": "A"
         }
       ],
@@ -38,11 +40,12 @@
     },
     {
       "id": 3,
-      "title": "Generation p95",
+      "title": "Decoy requests",
       "type": "timeseries",
       "targets": [
         {
-          "expr": "histogram_quantile(0.95,sum by (le)(rate(utgard_generation_duration_seconds_bucket[5m])))",
+          "expr": "sum by (decoy, status) (rate(utgard_requests_total[$__rate_interval]))",
+          "legendFormat": "decoy {{decoy}}, {{status}}",
           "refId": "A"
         }
       ],
@@ -55,17 +58,36 @@
     },
     {
       "id": 4,
-      "title": "Journey depth p95",
+      "title": "Dropped events",
       "type": "timeseries",
       "targets": [
         {
-          "expr": "histogram_quantile(0.95,sum by (le)(rate(utgard_journey_depth_bucket[5m])))",
+          "expr": "sum(increase(utgard_dropped_events_total[$__rate_interval]))",
+          "legendFormat": "dropped",
           "refId": "A"
         }
       ],
       "gridPos": {
         "x": 12,
         "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 5,
+      "title": "Shared store degraded",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "max(utgard_store_degraded)",
+          "legendFormat": "degraded",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
         "w": 12,
         "h": 8
       }

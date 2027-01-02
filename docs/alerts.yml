@@ -1,8 +1,29 @@
+# Prometheus rules for the metrics of integrations/prometheus.
 groups:
   - name: utgard
     rules:
-      - alert: UtgardRejections
-        expr: sum(rate(utgard_rejections_total[5m])) > 5
-        for: 10m
+      - alert: UtgardDecoyKeyUsed
+        expr: sum by (signal) (increase(utgard_signals_total{signal=~"decoy_key_used|key_shared_across_clients"}[5m])) > 0
+        labels:
+          severity: critical
         annotations:
-          summary: Review Utgard capacity and rejected traffic
+          summary: Someone used a key that only a decoy gives away
+      - alert: UtgardExploration
+        expr: increase(utgard_signals_total{signal="exploration"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A client reads one decoy record after another
+      - alert: UtgardDroppedEvents
+        expr: increase(utgard_dropped_events_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The observer is too slow, so events are lost
+      - alert: UtgardStoreDegraded
+        expr: utgard_store_degraded == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The shared store fails, so replicas detect on their own
