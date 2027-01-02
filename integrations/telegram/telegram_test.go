@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	hp "github.com/bpradana/utgard"
+	"github.com/bpradana/utgard"
 	"github.com/bpradana/utgard/alerts"
 )
 
@@ -43,7 +43,7 @@ func TestSend(t *testing.T) {
 
 	start := time.Now()
 
-	err = client.Send(t.Context(), alerts.Alert{Kind: "deep", Event: hp.Event{UserAgent: "artex/1.0 secret"}})
+	err = client.Send(t.Context(), alerts.Alert{Event: utgard.Event{Signal: utgard.SignalTrapWon}})
 	if err != nil || calls != 2 || time.Since(start) < time.Second {
 		t.Fatal("retry", err)
 	}
@@ -70,7 +70,7 @@ func checkBody(t *testing.T, r *http.Request) {
 		t.Fatal(err, closeErr)
 	}
 
-	if !strings.Contains(string(body), "Deep exploration") || strings.Contains(string(body), "secret") {
+	if !strings.Contains(string(body), "Trap won") || strings.Contains(string(body), "parse_mode") {
 		t.Fatal(string(body))
 	}
 }

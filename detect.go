@@ -218,5 +218,5 @@ func (d *detector) name(kind, value string) string {
 	mac := hmac.New(sha256.New, d.key)
 	mac.Write([]byte(kind + "\x00" + value))
 
-	return "utgard:" + hex.EncodeToString(mac.Sum(nil)[:hashLength])
+	return hex.EncodeToString(mac.Sum(nil)[:hashLength])
 }

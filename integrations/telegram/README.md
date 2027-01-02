@@ -1,18 +1,16 @@
 # Utgard for Telegram
 
-Send grouped Utgard alerts to an authorized Telegram chat through the alerts worker.
+Send Utgard alerts to a Telegram chat.
 
 ## Install
 
-Use Go 1.26 or later. Run this in your application's module.
+Use Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/telegram@v0.2.0
+go get github.com/bpradana/utgard/integrations/telegram
 ```
 
 ## Example
-
-Supply a bot token and an authorized chat ID from your secret store.
 
 ```go
 package monitoring
@@ -22,21 +20,35 @@ import (
 	"github.com/bpradana/utgard/integrations/telegram"
 )
 
-func Notifications(token, chat string) (*alerts.Engine, error) {
+func NewAlerts(token, chat string) (*alerts.Engine, error) {
 	client, err := telegram.New(telegram.Config{BotToken: token, ChatID: chat})
 	if err != nil {
 		return nil, err
 	}
+
 	return alerts.New(alerts.Config{
-		Service:     "catalog",
-		Environment: "staging",
 		Notifiers:   []alerts.Notifier{client},
+		Service:     "shop",
+		Environment: "production",
 	})
 }
 ```
 
-Construction validates configuration locally. To inspect formatting offline, call `telegram.Format(alerts.Alert{Kind: "discovery"})`. Never log the config. Review [notification examples](../../docs/reference/notifications.md) before enabling delivery. Messages can include journey IDs, scenario and resource names, shortened client references and aggregate counts. They omit user agents, credential values, client IDs and request URLs.
+Set the result as `utgard.Config.Observer`. On shutdown, close the Utgard engine first and the alert engine after it.
 
-For live delivery, pass the worker to `utgard.WithObserver(worker)` and call `worker.Start()` before serving requests. On shutdown, drain requests and check the error from `worker.Close(ctx)` with a deadline. See [worker setup](../../docs/operations/alerting.md). A successful discovery should produce a message subject to cooldowns and quotas. If it doesn't, check chat permissions, optional `ThreadID` and delivery metrics. The default timeout is five seconds per attempt with up to three attempts. Stop producers before closing the worker.
+A message looks like this:
 
-[Utgard](../../README.md) · [Documentation](../../docs/README.md) · [MIT license](LICENSE)
+```text
+🔴 Critical · Utgard: Decoy key used
+
+A client sent a key that only a decoy gives away.
+
+Client: 192.0.2.7
+Operation: 1.7.3
+Request: GET on decoy 2 (services), status 200
+Key from: decoy 1, record 3
+```
+
+Telegram receives the client reference, by default an IP address. It never receives a key, a request path or a body. `telegram.Format` shows a message without sending it. Load the token from your secret store and never log the `Config`.
+
+[Utgard](../../README.md) · [MIT license](LICENSE)

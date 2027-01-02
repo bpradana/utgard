@@ -1,55 +1,43 @@
-// Package zerolog writes structured Utgard events.
+// Package zerolog writes Utgard events to a Zerolog logger.
 package zerolog
 
 import (
 	"context"
 
-	hp "github.com/bpradana/utgard"
+	"github.com/bpradana/utgard"
 	"github.com/rs/zerolog"
 )
 
-// New uses the supplied logger's level and sampling policy.
-func New(logger zerolog.Logger) hp.Observer {
-	return hp.ObserverFunc(func(_ context.Context, event hp.Event) {
-		level := zerolog.InfoLevel
+// New logs critical events as errors, other signals as warnings and ordinary decoy requests as information. The
+// logger decides what to keep.
+func New(logger zerolog.Logger) utgard.Observer {
+	return utgard.ObserverFunc(func(_ context.Context, event utgard.Event) {
+		entry := logger.WithLevel(level(event)).
+			Time("seen_at", event.Time).
+			Str("signal", string(event.Signal)).
+			Bool("critical", event.Critical).
+			Uint16("decoy", event.Decoy).
+			Str("kind", event.Kind).
+			Str("method", event.Method).
+			Int("status", event.Status).
+			Str("client", event.Client).
+			Str("operation", event.Operation)
 
-		switch event.Kind {
-		case "discovery", "expired", "invalid_reference":
-			level = zerolog.DebugLevel
-		case "deep_exploration", "rate_limited", "honeytoken_used":
-			level = zerolog.WarnLevel
-		case "render_failed", "state_failed", "link_store_failed", "token_store_failed", "history_failed":
-			level = zerolog.ErrorLevel
+		if event.Key != (utgard.KeyOrigin{}) {
+			entry = entry.Stringer("key_origin", event.Key)
 		}
 
-		logger.WithLevel(level).
-			Str("event", event.Kind).
-			Str("scenario", event.Scenario).
-			Str("resource", event.Resource).
-			Str("client_ref", event.ClientRef).
-			Str("step", event.Step).
-			Str("parent", event.Parent).
-			Str("edge", event.Edge).
-			Str("entity_ref", event.EntityRef).
-			Bool("incomplete", event.Behavior.Incomplete).
-			Bool(
-				"history_truncated",
-				event.Behavior.HistoryTruncated,
-			).
-			Interface("signals", event.Signals).
-			Str("journey", event.Journey).
-			Uint64("depth", event.Depth).
-			Int("status", event.Status).
-			Str("method", event.Method).
-			Str(
-				"budget_reason",
-				event.BudgetReason,
-			).
-			Int64(
-				"duration_ns",
-				event.Duration.Nanoseconds(),
-			).
-			Int("bytes", event.Bytes).
-			Msg("utgard")
+		entry.Msg("utgard")
 	})
+}
+
+func level(event utgard.Event) zerolog.Level {
+	switch {
+	case event.Critical:
+		return zerolog.ErrorLevel
+	case event.Signal != "":
+		return zerolog.WarnLevel
+	default:
+		return zerolog.InfoLevel
+	}
 }

@@ -6,219 +6,112 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/bpradana/utgard"
 	"github.com/bpradana/utgard/alerts"
 )
 
-// Format produces bounded plain text. Only derived references identify clients.
+const (
+	maxValue    = 96
+	maxGuidance = 240
+)
+
+type text struct{ title, explanation string }
+
+// Format returns the plain text of a message. Every value has a maximum length and stays on one line.
 func Format(alert alerts.Alert) string {
-	title, explanation := describe(alert)
-	badges := map[alerts.Severity]string{
-		alerts.Info: "🔵 Info", alerts.Warning: "🟡 Warning", alerts.High: "🟠 High", alerts.Critical: "🔴 Critical",
-	}
+	event := alert.Event
+	described := describe(event.Signal)
 
-	var builder strings.Builder
-	fmt.Fprintf(&builder, "%s · Utgard — %s\n\n%s\n", badges[alert.Severity], title, explanation)
+	var message strings.Builder
 
-	line := func(key, value string) {
+	fmt.Fprintf(&message, "%s · Utgard: %s\n\n%s\n", badge(alert.Severity), described.title, described.explanation)
+
+	line := func(name, value string) {
+		value = clean(value, maxValue)
 		if value != "" {
-			fmt.Fprintf(&builder, "\n%s: %s", key, clean(value, 96))
+			fmt.Fprintf(&message, "\n%s: %s", name, value)
 		}
 	}
 
-	writeEvent(alert, line)
-	writeEvidence(&builder, alert)
-	writeActivity(&builder, alert)
+	line("Client", event.Client)
+	line("Operation", event.Operation)
+	line("Request", request(event))
 
-	if alert.Guidance != "" {
-		fmt.Fprintf(&builder, "\n\nRecommended action\n%s", clean(alert.Guidance, 240))
+	if event.Key != (utgard.KeyOrigin{}) {
+		line("Key from", fmt.Sprintf("decoy %d, record %d", event.Key.Decoy, event.Key.Record))
 	}
 
-	builder.WriteString("\n")
+	if alert.Guidance != "" {
+		fmt.Fprintf(&message, "\n\nNext step\n%s\n", clean(alert.Guidance, maxGuidance))
+	}
+
 	line("Service", alert.Service)
 	line("Environment", alert.Environment)
 
-	if !alert.Time.IsZero() {
-		line("Timestamp", alert.Time.Format("2006-01-02 15:04 MST"))
+	if !event.Time.IsZero() {
+		line("Time", event.Time.UTC().Format(time.DateTime)+" UTC")
 	}
 
-	return builder.String()
+	return message.String()
 }
 
-func writeEvent(alert alerts.Alert, line func(string, string)) {
-	event := alert.Event
-	if alert.Signal == "cross_client_credential" {
-		line("Issued to", clean(event.OriginRef, 8))
-		line("Submitted by", clean(event.ClientRef, 8))
-	} else {
-		line("Client", clean(event.ClientRef, 8))
+func badge(severity alerts.Severity) string {
+	switch severity {
+	case alerts.Critical:
+		return "🔴 Critical"
+	case alerts.High:
+		return "🟠 High"
+	case alerts.Warning:
+		return "🟡 Warning"
+	case alerts.Info:
 	}
 
-	if alert.Kind == "honeytoken_used" {
-		line("Origin", event.Scenario)
-	} else {
-		line("Scenario", event.Scenario)
-	}
-
-	line("Resource", event.Resource)
-	line("Journey", event.Journey)
-	line("Limit", event.BudgetReason)
+	return "🔵 Info"
 }
 
-func writeEvidence(builder *strings.Builder, alert alerts.Alert) {
-	evidence := alert.Evidence
-	if evidence.Threshold > 0 {
-		builder.WriteString("\n\nEvidence")
-
-		if evidence.Window > 0 {
-			fmt.Fprintf(builder, "\n• %d observed · threshold %d within %s", evidence.Count,
-				evidence.Threshold, duration(evidence.Window))
-		} else {
-			fmt.Fprintf(builder, "\n• Alert threshold: %d", evidence.Threshold)
-		}
-	}
-}
-
-func writeActivity(builder *strings.Builder, alert alerts.Alert) {
-	summary := alert.Event.Behavior
-	if summary.Journeys > 0 {
-		fmt.Fprintf(builder, "\n\nClient activity over 15 minutes\n• Journeys: %d\n• Scenarios: %d"+
-			"\n• Unique records: %d\n• Maximum depth: %d", summary.Journeys, summary.Scenarios,
-			summary.Entities, summary.MaximumDepth)
-	}
-
-	if summary.Incomplete {
-		builder.WriteString("\nMeasurements may be incomplete.")
-	}
-
-	if summary.HistoryTruncated {
-		builder.WriteString("\nOnly part of the activity history is available.")
-	}
-}
-
-func clean(summary string, limit int) string {
-	var builder strings.Builder
-
-	for _, char := range summary {
-		if limit == 0 {
-			break
-		}
-
-		if !unicode.IsPrint(char) {
-			char = ' '
-		}
-
-		builder.WriteRune(char)
-
-		limit--
-	}
-
-	return strings.TrimSpace(builder.String())
-}
-
-func duration(d time.Duration) string {
-	if d > 0 && d%time.Minute == 0 {
-		return quantity(uint64(d/time.Minute), "minute")
-	}
-
-	return d.String()
-}
-
-func quantity[T int64 | uint64](n T, unit string) string {
-	if n != 1 {
-		unit += "s"
-	}
-
-	return fmt.Sprintf("%d %s", n, unit)
-}
-
-func observation(alert alerts.Alert, unit string) string {
-	evidence := alert.Evidence
-	if evidence.Threshold == 0 {
-		return "The client crossed the detection threshold. Detailed counts are unavailable."
-	}
-
-	period := ""
-	if evidence.Elapsed > 0 {
-		period = " in " + duration(evidence.Elapsed)
-	} else if evidence.Window > 0 {
-		period = " within " + duration(evidence.Window)
-	}
-
-	return "The client " + unit + period + "."
-}
-
-func describe(alert alerts.Alert) (string, string) {
-	evidence := alert.Evidence
-	observed := func(unit string) string { return observation(alert, unit) }
-
-	switch alert.Signal {
-	case "cross_client_credential":
-		return "Cross-client credential use",
-			"A synthetic credential issued to one client was submitted by another."
-	case "first_exploration":
-		return "First link followed", "This client followed a link in the journey for the first time."
-	case "first_touch":
-		if alert.Event.Kind == "method_not_allowed" {
-			return "Decoy method rejected", fmt.Sprintf("The client attempted %s on a decoy (HTTP %d).",
-				clean(alert.Event.Method, 16), alert.Event.Status)
-		}
-
-		return "Decoy discovered", "A client accessed a fictional API endpoint."
-	case "broad_discovery":
-		return "Broad discovery", observed("visited " + quantity(evidence.Count, "distinct entry route"))
-	case "repeated_discovery":
-		return "Repeated discovery", observed("made " + quantity(evidence.Count, "entry attempt"))
-	}
-
-	return describeBehavior(alert)
-}
-
-func describeBehavior(alert alerts.Alert) (string, string) {
-	evidence := alert.Evidence
-	observed := func(unit string) string { return observation(alert, unit) }
-
-	switch alert.Signal {
-	case "sustained_exploration":
-		return "Sustained exploration", observed("reached a depth of " + quantity(evidence.Count, "link"))
-	case "repeated_traversal":
-		return "Repeated traversal", observed("made " + quantity(evidence.Count, "return visit") +
-			" to previously seen records")
-	case "invalid_references":
-		return "Invalid references", observed("submitted " + quantity(evidence.Count, "invalid continuation link"))
-	case "cross_scenario":
-		return "Cross-scenario exploration", observed("visited " + quantity(evidence.Count, "distinct scenario"))
-	case "focused_exploration":
-		return "Focused exploration", observed("opened " + quantity(evidence.Count,
-			"distinct record") + " in one scenario")
-	case "systematic_enumeration":
-		return "Systematic enumeration", observed("followed pagination links to " +
-			quantity(evidence.Count, "previously unseen record"))
-	case "budget_pressure":
-		return "Budget pressure", observed("had " + quantity(evidence.Count,
-			"request") + " rejected by admission limits")
-	}
-
-	return describeKind(alert)
-}
-
-func describeKind(alert alerts.Alert) (string, string) {
-	switch alert.Kind {
-	case "discovery":
-		return "Decoy discovered", "A client accessed a fictional API endpoint."
-	case "honeytoken_used":
-		return "Honeytoken use", "A client submitted a synthetic credential issued by Utgard."
-	case "deep":
-		return "Deep exploration", "A request reached a journey depth of " + quantity(alert.Event.Depth,
-			"link") + "."
-	case "traffic":
-		return "Sustained traffic", fmt.Sprintf("Utgard observed %s over %s.", quantity(alert.Count,
-			"request"), duration(alert.Window))
-	case "budget":
-		return "Resource budget exhausted", fmt.Sprintf("Utgard rejected %s over %s due to %s.",
-			quantity(alert.Count, "request"), duration(alert.Window), clean(alert.Reason, 64))
-	case "failure":
-		return "Engine failure", "Utgard could not prepare a response (" + clean(alert.Reason, 64) + ")."
+// request says where the event happened. Decoy 0 is a real route or a trap.
+func request(event utgard.Event) string {
+	switch {
+	case event.Decoy != 0:
+		return fmt.Sprintf("%s on decoy %d (%s), status %d", event.Method, event.Decoy, event.Kind, event.Status)
+	case event.Signal == utgard.SignalDecoyKeyUsed || event.Signal == utgard.SignalKeyShared:
+		return event.Method + " on a real route or a trap"
 	default:
-		return "Activity detected", "Review the recorded event."
+		return event.Method
 	}
+}
+
+func describe(signal utgard.Signal) text {
+	known := map[utgard.Signal]text{
+		utgard.SignalDecoyKeyUsed: {"Decoy key used", "A client sent a key that only a decoy gives away."},
+		utgard.SignalKeyShared:    {"Decoy key shared", "Another client already used the same decoy key."},
+		utgard.SignalFirstTouch:   {"Decoy visited", "A client reached a decoy for the first time in 72 hours."},
+		utgard.SignalExploration:  {"Records explored", "A client read three different decoy records."},
+		utgard.SignalNonsenseProbe: {
+			"Impossible path requested", "A client asked for a path or an ID that no response contains.",
+		},
+		utgard.SignalBurst:       {"Burst of requests", "A client sent 10 decoy requests within 10 seconds."},
+		utgard.SignalTrapStarted: {"Trap started", "A client started a trap."},
+		utgard.SignalTrapWon:     {"Trap won", "A client won a trap and received a decoy key."},
+	}
+
+	found, ok := known[signal]
+	if !ok {
+		return text{"Activity detected", "Review the recorded event."}
+	}
+
+	return found
+}
+
+// clean keeps a visitor from adding lines or hidden characters.
+func clean(value string, limit int) string {
+	printable := []rune(strings.Map(func(char rune) rune {
+		if unicode.IsPrint(char) {
+			return char
+		}
+
+		return ' '
+	}, value))
+
+	return strings.TrimSpace(string(printable[:min(limit, len(printable))]))
 }

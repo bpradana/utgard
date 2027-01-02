@@ -4,7 +4,6 @@ package telegram
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -71,11 +70,6 @@ func New(client Config) (*Client, error) {
 			},
 		},
 	}, nil
-}
-
-// Destination returns a non-secret key for shared throttling.
-func (client *Client) Destination() string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%d", client.cfg.ChatID, client.cfg.ThreadID))))
 }
 
 // Send performs bounded retries. Errors deliberately exclude URL and response contents.

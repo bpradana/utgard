@@ -19,7 +19,7 @@ var errStorePanic = errors.New("store panicked")
 
 // Store shares tracking and decisions between replicas. It must be safe for concurrent use and must return when ctx
 // ends. The engine never calls it while a request waits, and continues with local tracking when it fails. Keys are
-// hashes and never contain a client reference.
+// hashes and never contain a client reference. An implementation may put a prefix in front of them.
 type Store interface {
 	// Add puts member in a set, sets the time to live of the whole set, and returns the set's size and whether member
 	// is new. Sets stay small: an implementation may ignore new members after 16.

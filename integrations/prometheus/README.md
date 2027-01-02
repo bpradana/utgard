@@ -1,45 +1,50 @@
 # Utgard for Prometheus
 
-Export visit counts, rejection rates and request duration from a private metrics endpoint.
+Count decoy requests and detections.
 
 ## Install
 
-Use Go 1.26 or later. Run this in your application's module.
+Use Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/prometheus@v0.2.0
+go get github.com/bpradana/utgard/integrations/prometheus
 ```
 
 ## Example
-
-This helper creates a dedicated registry so you can serve metrics on an internal listener.
 
 ```go
 package monitoring
 
 import (
-	"net/http"
-
 	"github.com/bpradana/utgard"
 	metrics "github.com/bpradana/utgard/integrations/prometheus"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-func Metrics() (utgard.Observer, http.Handler, error) {
-	reg := prometheus.NewRegistry()
-	observer, err := metrics.New(reg)
+func NewEngine(cfg utgard.Config, registry prometheus.Registerer) (*utgard.Engine, error) {
+	observer, err := metrics.New(registry)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return observer, promhttp.HandlerFor(reg, promhttp.HandlerOpts{}), nil
+
+	cfg.Observer = observer
+
+	engine, err := utgard.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	return engine, metrics.RegisterStats(registry, engine)
 }
 ```
 
-Pass the observer to `WithObserver`. Mount the handler at `/metrics` on your private monitoring mux. After one discovery, look for `utgard_requests_total{outcome="discovery"}`. If registration fails, check whether you already registered these collectors.
+| Metric | Labels | Meaning |
+|---|---|---|
+| `utgard_requests_total` | `decoy`, `status` | Requests that a decoy answered |
+| `utgard_signals_total` | `signal` | Detections |
+| `utgard_dropped_events_total` | | Events that never reached the observer |
+| `utgard_store_degraded` | | 1 while the shared store fails |
 
-Use `sum by (reason) (rate(utgard_limits_total[5m]))` to see admission pressure. `utgard_rejections_total` counts all observed statuses of 400 or higher. `utgard_signals_total` counts newly crossed signals. The inflight gauge samples at completion.
+Alert on `increase(utgard_signals_total{signal="decoy_key_used"}[5m]) > 0`. Labels never contain data of a visitor, so their number stays small. Serve the metrics on a private address, because they reveal which routes are decoys.
 
-The [dashboard](../../docs/dashboard.json) includes request rates and p95 duration and depth. The [example rule](../../docs/alerts.yml) fires after the five-minute rejection rate exceeds five per second for ten minutes. Tune it against ordinary traffic.
-
-[Utgard](../../README.md) · [Documentation](../../docs/README.md) · [MIT license](LICENSE)
+[Utgard](../../README.md) · [MIT license](LICENSE)
