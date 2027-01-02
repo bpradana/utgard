@@ -57,8 +57,8 @@ The profile can rename `page` and `page_size`, and sets the text of every error.
 | `Routes()` | list every path that Utgard owns |
 | `Warnings()` | find settings that make decoys weaker. Log them at startup. |
 | `Stats()` | read dropped events, and whether the shared store fails |
-| `Release(ctx, client)` | [let one client back in](blocking.md#undo-a-block). New after `v1.0.0-rc.1`. |
-| `SetEnforcement(ctx, enabled)` | turn all blocking off or on. New after `v1.0.0-rc.1`. |
+| `Release(ctx, client)` | [let one client back in](blocking.md#undo-a-block). |
+| `SetEnforcement(ctx, enabled)` | turn all blocking off or on |
 | `Close(ctx)` | deliver waiting events at shutdown |
 
 ## Fixed values
@@ -79,11 +79,11 @@ Install only what you use, and name the version.
 
 | Module | Needs Go | Version |
 |---|---|---|
-| `github.com/bpradana/utgard`, with `alerts` | 1.25 | `v1.0.0-rc.1` |
-| `…/adapters/` `chi`, `echo`, `fiberv2`, `fiberv3`, `gin` | 1.26 | `v1.0.0-rc.1` |
-| `…/integrations/` `otel`, `prometheus`, `redis`, `telegram`, `zap`, `zerolog` | 1.26 | `v1.0.0-rc.1` |
-| `…/cmd/utgard` | 1.26 | `v1.0.0-rc.1` |
-| `…/experimental/` `arcade`, `orgsim` | 1.26 | `v0.1.0` |
+| `github.com/bpradana/utgard`, with `alerts` | 1.25 | `v1.0.0-rc.2` |
+| `…/adapters/` `chi`, `echo`, `fiberv2`, `fiberv3`, `gin` | 1.26 | `v1.0.0-rc.2` |
+| `…/integrations/` `otel`, `prometheus`, `redis`, `telegram`, `zap`, `zerolog` | 1.26 | `v1.0.0-rc.2` |
+| `…/cmd/utgard` | 1.26 | `v1.0.0-rc.2` |
+| `…/experimental/` `arcade`, `orgsim` | 1.26 | `v0.1.1` |
 
 "Needs Go" is the oldest version that works. We develop and test with Go 1.27. Use modules from the same release together.
 

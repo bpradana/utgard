@@ -9,7 +9,7 @@ If your API answers in `camelCase` and the decoy answers in `snake_case`, a care
 Install the command (Go 1.26 or later, or [a binary](../cmd/utgard/README.md#install)):
 
 ```sh
-go install github.com/bpradana/utgard/cmd/utgard@v1.0.0-rc.1
+go install github.com/bpradana/utgard/cmd/utgard@v1.0.0-rc.2
 ```
 
 **1. Save some responses** with `curl -i`. A list and a 404 are a good start. Add a single record and a 401, 403, 405 and 429 if you can. Use a local or staging service with invented data, not production.

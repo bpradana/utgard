@@ -9,7 +9,7 @@ You need Go 1.26 or later. The adapter supports Fiber v3.
 ```sh
 mkdir decoy-demo && cd decoy-demo
 go mod init example.com/demo
-go get github.com/bpradana/utgard/adapters/fiberv3@v1.0.0-rc.1
+go get github.com/bpradana/utgard/adapters/fiberv3@v1.0.0-rc.2
 ```
 
 Keep the version in the command, because Go does not pick a release candidate by itself.
@@ -89,7 +89,7 @@ To use a fake key and see `decoy_key_used`, follow [the walkthrough](../../docs/
 
 - Call `Use` with the adapter before your sign-in, and after middleware that must see every request, such as access logs. [Middleware order](../../docs/frameworks.md#middleware-order) explains why.
 - The adapter copies the method, path and headers of every request, because Fiber reuses their memory. It reads the body only for a trap.
-- An ordinary request costs about 0.9 µs and 32 allocations extra. [Performance](../../docs/performance.md)
+- An ordinary request costs about 0.5 µs extra, and more with each header. [Performance](../../docs/performance.md)
 - Behind a proxy, set `Config.Identify`. Without it every visitor has the address of the proxy.
 
 [Utgard](../../README.md) · [MIT license](LICENSE)

@@ -52,8 +52,6 @@ Every decision needs an end, `Until`. Utgard ignores a decision without one.
 
 ## Undo a block
 
-*`Release` and `SetEnforcement` are new and come with the release after `v1.0.0-rc.1`.*
-
 Sooner or later you block a colleague. `Release` lets one client back in, and `SetEnforcement(ctx, false)` stops all blocking at once:
 
 ```go

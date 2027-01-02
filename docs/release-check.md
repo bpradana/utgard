@@ -1,8 +1,8 @@
-# Release check of v1.0.0-rc.1
+# Release check of v1.0.0-rc.2
 
 | | |
 |---|---|
-| Version | `v1.0.0-rc.1`. The core is commit `af9c803`, the other modules are `d9741a8`. |
+| Version | `v1.0.0-rc.2`. The modules in `experimental` are `v0.1.1`. |
 | Date | 2027-01-02 |
 | Machine | Apple M1 Pro, macOS, arm64 |
 | Tools | Go 1.27.5, golangci-lint 2.15.0, govulncheck 1.9.0 |
@@ -21,23 +21,25 @@ These results are about this version only. They say nothing about later ones, an
 | Replicas | Identical records, IDs and keys with one secret | Pass | ✅ |
 | Memory | 1,000,000 clients stay within the configured size | Pass | ✅ |
 | Dependencies | Only `golang.org/x/time`, no reachable issue | Only that. `govulncheck` finds no reachable issue in any module. | ✅ see note 2 |
-| Coverage | At least 85% in core, every failure rule has a test | 96.6% in the root package, 91% or more in the packages it uses | ✅ |
+| Coverage | At least 85% in core, every failure rule has a test | 96.9% in the root package, 91% or more in the packages it uses | ✅ |
 
-1. **Adapters.** Gin and Echo add 3 small allocations and about 80 ns. Fiber adds 32 allocations and about 0.9 µs, because the request must be copied. The owner accepted this on 2027-01-02.
+1. **Adapters.** Gin and Echo add 3 small allocations and about 80 ns. Fiber adds about 0.5 µs and 16 to 19 allocations to a request without headers, and more with each header, because the request must be copied. The owner accepted this on 2027-01-02.
 2. **Advisories that are not reachable.** Some modules depend on versions with known advisories in code that Utgard does not call: `golang.org/x` packages in the Fiber, Prometheus, Redis and Zerolog modules. OpenTelemetry and `fasthttp` were updated to versions without known advisories. The core has none.
 
 ## Fuzzing
 
+Four targets ran at a time, with 2 workers each.
+
 | Target | Runs in 60 seconds |
 |---|---|
-| Record IDs, `FuzzDecode` | 5,359,154 |
-| ID formats, `FuzzFormats` | 4,035,192 |
-| Decoy keys, `FuzzDecode` | 6,369,362 |
-| Routes, `FuzzMatch` | 6,742,105 |
-| Learned profiles, `FuzzProfile` | 765,919 |
-| Arcade tokens, `FuzzToken` | 1,777,969 |
-| Arcade moves, `FuzzMoves` | 1,398,122 |
-| Scenario files, `FuzzLoadScenario` | 26,867 with `-fuzzminimizetime=5x` |
+| Record IDs, `FuzzDecode` | 4,605,412 |
+| ID formats, `FuzzFormats` | 3,396,534 |
+| Decoy keys, `FuzzDecode` | 5,212,701 |
+| Routes, `FuzzMatch` | 6,448,842 |
+| Learned profiles, `FuzzProfile` | 450,651 |
+| Arcade tokens, `FuzzToken` | 1,640,004 |
+| Arcade moves, `FuzzMoves` | 11,197 |
+| Scenario files, `FuzzLoadScenario` | 5,516 with `-fuzzminimizetime=5x` |
 
 ## Tests for the failure rules
 
@@ -52,13 +54,12 @@ These results are about this version only. They say nothing about later ones, an
 | A failing `Identify` or a missing client is never blocked | `TestPanicInIdentifyDoesNotBlock`, `TestUnidentifiedClientsAreNeverBlocked` |
 | A failing trap gives the normal 404 | `TestTrapFailures` |
 
-## Release rehearsal
+## The published modules
 
-In a scratch clone with local tags, all 14 nested modules built against a tagged core after the steps of `mise run pin`, and `go install` of the command reported `v1.0.0-rc.1`.
+After a release, `mise run try-published` builds the examples of all 14 READMEs in empty directories.
 
 ## Not verified
 
-- Before the release, the GitHub workflows had only been checked for syntax. All 15 release workflows then succeeded.
 - The Redis store was tested with `miniredis`, not with a real Redis server.
 - Nothing here shows how a real attack tool reacts. The scripted client proves designed behavior only.
 - Before v1.0, the project still needs an outside security review and at least 30 days of observe-only use on a real service.

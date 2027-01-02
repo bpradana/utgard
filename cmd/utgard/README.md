@@ -9,7 +9,7 @@ This command prepares a configuration file. It is a helper on your own machine a
 With Go 1.26 or later:
 
 ```sh
-go install github.com/bpradana/utgard/cmd/utgard@v1.0.0-rc.1
+go install github.com/bpradana/utgard/cmd/utgard@v1.0.0-rc.2
 utgard --version
 ```
 

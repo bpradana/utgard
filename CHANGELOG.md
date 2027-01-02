@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.0-rc.2
 
 - **Undo a block.** `Engine.Release` lets one client back in, and `Engine.SetEnforcement` stops or restarts all blocking. Both reach every replica through the shared store.
 - **`key_shared_across_clients` is no longer critical,** and its alert is High. Every visitor sees the same key on a record, so two clients with one key can be strangers. `decoy_key_used` stays critical.

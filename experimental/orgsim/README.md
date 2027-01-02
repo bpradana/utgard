@@ -20,7 +20,7 @@ You need Go 1.26 or later.
 ```sh
 mkdir company-demo && cd company-demo
 go mod init example.com/demo
-go get github.com/bpradana/utgard/experimental/orgsim@v0.1.0
+go get github.com/bpradana/utgard/experimental/orgsim@v0.1.1
 ```
 
 Save this as `main.go`:

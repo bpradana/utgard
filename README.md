@@ -84,7 +84,7 @@ Would you rather play the attacker yourself? The [getting started guide](docs/ge
 ## Add it to your service
 
 ```sh
-go get github.com/bpradana/utgard@v1.0.0-rc.1
+go get github.com/bpradana/utgard@v1.0.0-rc.2
 ```
 
 Choose paths that your service does not use, and wrap your handler:

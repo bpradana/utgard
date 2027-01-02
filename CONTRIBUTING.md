@@ -60,7 +60,7 @@ Every module has its own tag, and the core comes first. The [release workflow](.
 1. Run `mise run check --quality`. Put the new version in all install commands of the docs, and remove the notes "new after …". Move the notes in [CHANGELOG.md](CHANGELOG.md) under a heading with the exact version, such as `## v1.0.0`.
 2. Tag the core, such as `v1.0.0`, and push the tag. Wait until `go list -m github.com/bpradana/utgard@v1.0.0` finds it.
 3. Run `mise run pin v1.0.0`. It removes the `replace` lines and requires the published core. Commit this.
-4. Tag that commit once for each module and push the tags one at a time: `adapters/gin/v1.0.0`, `integrations/redis/v1.0.0`, `cmd/utgard/v1.0.0` and so on. Modules in `experimental` stay at v0, such as `experimental/orgsim/v0.1.0`.
+4. Tag that commit once for each module and push the tags one at a time: `adapters/gin/v1.0.0`, `integrations/redis/v1.0.0`, `cmd/utgard/v1.0.0` and so on. Modules in `experimental` stay at v0, such as `experimental/orgsim/v0.1.1`.
 5. Revert the commit of step 3, so that development uses the core in the checkout again.
 6. Run `mise run try-published`. It builds the examples of all READMEs in empty directories, with the published modules, exactly as a reader does.
 

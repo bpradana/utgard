@@ -116,8 +116,8 @@ Why things are the way they are. "The brief" is the original plan for v1.
 - **Workspace.** `mise run workspace` adds every module. The other tasks use `GOWORK=off`, so a missing requirement in a
   `go.mod` fails.
 - **Overhead of the adapters.** The limit of 0 added allocations for a real request without credentials holds for core and chi.
-  Gin and Echo add 3 small allocations and about 80 ns, because they have no `http.Handler` chain. Fiber adds 32 allocations
-  and about 0.9 µs, because the request must be copied into an `http.Request`.
+  Gin and Echo add 3 small allocations and about 80 ns, because they have no `http.Handler` chain. Fiber adds 16 allocations or more
+  and about 0.5 to 1 µs, because the request must be copied into an `http.Request`.
 
 ## arcade
 

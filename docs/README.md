@@ -56,7 +56,7 @@ New here? Read the first two pages in order. They take about ten minutes.
 
 - [Contributing and releasing](../CONTRIBUTING.md)
 - [Design decisions](decisions.md)
-- [Release check of v1.0.0-rc.1](release-check.md)
+- [Release check of v1.0.0-rc.2](release-check.md)
 - [Approved v1 API](api-v1.md)
 
 </details>

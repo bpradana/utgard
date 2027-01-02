@@ -7,7 +7,7 @@ Write decoy events to your Zap logger.
 You need Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/zap@v1.0.0-rc.1
+go get github.com/bpradana/utgard/integrations/zap@v1.0.0-rc.2
 ```
 
 Keep the version in the command, because Go does not pick a release candidate by itself.

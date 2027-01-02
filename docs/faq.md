@@ -33,7 +33,7 @@ No. Utgard runs inside your app. Redis is useful when several replicas should co
 Not by default, because it only watches. If you turn on [blocking](blocking.md), yes: for example, when several people share one address. You can [undo a block](blocking.md#undo-a-block).
 
 **Can I stop blocking without a deployment?**
-Yes, with `engine.SetEnforcement(ctx, false)`. It is part of the release after `v1.0.0-rc.1`.
+Yes, with `engine.SetEnforcement(ctx, false)`. With Redis, one call reaches every replica.
 
 **Does it read request bodies?**
 No. Only an optional [trap](../experimental/arcade/README.md) reads them, on its own paths.
@@ -62,7 +62,7 @@ Visitors see new names and keys, and active blocks are forgotten. [The full list
 ## Problems
 
 **An example does not compile.**
-Name the version: `go get github.com/bpradana/utgard@v1.0.0-rc.1`. Go does not pick a release candidate by itself. All Utgard modules in your `go.mod` must come from the same release. [Modules and versions](configuration.md#modules-and-versions)
+Name the version: `go get github.com/bpradana/utgard@v1.0.0-rc.2`. Go does not pick a release candidate by itself. All Utgard modules in your `go.mod` must come from the same release. [Modules and versions](configuration.md#modules-and-versions)
 
 **My decoy returns my app's own 404.**
 Utgard did not see the request or does not own the path. Check that the middleware wraps the whole app, that the path is in `engine.Routes()`, and that there is no slash at the end. `/api/admin/users/` belongs to your app, unless the decoy is a `Tree`.

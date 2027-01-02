@@ -11,7 +11,7 @@ Time and heap allocations that Utgard adds to a request for a real route:
 | `net/http` and Chi, no credentials | about 40 ns | 0 |
 | `net/http`, with a token or an API key | about 0.2 µs | 1 to 2 (16 to 32 bytes) |
 | Gin and Echo, no credentials | about 80 ns | 3 |
-| Fiber, no credentials | about 0.9 µs | 32, because the request must be copied |
+| Fiber, no headers | about 0.5 µs, and more with each header | 16 to 19, and more with each header, because the request must be copied |
 
 ## What a decoy costs
 
@@ -37,4 +37,4 @@ cd utgard
 GOWORK=off go test -run '^$' -bench 'RealRequest|Decoy' -benchmem .
 ```
 
-Measured on an Apple M1 Pro with Go 1.27.5: `net/http` and the decoys on 2027-01-02 after commit `8121e1d`, Chi, Gin, Echo and Fiber for `v1.0.0-rc.1`. The adapters have no benchmark in the repository yet. Compare only numbers from the same machine.
+Measured on an Apple M1 Pro with Go 1.27.5: `v1.0.0-rc.2` on 2027-01-02. The adapters were measured with temporary benchmarks that are not in the repository. Compare only numbers from the same machine.
