@@ -286,6 +286,15 @@ func TestSessionsNeedNoServerState(t *testing.T) {
 	}
 }
 
+// otherStart changes the first character. It is random, so a fixed replacement would sometimes change nothing.
+func otherStart(session string) string {
+	if session[0] == 'A' {
+		return "B" + session[1:]
+	}
+
+	return "A" + session[1:]
+}
+
 func TestInvalidRequests(t *testing.T) {
 	t.Parallel()
 
@@ -297,7 +306,7 @@ func TestInvalidRequests(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		"changed session": {http.MethodPost, movesPath, body("A"+session[1:], `"drop"`), http.StatusBadRequest},
+		"changed session": {http.MethodPost, movesPath, body(otherStart(session), `"drop"`), http.StatusBadRequest},
 		"no session":      {http.MethodPost, movesPath, body("", `"drop"`), http.StatusBadRequest},
 		"unknown move":    {http.MethodPost, movesPath, body(session, `"win"`), http.StatusBadRequest},
 		"no moves":        {http.MethodPost, movesPath, body(session, ""), http.StatusBadRequest},
