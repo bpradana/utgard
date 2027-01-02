@@ -44,17 +44,25 @@ Run `mise run check --quality` before submitting. [CI](.github/workflows/ci.yml)
 
 ## Writing docs
 
-People read these pages when they are busy, or worried. Lead with what the reader wants to do, use short sentences and show real output. CI compiles every Go example that starts with `package`. Run the commands yourself before you write down their results.
+People read these pages when they are busy, or worried. Lead with what the reader wants to do, use short sentences and show real output. CI compiles every Go example that starts with `package`, and `go test .` at the root checks that:
+
+- relative links and their headings exist,
+- JSON examples are valid. Mark shortened output as `text` instead,
+- every install command names the same released version,
+- `docs/getting-started.md` shows exactly the program in `examples/tutorial`.
+
+Run the commands yourself before you write down their results. Say what Utgard *does*, and avoid words such as "always", "guaranteed" and "undetectable".
 
 ## Release order
 
 Every module has its own tag, and the core comes first. The [release workflow](.github/workflows/release.yml) starts when a tag arrives.
 
-1. Run `mise run check --quality`. Move the notes in [CHANGELOG.md](CHANGELOG.md) under a heading with the exact version, such as `## v1.0.0`.
+1. Run `mise run check --quality`. Put the new version in all install commands of the docs, and remove the notes "new after …". Move the notes in [CHANGELOG.md](CHANGELOG.md) under a heading with the exact version, such as `## v1.0.0`.
 2. Tag the core, such as `v1.0.0`, and push the tag. Wait until `go list -m github.com/bpradana/utgard@v1.0.0` finds it.
 3. Run `mise run pin v1.0.0`. It removes the `replace` lines and requires the published core. Commit this.
 4. Tag that commit once for each module and push the tags one at a time: `adapters/gin/v1.0.0`, `integrations/redis/v1.0.0`, `cmd/utgard/v1.0.0` and so on. Modules in `experimental` stay at v0, such as `experimental/orgsim/v0.1.0`.
 5. Revert the commit of step 3, so that development uses the core in the checkout again.
+6. Run `mise run try-published`. It builds the examples of all READMEs in empty directories, with the published modules, exactly as a reader does.
 
 The workflow refuses a module that still has a `replace` line. To try again, select **Actions → Release → Run workflow** with the existing tag. It never changes a published release.
 

@@ -47,7 +47,7 @@ The profile can rename `page` and `page_size`, and sets the text of every error.
 | Field | What it bounds | Default |
 |---|---|---|
 | `Clients` | Clients to remember. The one not seen for the longest time is forgotten first. | 65,536 |
-| `Events` | Events that wait for the observer. Critical events have a second queue of this size. | 1,024 |
+| `Events` | Waiting events in each queue. There is one queue for detection and one for the observer, and critical events have their own lane of this size in both. | 1,024 |
 
 ## Engine
 
@@ -57,6 +57,8 @@ The profile can rename `page` and `page_size`, and sets the text of every error.
 | `Routes()` | list every path that Utgard owns |
 | `Warnings()` | find settings that make decoys weaker. Log them at startup. |
 | `Stats()` | read dropped events, and whether the shared store fails |
+| `Release(ctx, client)` | [let one client back in](blocking.md#undo-a-block). New after `v1.0.0-rc.1`. |
+| `SetEnforcement(ctx, enabled)` | turn all blocking off or on. New after `v1.0.0-rc.1`. |
 | `Close(ctx)` | deliver waiting events at shutdown |
 
 ## Fixed values
@@ -65,7 +67,24 @@ These have no setting:
 
 | | |
 |---|---|
-| A key is valid for | its 30-day window and the one after it |
+| A key opens its decoy for | its 30-day window and the one after it, so 30 to 60 days |
+| A key is remembered for | 60 days after its last use |
 | A client is remembered for | 72 hours |
 | `exploration` needs | 3 different records |
 | `burst` needs | 10 decoy requests in 10 seconds |
+
+## Modules and versions
+
+Install only what you use, and name the version.
+
+| Module | Needs Go | Version |
+|---|---|---|
+| `github.com/bpradana/utgard`, with `alerts` | 1.25 | `v1.0.0-rc.1` |
+| `…/adapters/` `chi`, `echo`, `fiberv2`, `fiberv3`, `gin` | 1.26 | `v1.0.0-rc.1` |
+| `…/integrations/` `otel`, `prometheus`, `redis`, `telegram`, `zap`, `zerolog` | 1.26 | `v1.0.0-rc.1` |
+| `…/cmd/utgard` | 1.26 | `v1.0.0-rc.1` |
+| `…/experimental/` `arcade`, `orgsim` | 1.26 | `v0.1.0` |
+
+"Needs Go" is the oldest version that works. We develop and test with Go 1.27. Use modules from the same release together.
+
+Name the version in `go get`, because Go does not pick a release candidate by itself.

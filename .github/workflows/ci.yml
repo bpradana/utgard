@@ -15,9 +15,9 @@ jobs:
             [[ -f "$module/go.mod" ]] || continue
             test -s "$module/LICENSE"
             test -s "$module/README.md"
-            case "$module" in cmd/*|experimental/*) continue ;; esac
+            case "$module" in cmd/*) continue ;; esac
             example="$RUNNER_TEMP/example.go"
-            awk '/^```go$/ { code=1; next } /^```$/ { code=0 } code' "$module/README.md" > "$example"
+            awk '/^```go$/ { getline; if ($0 ~ /^package /) code=1 } /^```$/ { code=0 } code' "$module/README.md" > "$example"
             (cd "$module" && GOWORK=off go vet "$example")
           done
       - name: Compile the examples in the README and the guides

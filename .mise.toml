@@ -159,3 +159,24 @@ for module in cmd/utgard experimental/*/ adapters/*/ $(dirname integrations/*/go
   (cd "$module" && go mod edit -dropreplace=github.com/bpradana/utgard -require="github.com/bpradana/utgard@{{ usage.version }}" && go mod tidy)
 done
 '''
+
+[tasks.try-published]
+description = "Build the README examples in empty directories with the published modules"
+run = '''
+set -eu
+export GOWORK=off
+root=$(pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+for readme in README.md adapters/*/README.md integrations/*/README.md experimental/*/README.md; do
+  target="$scratch/$(dirname "$readme")/example"
+  mkdir -p "$target"
+  awk '/^```go$/ { getline; if ($0 ~ /^package /) code = 1 } /^```$/ { code = 0 } code' "$root/$readme" > "$target/main.go"
+  cd "$target"
+  go mod init example.com/demo 2>/dev/null
+  go get $(grep -hoE 'github.com/bpradana/utgard[a-z0-9/]*@v[^ `]+' "$root/$readme" | grep -v /cmd/ | sort -u) 2>/dev/null
+  go mod tidy 2>/dev/null
+  go vet . && echo "ok $readme"
+  cd "$root"
+done
+'''

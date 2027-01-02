@@ -682,3 +682,42 @@ func BenchmarkRealRequest(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkDecoy measures the fictional answers without a network.
+func BenchmarkDecoy(b *testing.B) {
+	engine, err := utgard.New(config())
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	handler := engine.Middleware(http.NotFoundHandler())
+	id := firstID(b, handler)
+
+	for name, path := range map[string]string{
+		"list":   settingsPath,
+		"record": settingsPath + "/" + id,
+	} {
+		b.Run(name, func(b *testing.B) {
+			request := httptest.NewRequestWithContext(b.Context(), http.MethodGet, path, nil)
+
+			b.ReportAllocs()
+
+			for b.Loop() {
+				handler.ServeHTTP(httptest.NewRecorder(), request)
+			}
+		})
+	}
+}
+
+func firstID(b *testing.B, handler http.Handler) string {
+	b.Helper()
+
+	var found page
+
+	err := json.Unmarshal(do(handler, http.MethodGet, settingsPath, nil).Body.Bytes(), &found)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	return fmt.Sprint(found.Data[0]["id"])
+}

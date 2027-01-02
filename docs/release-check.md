@@ -1,6 +1,13 @@
-# Release check
+# Release check of v1.0.0-rc.1
 
-Results for `v1.0.0-rc.1`, measured on 2027-01-02 on an Apple M1 Pro with Go 1.27.5. Every required check passes. Two limits need a note, below.
+| | |
+|---|---|
+| Version | `v1.0.0-rc.1`. The core is commit `af9c803`, the other modules are `d9741a8`. |
+| Date | 2027-01-02 |
+| Machine | Apple M1 Pro, macOS, arm64 |
+| Tools | Go 1.27.5, golangci-lint 2.15.0, govulncheck 1.9.0 |
+
+These results are about this version only. They say nothing about later ones, and an advisory can appear after the scan. Every required check passes. Two limits need a note, below.
 
 | Area | Required | Measured | Result |
 |---|---|---|---|
@@ -9,7 +16,7 @@ Results for `v1.0.0-rc.1`, measured on 2027-01-02 on an Apple M1 Pro with Go 1.2
 | Fault tests | The real handler runs exactly once for every unowned path | Pass with panics, slow observers and a broken store | ✅ |
 | Race tests | `go test -race` passes in every module | 15 of 15 modules pass | ✅ |
 | Fuzzing | 60 seconds each, no failures | See below | ✅ |
-| UUID check | The v0.2.0 seed recovery finds 0 matches in 100,000 IDs | 0 matches. The same method finds all 1,000 old IDs. | ✅ |
+| UUID check | Seed recovery finds 0 matches in 100,000 IDs | 0 matches. The same method finds all 1,000 IDs of a deliberately weak generator. | ✅ |
 | Shared strings | 100 secrets share only strings of the profile or field names | No text value is shared by any two secrets | ✅ |
 | Replicas | Identical records, IDs and keys with one secret | Pass | ✅ |
 | Memory | 1,000,000 clients stay within the configured size | Pass | ✅ |
@@ -51,7 +58,7 @@ In a scratch clone with local tags, all 14 nested modules built against a tagged
 
 ## Not verified
 
-- The GitHub workflows have never run in their new form. Only their syntax and the shell steps for tags and notes were checked.
+- Before the release, the GitHub workflows had only been checked for syntax. All 15 release workflows then succeeded.
 - The Redis store was tested with `miniredis`, not with a real Redis server.
 - Nothing here shows how a real attack tool reacts. The scripted client proves designed behavior only.
 - Before v1.0, the project still needs an outside security review and at least 30 days of observe-only use on a real service.

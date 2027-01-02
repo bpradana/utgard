@@ -4,11 +4,13 @@ Send Utgard alerts to a Telegram chat.
 
 ## Install
 
-Use Go 1.26 or later.
+You need Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/telegram
+go get github.com/bpradana/utgard/integrations/telegram@v1.0.0-rc.1
 ```
+
+Keep the version in the command, because Go does not pick a release candidate by itself.
 
 ## Example
 
@@ -49,6 +51,13 @@ Request: GET on decoy 2 (services), status 200
 Key from: decoy 1, record 3
 ```
 
-Telegram receives the client reference, by default an IP address. It never receives a key, a request path or a body. `telegram.Format` shows a message without sending it. Load the token from your secret store and never log the `Config`.
+**What leaves your service:** Telegram receives the client reference, by default an IP address. It never receives a key, a request path or a body. This can be personal data.
+
+- **Credentials.** Load the bot token from your secret store, and never log the `Config`.
+- **Look before you send.** `telegram.Format(alert)` returns the text without sending it.
+- **Send a real one.** Call `client.Send` once with an `alerts.Alert` of your own. It returns an error when Telegram refuses it.
+- **A missing message** is often a cooldown or a rate limit. [Where did my alert go?](../../docs/alerts.md#where-did-my-alert-go)
+
+`Config` has one `Observer`. To use this together with other integrations, [combine them](../../docs/alerts.md#several-destinations).
 
 [Utgard](../../README.md) · [MIT license](LICENSE)

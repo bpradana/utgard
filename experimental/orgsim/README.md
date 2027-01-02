@@ -1,29 +1,112 @@
 # orgsim
 
-`orgsim` is an optional record source for [Utgard](../../README.md). It simulates one fictional company with staff, projects, orders, invoices, builds and messages. Records refer to each other and agree on names, totals and dates.
+The built-in records are enough for a tripwire. But a visitor who stays will follow the links: who placed this order, who owns that customer, who is their manager? `orgsim` invents **a whole company** that has answers.
+
+It is an optional record source for [Utgard](../../README.md). It simulates staff, projects, orders, invoices, builds and messages. Records refer to each other and agree on names, totals and dates.
 
 **Experimental.** This module stays at v0. Any release can change or remove it. Utgard works without it.
 
-```go
-company, err := orgsim.New(orgsim.Config{
-	Secret:       secret,
-	Organization: orgsim.Organization{Profile: "commerce", Employees: 90},
-})
-if err != nil {
-	log.Fatal(err)
-}
+| | Built-in source | orgsim |
+|---|---|---|
+| Record kinds | 4 | 90 |
+| Setup | none | an industry and a size, or your own file |
+| Good for | tripwires | visitors who look around for longer |
+| Stability | part of v1 | experimental |
 
-engine, err := utgard.New(utgard.Config{
-	Secret: secret,
-	Source: company,
-	Decoys: []utgard.Decoy{
-		{Path: "/api/internal/employees", Kind: "employee", ID: 1},
-		{Path: "/api/internal/invoices", Kind: "invoice", ID: 2},
-	},
-})
+## Try it
+
+You need Go 1.26 or later.
+
+```sh
+mkdir company-demo && cd company-demo
+go mod init example.com/demo
+go get github.com/bpradana/utgard/experimental/orgsim@v0.1.0
 ```
 
-[example_test.go](example_test.go) is a complete program.
+Save this as `main.go`:
+
+```go
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/bpradana/utgard"
+	"github.com/bpradana/utgard/experimental/orgsim"
+)
+
+func main() {
+	secret, err := hex.DecodeString(os.Getenv("UTGARD_SECRET"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	company, err := orgsim.New(orgsim.Config{
+		Secret:       secret,
+		Reference:    time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC), // The day you deploy.
+		Organization: orgsim.Organization{Profile: "commerce", Employees: 90},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	engine, err := utgard.New(utgard.Config{
+		Secret: secret,
+		Source: company,
+		Decoys: []utgard.Decoy{
+			{Path: "/api/internal/orders", Kind: "order", ID: 1},
+			{Path: "/api/internal/customers", Kind: "customer", ID: 2},
+			{Path: "/api/internal/employees", Kind: "employee", ID: 3},
+		},
+		Observer: utgard.ObserverFunc(func(_ context.Context, event utgard.Event) {
+			if event.Signal != "" {
+				log.Printf("%s from %s", event.Signal, event.Client)
+			}
+		}),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app := http.NotFoundHandler() // Your application.
+	log.Fatal(http.ListenAndServe("127.0.0.1:8081", engine.Middleware(app)))
+}
+```
+
+```sh
+go mod tidy
+UTGARD_SECRET="$(openssl rand -hex 32)" go run .
+```
+
+Now follow one order through the company. The answers are shortened, and your company has other names:
+
+```text
+GET /api/internal/orders?page_size=1
+  {"id":"9b62304e-…","customer_id":"bd24bc6e-…","status":"cancelled","shipping":"express", …}
+
+GET /api/internal/customers/bd24bc6e-…
+  {"id":"bd24bc6e-…","employee_id":"7d8dd5f7-…","owner":"Ethan Swift","status":"customer", …}
+
+GET /api/internal/employees/7d8dd5f7-…
+  {"id":"7d8dd5f7-…","display_name":"Ethan Swift","job_title":"Director of Engineering", …}
+```
+
+An ID leads somewhere only if you also have a decoy for that kind.
+
+## Industries
+
+| `Profile` | Employees by default | Teams |
+|---|---|---|
+| `enterprise` (default) | 480 | Operations, Procurement, Systems, Payroll |
+| `platform` | 144 | Runtime, Reliability, Delivery, Data |
+| `commerce` | 288 | Storefront, Merchandising, Returns, Payments |
+| `logistics` | 720 | Dispatch, Fleet, Customs, Warehousing |
+| `financial-services` | 360 | Treasury, Settlements, Compliance, Risk |
 
 ## Before you use it
 
@@ -34,7 +117,15 @@ engine, err := utgard.New(utgard.Config{
 
 ## Record kinds
 
-There are 90 built-in kinds from 32 scenarios. `Kinds()` lists them. Common ones are `employee`, `customer`, `order`, `invoice`, `project`, `build`, `document` and `support_tickets`.
+There are 90 built-in kinds from 32 scenarios. Start with one of these, or print them all with `company.Kinds()`:
+
+| Area | Kinds |
+|---|---|
+| People | `employee`, `department`, `organizations_teams`, `hr_reviews`, `hr_benefits` |
+| Sales | `customer`, `order`, `invoice`, `crm_leads`, `crm_opportunities`, `marketplace_products` |
+| Engineering | `project`, `projects_issues`, `service`, `build`, `deployments_rollouts`, `infrastructure_instances`, `observability_alerts` |
+| Messages and files | `messaging_conversations`, `email_threads`, `document`, `knowledge_articles`, `exports_files` |
+| Support and logistics | `support_tickets`, `shipment`, `parcel`, `warehouses_warehouses`, `inventory_stocks` |
 
 Collections are finite. `Employees` and `Business` set their sizes:
 

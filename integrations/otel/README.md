@@ -4,11 +4,13 @@ Count decoy requests and detections with your meter provider.
 
 ## Install
 
-Use Go 1.26 or later.
+You need Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/otel
+go get github.com/bpradana/utgard/integrations/otel@v1.0.0-rc.1
 ```
+
+Keep the version in the command, because Go does not pick a release candidate by itself.
 
 ## Example
 
@@ -45,6 +47,13 @@ func NewEngine(cfg utgard.Config, provider metric.MeterProvider) (*utgard.Engine
 | `utgard.dropped_events` | | Events that never reached the observer |
 | `utgard.store.degraded` | | 1 while the shared store fails |
 
-A nil provider uses the global one. There are no spans: events are delivered after the request, so they have no trace to join.
+The first three are counters, and the last one is a gauge.
+
+- A nil provider uses the global one.
+- **Metrics only.** There are no spans. Events are delivered after the request, so they have no trace to join.
+- Your code owns the provider. At shutdown, close the engine first and then call the provider's `Shutdown`, so the last counts are exported.
+- To check that it works, visit a decoy and look for `utgard.requests` in your collector.
+
+`Config` has one `Observer`. To use this together with other integrations, [combine them](../../docs/alerts.md#several-destinations).
 
 [Utgard](../../README.md) · [MIT license](LICENSE)
