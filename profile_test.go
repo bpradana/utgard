@@ -176,7 +176,7 @@ func TestTree(t *testing.T) {
 			t.Errorf("unknown child: %d %s", unknown.Code, unknown.Body)
 		}
 
-		if events := log.all(); len(events) != 2 || events[0].Decoy != usersID || events[0].Status != http.StatusNotFound {
+		if events := log.with(""); len(events) != 2 || events[0].Decoy != usersID || events[0].Status != http.StatusNotFound {
 			t.Errorf("unexpected events %+v", events)
 		}
 

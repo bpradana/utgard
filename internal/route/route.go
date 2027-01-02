@@ -14,10 +14,11 @@ var (
 	errOverlap = errors.New("paths overlap")
 )
 
-// Collection is one owned path. A tree also owns every path below it.
+// Collection is one owned path. A tree also owns every path below it. A leaf has no records.
 type Collection struct {
 	Path string
 	Tree bool
+	Leaf bool
 }
 
 // Match describes an owned path. Item is true for a record, and ID is then the last segment. Unknown is true for any
@@ -32,6 +33,7 @@ type Match struct {
 // Table owns each collection path, the record IDs one segment below it, and everything inside a tree.
 type Table struct {
 	exact map[string]int
+	leaf  map[string]bool
 	trees []tree
 	isID  func(string) bool
 }
@@ -44,22 +46,12 @@ type tree struct {
 // New returns a table whose matches refer to positions in collections. Only segments that satisfy isID are records, so
 // other paths below an exact collection stay with the host.
 func New(collections []Collection, isID func(string) bool) (*Table, error) {
-	table := &Table{exact: make(map[string]int, len(collections)), trees: nil, isID: isID}
+	table := &Table{exact: make(map[string]int, len(collections)), leaf: map[string]bool{}, trees: nil, isID: isID}
 
 	for index, collection := range collections {
-		if !valid(collection.Path) {
-			return nil, fmt.Errorf("%q: %w", collection.Path, errPath)
-		}
-
-		_, duplicate := table.exact[collection.Path]
-		if duplicate {
-			return nil, fmt.Errorf("%q: %w", collection.Path, errOverlap)
-		}
-
-		table.exact[collection.Path] = index
-
-		if collection.Tree {
-			table.trees = append(table.trees, tree{prefix: collection.Path + "/", index: index})
+		err := table.add(collection, index)
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -87,15 +79,40 @@ func (t *Table) Match(requestPath string) (Match, bool) {
 	return Match{}, false
 }
 
+func (t *Table) add(collection Collection, index int) error {
+	if !valid(collection.Path) {
+		return fmt.Errorf("%q: %w", collection.Path, errPath)
+	}
+
+	_, duplicate := t.exact[collection.Path]
+	if duplicate {
+		return fmt.Errorf("%q: %w", collection.Path, errOverlap)
+	}
+
+	t.exact[collection.Path] = index
+	t.leaf[collection.Path] = collection.Leaf
+
+	if collection.Tree {
+		t.trees = append(t.trees, tree{prefix: collection.Path + "/", index: index})
+	}
+
+	return nil
+}
+
 func (t *Table) matchItem(requestPath string) (Match, bool) {
 	slash := strings.LastIndexByte(requestPath, '/')
 	if slash < 0 || !t.isID(requestPath[slash+1:]) {
 		return Match{}, false
 	}
 
-	index, ok := t.exact[requestPath[:slash]]
+	collection := requestPath[:slash]
 
-	return Match{Index: index, Item: ok, ID: requestPath[slash+1:]}, ok
+	index, ok := t.exact[collection]
+	if !ok || t.leaf[collection] {
+		return Match{}, false
+	}
+
+	return Match{Index: index, Item: true, ID: requestPath[slash+1:]}, true
 }
 
 // checkNesting rejects a collection that is also a record of another collection or lies inside a tree.

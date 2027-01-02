@@ -1,8 +1,7 @@
 # Proposed v1 public API
 
-Status: approved by the owner on 2027-01-02. M2 changed `ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`; see
-`docs/decisions.md`. Comments mark the milestone that adds a part. Parts
-without a mark exist now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
+Status: approved by the owner on 2027-01-02. The owner also approved the M2 changes to
+`ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`. M3 added `Event.Operation`. Everything below exists now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
 
 ```go
 package utgard
@@ -15,10 +14,10 @@ type Config struct {
 	Source          Source // Nil: builtin.
 	Observer        Observer
 	Identify        func(*http.Request) string            // Nil: peer IPv4 address or IPv6 /64.
-	Traps           []Trap                                // M3
-	Decide          func(context.Context, Event) Decision // M3. Nil: observe only.
+	Traps           []Trap
+	Decide          func(context.Context, Event) Decision // Nil: observe only. Needs Identify.
 	Limits          Limits
-	Store           Store                                 // M3. Nil: bounded memory.
+	Store           Store // Nil: bounded memory.
 }
 
 type Decoy struct {
@@ -100,6 +99,7 @@ type Event struct {
 	Status   int // 0 when the request went to the real handler.
 	Client   string
 	Key      KeyOrigin
+	Operation string // Shared by clients that used the same decoy key.
 }
 
 type KeyOrigin struct {
@@ -112,13 +112,13 @@ type Signal string
 
 const (
 	SignalDecoyKeyUsed  Signal = "decoy_key_used"
-	SignalFirstTouch    Signal = "first_touch"               // M3
-	SignalExploration   Signal = "exploration"               // M3
-	SignalNonsenseProbe Signal = "nonsense_probe"            // M3
-	SignalBurst         Signal = "burst"                     // M3
-	SignalKeyShared     Signal = "key_shared_across_clients" // M3
-	SignalTrapStarted   Signal = "trap_started"              // M3
-	SignalTrapWon       Signal = "trap_won"                  // M3
+	SignalFirstTouch    Signal = "first_touch"
+	SignalExploration   Signal = "exploration"
+	SignalNonsenseProbe Signal = "nonsense_probe"
+	SignalBurst         Signal = "burst"
+	SignalKeyShared     Signal = "key_shared_across_clients"
+	SignalTrapStarted   Signal = "trap_started"
+	SignalTrapWon       Signal = "trap_won"
 )
 
 type Observer interface {
@@ -129,13 +129,13 @@ type ObserverFunc func(context.Context, Event)
 
 func (f ObserverFunc) Observe(ctx context.Context, event Event) { f(ctx, event) }
 
-// Decision enforces an action for one client. Throttle and Block need Until and a trusted Identify. (M3)
+// Decision enforces an action for one client. Throttle and Block need Until and a trusted Identify.
 type Decision struct {
 	Action Action
 	Until  time.Time
 }
 
-type Action uint8 // M3
+type Action uint8
 
 const (
 	Observe Action = iota
@@ -145,11 +145,11 @@ const (
 
 // Limits bounds memory. Zero values use the defaults.
 type Limits struct {
-	Clients int // M3. Tracked clients. Default 65,536.
+	Clients int  // Tracked clients. Default 65,536.
 	Events  int // Queued events. Default 1,024, plus a reserved lane for critical events.
 }
 
-// Store shares tracking and decisions between replicas. Redis implements it. (M3)
+// Store shares tracking and decisions between replicas. Redis implements it.
 type Store interface {
 	// Add puts member in a small set and returns the set's size and whether member is new.
 	Add(ctx context.Context, set, member string, ttl time.Duration) (size int, added bool, err error)
@@ -157,13 +157,13 @@ type Store interface {
 	Get(ctx context.Context, key string) (value string, found bool, err error)
 }
 
-// Trap owns extra paths and serves its own responses. (M3, used by M6)
+// Trap owns extra paths and serves its own responses.
 type Trap interface {
 	Paths() []string
 	Serve(w http.ResponseWriter, r *http.Request, trap TrapContext)
 }
 
-// TrapContext never exposes the engine secret. (M3)
+// TrapContext never exposes the engine secret.
 type TrapContext struct {
 	Client   string
 	Key      []byte                    // Derived for this trap only.
@@ -181,6 +181,6 @@ func (e *Engine) Close(ctx context.Context) error // Delivers the queued events.
 // Stats reports dropped events and whether the Store has failed over to local tracking.
 type Stats struct {
 	DroppedEvents uint64
-	Degraded      bool // M3
+	Degraded      bool
 }
 ```

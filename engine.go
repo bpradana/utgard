@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/bpradana/utgard/builtin"
@@ -29,22 +30,29 @@ type Engine struct {
 	profile  HostProfile
 	list     ListShape
 	errors   map[int]ErrorResponse
-	events   *queue // Nil without an observer.
+	detector *detector // Nil without an observer and Decide.
+	requests atomic.Uint64
+	trapOf   []ownedTrap // One per trap path, in the order of the route table after the decoys.
+	paths    []string
 	identify func(*http.Request) string
 	warnings []string
 }
 
 // response is complete before the first byte is written, so a failure can still become a 404.
 type response struct {
-	status  int
-	headers map[string]string
-	body    []byte
+	status   int
+	headers  map[string]string
+	body     []byte
+	record   string // See observation.
+	nonsense bool
 }
 
 // Stats counts what the engine could not do.
 type Stats struct {
 	// DroppedEvents is the number of events that never reached the observer.
 	DroppedEvents uint64
+	// Degraded is true while the Store fails and tracking is local.
+	Degraded bool
 }
 
 // visit is one request to an owned path.
@@ -76,27 +84,20 @@ func New(cfg Config) (*Engine, error) {
 		return nil, err
 	}
 
-	if cfg.Observer != nil {
-		engine.events = newQueue(cfg.Observer, cmp.Or(cfg.Limits.Events, defaultQueuedEvents))
+	if cfg.Observer != nil || cfg.Decide != nil {
+		engine.detector, err = newDetector(cfg)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return engine, nil
 }
 
-// Routes lists every owned path in order. {id} stands for a segment shaped like a record ID, and
-// {path...} for everything below a tree.
+// Routes lists every owned path in order. {id} stands for a segment shaped like a record ID, and {path...} for
+// everything below a tree.
 func (e *Engine) Routes() []string {
-	paths := make([]string, 0, 2*len(e.decoys))
-	for _, decoy := range e.decoys {
-		paths = append(paths, decoy.Path, decoy.Path+"/{id}")
-		if decoy.Tree {
-			paths = append(paths, decoy.Path+"/{path...}")
-		}
-	}
-
-	slices.Sort(paths)
-
-	return paths
+	return slices.Clone(e.paths)
 }
 
 // Warnings lists settings that weaken realism or detection.
@@ -106,29 +107,37 @@ func (e *Engine) Warnings() []string {
 
 // Stats returns counters since New.
 func (e *Engine) Stats() Stats {
-	if e.events == nil {
+	if e.detector == nil {
 		return Stats{}
 	}
 
-	return Stats{DroppedEvents: e.events.dropped.Load()}
+	return e.detector.stats()
 }
 
 // Close delivers the queued events and stops the observer. It returns an error when ctx ends first. Decoys keep
 // answering after Close, but their events are dropped.
 func (e *Engine) Close(ctx context.Context) error {
-	if e.events == nil {
+	if e.detector == nil {
 		return nil
 	}
 
-	return e.events.close(ctx)
+	return e.detector.close(ctx)
 }
 
-// Middleware serves decoys and passes every other request to next exactly once.
+// Middleware serves decoys and passes every other request to next exactly once, unless
+// a Decision refuses it.
 func (e *Engine) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		match, owned := e.match(r)
 		if owned {
 			e.serve(w, r, match)
+
+			return
+		}
+
+		refused := e.inspect(r)
+		if refused != 0 {
+			e.write(w, r, e.failure(refused))
 
 			return
 		}
@@ -151,11 +160,23 @@ func (e *Engine) prepare(cfg Config) error {
 	owned := make([]route.Collection, len(e.decoys))
 	for i, decoy := range e.decoys {
 		owned[i] = route.Collection{Path: decoy.Path, Tree: decoy.Tree}
+		e.paths = append(e.paths, decoy.Path, decoy.Path+"/{id}")
+
+		if decoy.Tree {
+			e.paths = append(e.paths, decoy.Path+"/{path...}")
+		}
 	}
+
+	owned, err = e.ownTraps(cfg, owned)
+	if err != nil {
+		return err
+	}
+
+	slices.Sort(e.paths)
 
 	e.routes, err = route.New(owned, e.ids.Shaped)
 	if err != nil {
-		return fmt.Errorf("decoy routes: %w", err)
+		return fmt.Errorf("decoy and trap routes: %w", err)
 	}
 
 	if e.identify == nil {
@@ -216,25 +237,49 @@ func (e *Engine) match(r *http.Request) (match route.Match, owned bool) { //noli
 		match, owned = e.routes.Match(r.URL.Path)
 	}
 
-	if owned {
-		return match, true
-	}
+	return match, owned
+}
+
+// inspect checks a request to a real route. It returns the status of a refused request, or 0. A panic refuses nothing.
+func (e *Engine) inspect(r *http.Request) (refused int) { //nolint:nonamedreturns // Set by recover.
+	defer func() {
+		if recover() != nil {
+			refused = 0
+		}
+	}()
+
+	refused = e.enforce(r)
 
 	key, found := e.findKey(r)
 	if found {
-		e.report(r, visit{key: key, hasKey: true}, 0)
+		e.report(r, visit{key: key, hasKey: true}, response{status: refused})
 	}
 
-	return route.Match{}, false
+	return refused
+}
+
+// enforce applies the active decision for the client. Without Decide it costs nothing.
+func (e *Engine) enforce(r *http.Request) int {
+	if e.detector == nil || e.detector.enforcer == nil {
+		return 0
+	}
+
+	return e.detector.enforcer.refusal(e.client(r))
 }
 
 func (e *Engine) serve(w http.ResponseWriter, r *http.Request, match route.Match) {
+	if match.Index >= len(e.decoys) {
+		e.serveTrap(w, r, e.trapOf[match.Index-len(e.decoys)])
+
+		return
+	}
+
 	current := visit{decoy: e.decoys[match.Index], match: match}
 	current.key, current.hasKey = e.findKey(r)
 	reply := e.respond(r, current)
 
 	e.write(w, r, reply)
-	e.report(r, current, reply.status)
+	e.report(r, current, reply)
 }
 
 // respond turns every failure, including a panic in the source, into the normal 404.
@@ -245,17 +290,20 @@ func (e *Engine) respond(r *http.Request, current visit) (reply response) { //no
 		}
 	}()
 
-	refused := current.refusal(r.Method, time.Now())
+	refused := cmp.Or(e.enforce(r), current.refusal(r.Method, time.Now()))
 	if refused != 0 {
-		return e.failure(refused)
+		reply = e.failure(refused)
+		reply.nonsense = current.match.Unknown
+
+		return reply
 	}
 
-	body, err := e.render(r, current)
-	if err != nil || body == nil {
+	reply, err := e.render(r, current)
+	if err != nil {
 		return e.failure(http.StatusNotFound)
 	}
 
-	return response{status: http.StatusOK, headers: nil, body: body}
+	return reply
 }
 
 // refusal returns the error status of a request that may not see records, or 0.
@@ -279,22 +327,26 @@ func (v visit) unlocked(now time.Time) bool {
 	return v.hasKey && v.key.Decoy == v.decoy.Requires && (v.key.Window == window || v.key.Window+1 == window)
 }
 
-// render returns a nil body when the record does not exist.
-func (e *Engine) render(r *http.Request, current visit) ([]byte, error) {
+func (e *Engine) render(r *http.Request, current visit) (response, error) {
 	kind := current.decoy.Kind
 
 	count, err := e.source.Count(kind)
 	if err != nil {
-		return nil, fmt.Errorf("count %s: %w", kind, err)
+		return response{}, fmt.Errorf("count %s: %w", kind, err)
 	}
 
 	if !current.match.Item {
-		return e.renderList(kind, count, e.list.parsePage(r.URL.Query()))
+		body, err := e.renderList(kind, count, e.list.parsePage(r.URL.Query()))
+
+		return response{status: http.StatusOK, body: body}, err
 	}
 
 	index, ok := e.ids.Decode(kind, current.match.ID, count)
 	if !ok {
-		return nil, nil
+		reply := e.failure(http.StatusNotFound)
+		reply.nonsense = true
+
+		return reply, nil
 	}
 
 	key := ""
@@ -302,7 +354,9 @@ func (e *Engine) render(r *http.Request, current visit) ([]byte, error) {
 		key = e.issue(current.decoy.ID, index)
 	}
 
-	return e.appendRecord(nil, kind, index, key)
+	body, err := e.appendRecord(nil, kind, index, key)
+
+	return response{status: http.StatusOK, body: body, record: fmt.Sprint(kind, " ", index)}, err
 }
 
 func (e *Engine) issue(decoy uint16, index uint64) string {
@@ -343,26 +397,35 @@ func (e *Engine) write(w http.ResponseWriter, r *http.Request, reply response) {
 	}
 }
 
-// report queues one event.
-func (e *Engine) report(r *http.Request, current visit, status int) {
-	if e.events == nil {
+// report queues what one request showed.
+func (e *Engine) report(r *http.Request, current visit, reply response) {
+	if e.detector == nil {
 		return
 	}
 
-	event := Event{
-		Time:   time.Now().UTC(),
-		Decoy:  current.decoy.ID,
-		Kind:   current.decoy.Kind,
-		Method: r.Method,
-		Status: status,
-		Client: e.client(r),
-	}
+	event := e.newEvent(r, "")
+	event.Decoy, event.Kind, event.Status = current.decoy.ID, current.decoy.Kind, reply.status
+
 	if current.hasKey {
-		event.Signal, event.Critical = SignalDecoyKeyUsed, true
-		event.Key = KeyOrigin{Decoy: current.key.Decoy, Window: current.key.Window, Record: current.key.Record}
+		event.Signal, event.Critical, event.Key = SignalDecoyKeyUsed, true, origin(current.key)
 	}
 
-	e.events.send(event)
+	e.send(observation{
+		event: event, touch: current.decoy.ID != 0, record: reply.record, nonsense: reply.nonsense,
+	})
+}
+
+func (e *Engine) newEvent(r *http.Request, signal Signal) Event {
+	return Event{Time: time.Now().UTC(), Signal: signal, Method: r.Method, Client: e.client(r)}
+}
+
+func (e *Engine) send(seen observation) {
+	if e.detector == nil {
+		return
+	}
+
+	seen.number = e.requests.Add(1)
+	e.detector.inbox.Send(seen, seen.event.Critical)
 }
 
 // client returns an empty reference when Identify panics, so the event is still sent.

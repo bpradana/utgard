@@ -1,6 +1,7 @@
 package utgard
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,7 +20,8 @@ var (
 	errSecret       = errors.New("secret must have at least 32 random bytes")
 	errNoDecoys     = errors.New("at least one decoy is required")
 	errDecoyID      = errors.New("decoy ID must be unique and not 0")
-	errRequires     = errors.New("required decoy must be another decoy that issues a key")
+	errRequires     = errors.New("no other decoy or trap issues the required key")
+	errIdentify     = errors.New("a Decide function requires an Identify function")
 	errLimits       = errors.New("limits must not be negative")
 	errTooManyItems = errors.New("record count exceeds 56 bits")
 )
@@ -38,6 +40,13 @@ type Config struct {
 	Source Source
 	// Observer receives events from a bounded queue, one at a time. Nil discards them.
 	Observer Observer
+	// Traps adds routes that write their own responses.
+	Traps []Trap
+	// Decide returns what to do with a client after a signal. Nil only observes. It needs Identify, because a wrong
+	// reference would block the wrong client. It runs outside the request, so it affects the client's next one.
+	Decide func(context.Context, Event) Decision
+	// Store shares tracking and decisions between replicas. Nil keeps them in this process.
+	Store Store
 	// Limits bounds memory use.
 	Limits Limits
 	// Identify returns a reference for the client. Nil uses the peer address, grouped by /64 for IPv6.
@@ -47,6 +56,9 @@ type Config struct {
 
 // Limits bounds memory use. Zero values use the defaults.
 type Limits struct {
+	// Clients is the number of clients to remember. When it is reached, the engine forgets the client it saw least
+	// recently. Default 65,536.
+	Clients int
 	// Events is the number of events that may wait for the observer. Critical events have a second queue of this
 	// size. When a queue is full, new events are dropped and counted in Stats. Default 1,024.
 	Events int
@@ -71,8 +83,12 @@ type Decoy struct {
 }
 
 func (c Config) validate() error {
-	if c.Limits.Events < 0 {
+	if c.Limits.Events < 0 || c.Limits.Clients < 0 {
 		return errLimits
+	}
+
+	if c.Decide != nil && c.Identify == nil {
+		return errIdentify
 	}
 
 	err := c.validateSecrets()
@@ -114,12 +130,23 @@ func (c Config) validateDecoys() error {
 	}
 
 	for _, decoy := range c.Decoys {
-		if decoy.Requires != 0 && (!issues[decoy.Requires] || decoy.Requires == decoy.ID) {
+		if decoy.Requires != 0 && !c.reachable(decoy, issues) {
 			return fmt.Errorf("%s requires %d: %w", decoy.Path, decoy.Requires, errRequires)
 		}
 	}
 
 	return nil
+}
+
+// reachable reports whether a visitor can get the key that unlocks decoy. A trap can issue the key of any decoy, even
+// one that is locked with its own key.
+func (c Config) reachable(decoy Decoy, issues map[uint16]bool) bool {
+	issuer, known := issues[decoy.Requires]
+	if len(c.Traps) > 0 {
+		return known
+	}
+
+	return issuer && decoy.Requires != decoy.ID
 }
 
 // keyIssuers maps every decoy ID to whether that decoy issues a key.

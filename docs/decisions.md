@@ -74,3 +74,31 @@ Differences between the v1 brief and the code, and choices made where the brief 
   dropped, because they can be data.
 - **`utgard learn FILE...` has no flags.** It uses only the standard library and writes to standard output. M4 moves the command into its
   own module.
+
+## M3
+
+- **Two goroutines after the request.** One worker tracks, calls the store and runs `Decide`. A second one calls the
+  observer. A slow observer therefore does not delay a decision, and neither delays a request.
+- **Signals are separate events.** Each decoy request sends one event without a signal, or with `decoy_key_used`.
+  Every other signal follows as its own event, so counting requests stays simple. Critical events can overtake others.
+- **`Event.Operation` is new.** The brief asks to group addresses that use one key. The value is the decoy, window and
+  record of the first key in the group, so replicas agree on it.
+- **Thresholds.** Exploration is the third different record. A burst is 10 decoy requests in a fixed 10-second window.
+  A client is remembered for 72 hours, which covers the repeat visits after 1, 24 and 48 hours. These are fixed
+  until real use shows a need for options.
+- **Nonsense probes are visible only on decoys.** They are unknown paths in a tree and IDs that do not decode. Nonsense
+  paths elsewhere go to the host unseen, because Utgard must not watch real traffic.
+- **Decisions.** `Decide` needs `Identify` and a future `Until`. It runs after a signal, so it affects the next request.
+  A client without a reference is never refused. Refusals also cover real routes, decoys and traps.
+- **Decisions on other replicas.** A replica looks up a client at most every 10 seconds and in the background. The first
+  request there can still pass. This keeps Redis out of the request path.
+- **Store failures.** Local tracking always runs beside the store. After an error, a panic or 250 ms, the store is skipped
+  for 5 seconds and `Stats().Degraded` is true.
+- **Traps moved from M6 to M3.** The `Trap` interface and its signals were needed to finish the event API. The arcade
+  itself stays in M6. `trap_won` is not critical; using the key that it gives is.
+- **Requires with traps.** When there is a trap, a decoy may require the key of any decoy, including its own.
+- **`alerts` is smaller.** Core now counts and groups, so `alerts` only maps signals to severity, applies a cooldown and a
+  rate limit, and delivers. Traffic and budget summaries, the alert store, journeys and time zones are gone. With several
+  replicas, each one applies its own cooldown. A failed delivery no longer starts the cooldown.
+- **Scripted client.** It calls the handler in the test process with a fake clock and simulated addresses. It opens no
+  network connection.

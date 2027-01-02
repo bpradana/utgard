@@ -235,7 +235,7 @@ func assertOneKeyEvent(t *testing.T, log *eventLog, want utgard.Event) {
 	got := events[0]
 	want.Signal, want.Critical, want.Method, want.Client = utgard.SignalDecoyKeyUsed, true, http.MethodGet, "192.0.2.1"
 	want.Key = utgard.KeyOrigin{Decoy: settingsID, Window: got.Key.Window}
-	want.Time = got.Time
+	want.Time, want.Operation = got.Time, got.Key.String()
 
 	if got != want || got.Time.IsZero() || got.Key.Window == 0 {
 		t.Fatalf("got event  %+v\nwant event %+v", got, want)

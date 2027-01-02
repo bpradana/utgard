@@ -134,7 +134,8 @@ func TestEachRecordShowsItsOwnKey(t *testing.T) {
 
 			list(t, handler, servicesPath, bearer(key))
 
-			if got := last(log).Key.Record; got != uint32(index) {
+			used := log.with(utgard.SignalDecoyKeyUsed)
+			if got := used[len(used)-1].Key.Record; got != uint32(index) {
 				t.Errorf("the key of record %d is reported as record %d", index, got)
 			}
 		}

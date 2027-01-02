@@ -46,20 +46,23 @@ func TestSlowObserverDoesNotDelayRequests(t *testing.T) {
 		cfg.Limits.Events = 2
 		engine := newEngine(t, cfg)
 		handler := engine.Middleware(http.NotFoundHandler())
-		key := leakedKey(t, handler) // One event is with the observer and one is queued.
+		key := leakedKey(t, handler) // The observer holds the first event and the queue is full.
 		start := time.Now()
 
 		synctest.Wait()
 
-		repeat(10, func() { do(handler, http.MethodGet, usersPath, nil) })
+		repeat(10, func() {
+			do(handler, http.MethodGet, usersPath, nil)
+			synctest.Wait()
+		})
 		repeat(2, func() { do(handler, http.MethodGet, realPath, bearer(key)) })
 
 		if waited := time.Since(start); waited != 0 {
 			t.Errorf("requests waited %v for the observer", waited)
 		}
 
-		if dropped := engine.Stats().DroppedEvents; dropped != 9 {
-			t.Errorf("dropped %d events, want 9", dropped)
+		if dropped := engine.Stats().DroppedEvents; dropped != 11 {
+			t.Errorf("dropped %d events, want 10 requests and a burst", dropped)
 		}
 
 		close(observer.release)
@@ -82,8 +85,8 @@ func TestCloseDeliversQueuedEvents(t *testing.T) {
 		repeat(50, func() { do(handler, http.MethodGet, usersPath, nil) })
 
 		err := engine.Close(t.Context())
-		if err != nil || len(log.all()) != 50 {
-			t.Fatalf("%d events arrived before Close returned %v", len(log.all()), err)
+		if err != nil || len(log.with("")) != 50 {
+			t.Fatalf("%d requests were reported before Close returned %v", len(log.with("")), err)
 		}
 
 		if got := do(handler, http.MethodGet, usersPath, nil); got.Code != http.StatusOK {
