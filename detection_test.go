@@ -142,6 +142,28 @@ func TestAddressesWithOneKeyAreOneOperation(t *testing.T) {
 	})
 }
 
+// The first client links two keys, so a client that has only the second key belongs to the same operation.
+func TestOperationSpansSeveralKeys(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		client, log := newScript(t)
+		keys := make([]string, 2)
+
+		for i, setting := range list(t, client.handler, settingsPath, nil).Data[:2] {
+			keys[i] = text(t, fetch(t, client.handler, settingsPath+"/"+text(t, setting, "id")), "api_key")
+		}
+
+		client.get(servicesPath, keys[0])
+		client.get(servicesPath, keys[1])
+		client.from("198.51.100.2").get(servicesPath, keys[1])
+
+		used := log.with(utgard.SignalDecoyKeyUsed)
+		if len(used) != 3 || used[0].Operation == "" || used[2].Operation != used[0].Operation {
+			t.Errorf("unexpected operations %+v", used)
+		}
+	})
+}
+
 func TestNormalClientsRaiseNothing(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
