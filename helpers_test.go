@@ -49,6 +49,7 @@ type tableSource struct {
 	records []utgard.Record
 	err     error
 	panics  bool
+	hidden  uint64 // Records that exist but are beyond Count.
 }
 
 func (s *tableSource) Count(kind string) (uint64, error) {
@@ -56,7 +57,7 @@ func (s *tableSource) Count(kind string) (uint64, error) {
 		return 0, errUnknownKind
 	}
 
-	return uint64(len(s.records)), nil
+	return uint64(len(s.records)) - s.hidden, nil
 }
 
 func (s *tableSource) Record(_ string, index uint64) (utgard.Record, error) {

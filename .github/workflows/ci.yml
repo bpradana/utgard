@@ -24,6 +24,9 @@ jobs:
       - run: mise run build
       - run: bin/utgard simulate --dir internal/legacy/examples/custom --scenario library --seed ci --steps 100
       - run: GOWORK=off go test ./...
+      - run: |
+          for package in recordid decoykey; do go test -fuzz=FuzzDecode -fuzztime=10s "./internal/$package"; done
+          go test -fuzz=FuzzMatch -fuzztime=10s ./internal/route
       - run: go test -fuzz=FuzzReference -fuzztime=10s ./internal/legacy
       - run: go test -fuzz=FuzzScenario -fuzztime=10s ./internal/legacy
       - run: |

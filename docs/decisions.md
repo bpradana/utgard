@@ -23,3 +23,25 @@ Differences between the v1 brief and the code, and choices made where the brief 
 - **CI README examples.** CI compiles adapter and integration examples in a scratch copy pinned to v0.2.0. The root
   README still describes v0.2.0 and is not compiled again until M7 rewrites it.
 - **Release workflow.** It still names `./cmd/utgard` and `schema`, so it cannot release this branch. M7 updates it.
+- **Public types as aliases.** `Source`, `Record`, `Field` and `Ref` live in `internal/record`, and the root package
+  exports them as type aliases. `builtin` needs these types and the root package needs `builtin`, so defining them
+  in the root would be an import cycle. Callers see no difference.
+- **No placeholder options.** `Config` only has fields that work today. `docs/api-v1.md` holds the full proposal.
+- **Key placement.** A decoy with `Issues` adds `api_key` to single records, not to the list. Hosts often leave
+  credentials out of lists, and one repeated value in every row would stand out.
+- **Key origin and `Requires`.** A key carries the ID of the decoy that issued it. It unlocks decoys that require
+  that ID.
+- **Wrong key on a locked decoy.** A genuine decoy key that does not unlock the requested decoy gets 401, and the
+  critical event is still sent.
+- **Basic authentication.** A decoy key is also recognized as the Basic user name or password, as `curl -u` sends it.
+- **Default client reference.** The brief says "peer network". An IPv4 client is its full address, and an IPv6 client
+  is its /64. Grouping IPv4 by /24 would mix unrelated clients. Events carry the reference as `Identify` returns it,
+  so an operator can act on it.
+- **Order of checks.** A wrong method returns 405 before a missing key returns 401.
+- **Ownership below a decoy.** A decoy owns every path exactly one segment below it, including malformed IDs, as the
+  brief requires. Utgard cannot see the host's routes, so a real child route would be hidden. `Routes()` and the
+  `Decoy` comment state this.
+- **Synchronous events.** M1 calls the observer after writing a decoy response, and before the host runs on a real
+  route. M3 adds the bounded queue and `Close`.
+- **Builtin text.** Names are invented syllables and hosts end in `.internal`. Counts also depend on the secret.
+  Dates are fixed in 2024 to 2026, so replicas agree without a clock; the newest audit event therefore ages.

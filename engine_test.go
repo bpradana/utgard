@@ -67,7 +67,8 @@ func TestPageBeyondTheEndIsEmpty(t *testing.T) {
 
 	handler := newEngine(t, config()).Middleware(unreachable(t))
 
-	beyond := do(handler, http.MethodGet, usersPath+"?page=18446744073709551615&page_size=100", nil)
+	// Without an overflow check, (2^58 + 1 - 1) * 64 wraps to the first record.
+	beyond := do(handler, http.MethodGet, usersPath+"?page=288230376151711745&page_size=64", nil)
 	if beyond.Code != http.StatusOK || !strings.Contains(beyond.Body.String(), `"data":[]`) {
 		t.Fatalf("page beyond the end: %d %s", beyond.Code, beyond.Body)
 	}
@@ -101,7 +102,7 @@ func TestIndexBeyondCountIsNotFound(t *testing.T) {
 	handler := engine.Middleware(unreachable(t))
 	last := text(t, list(t, handler, "/api/things", nil).Data[1], "id")
 
-	source.records = source.records[:1]
+	source.hidden = 1
 
 	got := do(handler, http.MethodGet, "/api/things/"+last, nil)
 	if got.Code != http.StatusNotFound {
@@ -253,7 +254,7 @@ func TestKeyLocations(t *testing.T) {
 		"query":     {realPath + "?access_key=" + key, nil, true},
 		"other":     {realPath + "?token=" + key, nil, false},
 		"no prefix": {realPath, bearer(strings.TrimPrefix(key, "acme_")), false},
-		"oversized": {realPath, bearer(strings.Repeat("x", 4096) + " " + key), false},
+		"oversized": {realPath, bearer(strings.Repeat(" ", 4096) + key), false},
 	} {
 		log.events = nil
 
