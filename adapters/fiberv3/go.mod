@@ -6,7 +6,7 @@ require github.com/gofiber/fiber/v3 v3.5.0
 
 require (
 	github.com/andybalholm/brotli v1.2.7 // indirect
-	github.com/bpradana/utgard v0.0.0
+	github.com/bpradana/utgard v1.0.0-rc.3
 	github.com/gofiber/schema v1.8.3 // indirect
 	github.com/gofiber/utils/v2 v2.4.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
@@ -23,5 +23,3 @@ require (
 	golang.org/x/text v0.40.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
-
-replace github.com/bpradana/utgard => ../..

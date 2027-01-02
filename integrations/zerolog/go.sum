@@ -1,3 +1,5 @@
+github.com/bpradana/utgard v1.0.0-rc.3 h1:EWP4tjD2ifDIUSwNktubHTvmk960xyc8T6KtVhdGqG8=
+github.com/bpradana/utgard v1.0.0-rc.3/go.mod h1:9x9nrlC3IZCW7MNxmPzB2USMwbEYF8ad7r93R9/+U44=
 github.com/coreos/go-systemd/v22 v22.5.0/go.mod h1:Y58oyj3AT4RCenI/lSvhwexgC+NSVTIJ3seZv2GcEnc=
 github.com/godbus/dbus/v5 v5.0.4/go.mod h1:xhWf0FNVPg57R7Z0UbKHbJfkEywrmjJnf7w5xrFpKfA=
 github.com/mattn/go-colorable v0.1.13 h1:fFA4WZxdEF4tXPZVKMLwD8oUnCTTo08duU7wxecdEvA=
