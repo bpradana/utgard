@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -44,14 +45,17 @@ func (l *learner) learnBody(body []byte) {
 }
 
 func (l *learner) learnObject(body object) {
-	data := listName(body)
+	names := nameFilter{strict: l.strict, dropped: 0, unusual: 0}
+	defer func() { l.noteNames(http.StatusOK, names) }()
+
+	data := listName(body, &names)
 	if data == "" {
 		l.learnItem([]any{body})
 
 		return
 	}
 
-	numbers := numberNames(body)
+	numbers := numberNames(body, &names)
 	shape := utgard.ListShape{
 		Data:  data,
 		Page:  pick(numbers, "page", "currentpage", "pagenumber"),
@@ -73,7 +77,7 @@ func (l *learner) learnObject(body object) {
 }
 
 // listName returns the name of the record array, preferring common names. Empty means the body is not a list.
-func listName(body object) string {
+func listName(body object, filter *nameFilter) string {
 	_, record := body["id"]
 	if record {
 		return ""
@@ -82,7 +86,7 @@ func listName(body object) string {
 	names := slices.Concat([]string{"data", "items", "results", "records"}, slices.Sorted(maps.Keys(body)))
 	for _, name := range names {
 		items, ok := body[name].([]any)
-		if ok && namePattern.MatchString(name) && holdsObjects(items) {
+		if ok && holdsObjects(items) && filter.keep(name) {
 			return name
 		}
 	}
@@ -101,12 +105,12 @@ func holdsObjects(items []any) bool {
 }
 
 // numberNames returns the names of numbers in the body and one level below it, outer names first.
-func numberNames(body object) []string {
+func numberNames(body object, filter *nameFilter) []string {
 	names := numbersIn(body, "")
 
 	for _, group := range slices.Sorted(maps.Keys(body)) {
 		inner, ok := body[group].(object)
-		if ok && namePattern.MatchString(group) {
+		if ok && filter.keep(group) {
 			names = append(names, numbersIn(inner, group+".")...)
 		}
 	}

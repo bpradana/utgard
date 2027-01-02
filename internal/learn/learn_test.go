@@ -3,6 +3,7 @@ package learn_test
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -35,7 +36,7 @@ SECRET please sign in
 func TestProfile(t *testing.T) {
 	t.Parallel()
 
-	got, notes, err := learn.Profile(samples(t, listSample, missingSample, lockedSample))
+	got, notes, err := learn.Profile(samples(t, listSample, missingSample, lockedSample), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestProfile(t *testing.T) {
 func TestNoCapturedValueIsSaved(t *testing.T) {
 	t.Parallel()
 
-	profile, notes, err := learn.Profile(samples(t, listSample, missingSample, lockedSample))
+	profile, notes, err := learn.Profile(samples(t, listSample, missingSample, lockedSample), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,7 @@ func TestShapes(t *testing.T) {
 			utgard.HostProfile{Casing: utgard.CamelCase, IDs: utgard.IDFormat{Style: utgard.UUIDs}},
 		},
 	} {
-		got, _, err := learn.Profile(samples(t, "HTTP/1.1 200 OK\nContent-Type: application/json\n\n"+tc.body))
+		got, _, err := learn.Profile(samples(t, "HTTP/1.1 200 OK\nContent-Type: application/json\n\n"+tc.body), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,25 +141,76 @@ func TestParseRejects(t *testing.T) {
 		}
 	}
 
-	_, _, err := learn.Profile(nil)
+	_, _, err := learn.Profile(nil, false)
 	if err == nil {
 		t.Error("no samples were accepted")
 	}
 }
 
 // Any sample that parses must give a profile that the engine accepts.
+// Names can be data too, as in an error that is grouped by user.
+const (
+	dynamicError = "HTTP/1.1 404 Not Found\nContent-Type: application/json\n\n" +
+		`{"error":{"message":"no user","TEST_DYNAMIC_KEY_123":"x","alice":{"code":"x"}}}`
+	dynamicList = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n" +
+		`{"items":[{"id":1}],"total":1,"acct_4411":{"page":1}}`
+)
+
+func TestUnusualNamesAreKeptWithANote(t *testing.T) {
+	t.Parallel()
+
+	notes := learnDynamic(t, false, `{"error":{"message":"Not Found","alice":{"code":"not_found"}}}`)
+	if !strings.Contains(notes, "--strict") {
+		t.Errorf("no note about unusual names: %q", notes)
+	}
+}
+
+func TestStrictLeavesUnusualNamesOut(t *testing.T) {
+	t.Parallel()
+
+	notes := learnDynamic(t, true, `{"error":{"message":"Not Found"}}`)
+	if strings.Contains(notes, "--strict") {
+		t.Errorf("strict mode suggests itself: %q", notes)
+	}
+}
+
+// learnDynamic checks the error body and returns the notes, which never show a name.
+func learnDynamic(t *testing.T, strict bool, body string) string {
+	t.Helper()
+
+	profile, lines, err := learn.Profile(samples(t, dynamicList, dynamicError), strict)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := profile.Errors[404].Body; got != body {
+		t.Errorf("%s, want %s", got, body)
+	}
+
+	if want := (utgard.ListShape{Data: "items", Total: "total"}); profile.List != want {
+		t.Errorf("list %+v, want %+v", profile.List, want)
+	}
+
+	notes := strings.Join(lines, "\n")
+	if !strings.Contains(notes, "were left out") || regexp.MustCompile("123|alice|4411").MatchString(notes) {
+		t.Errorf("notes %q", notes)
+	}
+
+	return notes
+}
+
 func FuzzProfile(f *testing.F) {
-	f.Add(listSample)
-	f.Add(missingSample)
-	f.Add(lockedSample)
-	f.Add("HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"a.b\":[{}],\"total\":1}")
-	f.Fuzz(func(t *testing.T, text string) {
+	f.Add(listSample, false)
+	f.Add(missingSample, false)
+	f.Add(lockedSample, false)
+	f.Add("HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"a.b\":[{}],\"total\":1}", true)
+	f.Fuzz(func(t *testing.T, text string, strict bool) {
 		sample, err := learn.Parse([]byte(text))
 		if err != nil {
 			return
 		}
 
-		profile, _, err := learn.Profile([]learn.Sample{sample})
+		profile, _, err := learn.Profile([]learn.Sample{sample}, strict)
 		if err != nil {
 			return
 		}

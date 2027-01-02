@@ -131,7 +131,7 @@ func learnFrom(t *testing.T, host http.Handler, requests [][2]string) utgard.Hos
 		samples = append(samples, sample)
 	}
 
-	profile, _, err := learn.Profile(samples)
+	profile, _, err := learn.Profile(samples, false)
 	if err != nil {
 		t.Fatal(err)
 	}

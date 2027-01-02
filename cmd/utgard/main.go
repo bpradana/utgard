@@ -21,20 +21,25 @@ func main() {
 }
 
 func newRoot() *cobra.Command {
+	var strict bool
+
 	root := &cobra.Command{
 		Use: "utgard", Short: "Prepare configuration for the Utgard library", Version: version(), SilenceUsage: true,
 	}
-	root.AddCommand(&cobra.Command{
+	learnCommand := &cobra.Command{
 		Use:   "learn RESPONSE...",
 		Short: "Print a host profile that matches saved responses",
 		Long: "Print a host profile that matches saved responses. Save each one with \"curl -i\". Useful samples are a " +
-			"list, a\nrecord, and the 401, 403, 404, 405 and 429 errors. The profile keeps structure, not values.",
+			"list, a\nrecord, and the 401, 403, 404, 405 and 429 errors. The profile keeps names and types, not values. " +
+			"Check the\nnames too, because a name can be data.",
 		Example: "  utgard learn list.http record.http missing.http > profile.json",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(command *cobra.Command, paths []string) error {
-			return writeProfile(paths, command.OutOrStdout(), command.ErrOrStderr())
+			return writeProfile(paths, strict, command.OutOrStdout(), command.ErrOrStderr())
 		},
-	})
+	}
+	learnCommand.Flags().BoolVar(&strict, "strict", false, "leave out every name that is not common in errors and lists")
+	root.AddCommand(learnCommand)
 
 	return root
 }
@@ -59,13 +64,13 @@ func version() string {
 }
 
 // writeProfile writes the profile to output, and what it could not keep to notes.
-func writeProfile(paths []string, output, notes io.Writer) error {
+func writeProfile(paths []string, strict bool, output, notes io.Writer) error {
 	samples, err := readSamples(paths)
 	if err != nil {
 		return err
 	}
 
-	profile, remarks, err := learn.Profile(samples)
+	profile, remarks, err := learn.Profile(samples, strict)
 	if err != nil {
 		return fmt.Errorf("learn profile: %w", err)
 	}

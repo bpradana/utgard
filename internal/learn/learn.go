@@ -17,15 +17,17 @@ var errNoSamples = errors.New("at least one sample is required")
 type learner struct {
 	profile utgard.HostProfile
 	notes   map[string]bool
+	strict  bool
 }
 
-// Profile combines samples. The notes name what was skipped or needs a manual check. They contain no captured values.
-func Profile(samples []Sample) (utgard.HostProfile, []string, error) {
+// Profile combines samples. The notes name what was skipped or needs a manual check. They contain no captured text.
+// In strict mode, a name that is not common in errors and lists is left out.
+func Profile(samples []Sample, strict bool) (utgard.HostProfile, []string, error) {
 	if len(samples) == 0 {
 		return utgard.HostProfile{}, nil, errNoSamples
 	}
 
-	state := &learner{notes: map[string]bool{}}
+	state := &learner{notes: map[string]bool{}, strict: strict}
 
 	// Successful samples set the common headers, so errors only need to add their own.
 	for _, sample := range samples {
@@ -81,12 +83,16 @@ func (l *learner) learnError(sample Sample) {
 		contentType = "text/plain"
 	}
 
-	body, ok := replaceValues(sample.body, sample.status, isJSON)
+	names := nameFilter{strict: l.strict, dropped: 0, unusual: 0}
+
+	body, ok := replaceValues(sample.body, sample.status, isJSON, &names)
 	if !ok {
 		l.notef("The %d sample has a JSON content type but no valid JSON body. It was skipped.", sample.status)
 
 		return
 	}
+
+	l.noteNames(sample.status, names)
 
 	headers := l.safeHeaders(sample.header)
 	if headers == nil {

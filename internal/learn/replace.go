@@ -9,14 +9,14 @@ import (
 )
 
 // replaceValues returns an error body with the same names and types but generic values. It keeps a final line break.
-func replaceValues(body []byte, status int, isJSON bool) (string, bool) {
+func replaceValues(body []byte, status int, isJSON bool, names *nameFilter) (string, bool) {
 	text := http.StatusText(status)
 
 	if json.Valid(body) {
 		decoder := json.NewDecoder(bytes.NewReader(body))
 		decoder.UseNumber()
 
-		text = replacer{decoder: decoder, status: status}.next()
+		text = replacer{decoder: decoder, status: status, names: names}.next()
 	} else if isJSON {
 		return "", false
 	}
@@ -32,6 +32,7 @@ func replaceValues(body []byte, status int, isJSON bool) (string, bool) {
 type replacer struct {
 	decoder *json.Decoder
 	status  int
+	names   *nameFilter
 }
 
 func (r replacer) next() string {
@@ -80,7 +81,7 @@ func (r replacer) skip() {
 	}
 }
 
-// object drops names that are not plain identifiers, because such a name can be data.
+// object drops names that can be data.
 func (r replacer) object() string {
 	var members []string
 
@@ -89,7 +90,7 @@ func (r replacer) object() string {
 		value := r.next()
 
 		name, ok := token.(string)
-		if ok && namePattern.MatchString(name) {
+		if ok && r.names.keep(name) {
 			members = append(members, strconv.Quote(name)+":"+value)
 		}
 	}

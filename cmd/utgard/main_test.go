@@ -12,6 +12,8 @@ import (
 	"github.com/bpradana/utgard"
 )
 
+const learnName = "learn"
+
 func TestLearnWritesAProfile(t *testing.T) {
 	t.Parallel()
 
@@ -27,7 +29,7 @@ func TestLearnWritesAProfile(t *testing.T) {
 	var output, notes bytes.Buffer
 
 	root := newRoot()
-	root.SetArgs([]string{"learn", sample})
+	root.SetArgs([]string{learnName, sample})
 	root.SetOut(&output)
 	root.SetErr(&notes)
 
@@ -48,10 +50,37 @@ func TestLearnWritesAProfile(t *testing.T) {
 	}
 }
 
+func TestStrictLeavesUnusualNamesOut(t *testing.T) {
+	t.Parallel()
+
+	sample := filepath.Join(t.TempDir(), "missing.http")
+
+	const response = "HTTP/1.1 404 Not Found\nContent-Type: application/json\n\n" + `{"message":"x","alice":1}`
+
+	err := os.WriteFile(sample, []byte(response), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{learnName, sample}, {learnName, "--strict", sample}} {
+		var output bytes.Buffer
+
+		root := newRoot()
+		root.SetArgs(args)
+		root.SetOut(&output)
+		root.SetErr(io.Discard)
+
+		err = root.Execute()
+		if err != nil || strings.Contains(output.String(), "alice") == (len(args) == 3) {
+			t.Errorf("%q: %s, %v", args, &output, err)
+		}
+	}
+}
+
 func TestRunRejects(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"serve"}, {"learn"}, {"learn", "missing.http"}} {
+	for _, args := range [][]string{{"serve"}, {learnName}, {learnName, "missing.http"}} {
 		root := newRoot()
 		root.SetArgs(args)
 		root.SetOut(io.Discard)

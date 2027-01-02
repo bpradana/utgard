@@ -46,6 +46,8 @@ The command keeps the structure and replaces the values. It also prints notes ab
 - **Error texts are generic.** Write the exact text of your API into `errors`.
 - **The page parameters are a guess.** Check `pageQuery` and `sizeQuery`.
 
+- **Names can be data too.** In `{"alice": {"code": 1}}`, the name is a user. Names with digits are left out, and unusual ones are counted in a note. Add `--strict` to keep only names that are common in errors and lists.
+
 Read the file before you commit it, as with any file made from real responses.
 
 ## Load it
