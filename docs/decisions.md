@@ -194,3 +194,10 @@ Differences between the v1 brief and the code, and choices made where the brief 
   not know which ones it does.
 - **Learned names.** Nothing in a sample tells a schema name from data. Names with digits are dropped, unusual names are kept
   with a note, and `--strict` drops those too. This adds the first flag to `learn`. Notes give numbers, never the names.
+- **One key per record stays.** The owner chose this over a key for each visitor, because it is more realistic. Two clients with
+  one key can therefore be strangers, so `key_shared_across_clients` is High and not critical. `Operation` still groups them.
+- **Controls go through the store.** Services with several pods always use Redis, so `Release` and `SetEnforcement` write there and
+  replicas look every 10 seconds, also while they refuse a client. `Store` did not need a new method: a release is a decision
+  that enforces nothing and outlives the one it replaces. Each decision has the time it was made, and the last one wins.
+- **`no-store` only where it matters.** On every response it would differ from a host that does not send it. A cached refusal is the
+  worst case, because it can lock every visitor out of a real route.

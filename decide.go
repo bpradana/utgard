@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +17,8 @@ const (
 	throttleBurst  = 5
 	lookupInterval = 10 * time.Second
 	lookupQueue    = 1024
+	// enforcementLookup asks for the switch instead of a client. An empty client never has a decision.
+	enforcementLookup = ""
 )
 
 // Action is what the engine does with a client's requests, including those to real routes.
@@ -52,14 +52,24 @@ type enforcer struct {
 	name    func(kind, value string) string
 	lookups *queue.Queue[string] // Nil without a shared store.
 
-	lock    sync.Mutex
-	active  *track.LRU[standing]
-	checked *track.LRU[time.Time] // Separate, so ordinary clients cannot evict a decision.
+	lock        sync.Mutex
+	enforcement enforcement
+	asked       time.Time // The last lookup of enforcement.
+	active      *track.LRU[standing]
+	checked     *track.LRU[time.Time] // Separate, so ordinary clients cannot evict a decision.
+}
+
+// verdict is a decision and the time in milliseconds when it was made. The one that was made last wins.
+type verdict struct {
+	Decision
+
+	made int64
 }
 
 type standing struct {
-	decision Decision
-	limiter  *rate.Limiter
+	verdict
+
+	limiter *rate.Limiter
 }
 
 func newEnforcer(cfg Config, clients int, store *fallbackStore, name func(kind, value string) string) *enforcer {
@@ -102,14 +112,14 @@ func (f *enforcer) refusal(client string) int {
 	f.lock.Lock()
 	defer f.lock.Unlock()
 
+	f.requestLookup(client, now)
+
 	current, found := f.active.Get(client)
 
 	switch {
-	case !found || !current.decision.enforces(now):
-		f.requestLookup(client, now)
-
+	case f.enforcement.off || !found || !current.enforces(now):
 		return 0
-	case current.decision.Action == Block:
+	case current.Action == Block:
 		return http.StatusForbidden
 	case !current.limiter.AllowN(now, 1):
 		return http.StatusTooManyRequests
@@ -121,6 +131,11 @@ func (f *enforcer) refusal(client string) int {
 func (f *enforcer) requestLookup(client string, now time.Time) {
 	if f.lookups == nil {
 		return
+	}
+
+	if now.Sub(f.asked) >= lookupInterval {
+		f.asked = now
+		f.lookups.Send(enforcementLookup, true)
 	}
 
 	last, found := f.checked.Get(client)
@@ -138,50 +153,68 @@ func (f *enforcer) decide(ctx context.Context, event Event) {
 		return
 	}
 
-	f.set(event.Client, decision)
-	f.store.put(ctx, f.name("decision", event.Client), decision.encode(), time.Until(decision.Until))
+	next := f.set(event.Client, decision, 0)
+	f.store.put(ctx, f.name("decision", event.Client), next.encode(), time.Until(decision.Until))
 }
 
 func (f *enforcer) lookup(ctx context.Context, client string) {
-	text, found := f.store.get(ctx, f.name("decision", client))
-	decision := parseDecision(text)
+	if client == enforcementLookup {
+		f.lookupEnforcement(ctx)
 
-	if found && decision.enforces(time.Now()) {
-		f.set(client, decision)
+		return
 	}
-}
 
-func (f *enforcer) set(client string, decision Decision) {
+	text, _ := f.store.get(ctx, f.name("decision", client))
+	found := parseVerdict(text)
+
 	f.lock.Lock()
 	defer f.lock.Unlock()
 
+	current, _ := f.active.Get(client)
+	if found.made > current.made {
+		f.replace(client, found)
+	}
+}
+
+// set replaces a decision that was made here or, at the time known, by another replica.
+func (f *enforcer) set(client string, decision Decision, known int64) verdict {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+
+	current, _ := f.active.Get(client)
+	next := verdict{Decision: decision, made: after(known, current.made)}
+	f.replace(client, next)
+
+	return next
+}
+
+// replace needs the lock.
+func (f *enforcer) replace(client string, next verdict) {
 	// A client keeps its budget, which refills with time only. Otherwise every new signal would allow another burst.
 	current, known := f.active.Get(client)
 	if !known {
 		current.limiter = rate.NewLimiter(rate.Every(time.Second), throttleBurst)
 	}
 
-	current.decision = decision
+	current.verdict = next
 	f.active.Put(client, current)
 }
 
-func (d Decision) encode() string {
-	return fmt.Sprintf("%d %d", d.Action, d.Until.UnixMilli())
+func (v verdict) encode() string {
+	return fmt.Sprintf("%d %d %d", v.Action, v.Until.UnixMilli(), v.made)
 }
 
-// parseDecision returns a decision that enforces nothing for text it does not understand.
-func parseDecision(text string) Decision {
-	action, until, _ := strings.Cut(text, " ")
+// parseVerdict returns a verdict that changes nothing for text it does not understand.
+func parseVerdict(text string) verdict {
+	var (
+		action      uint8
+		until, made int64
+	)
 
-	kind, err := strconv.ParseUint(action, 10, 8)
+	_, err := fmt.Sscanf(text, "%d %d %d", &action, &until, &made)
 	if err != nil {
-		return Decision{}
+		return verdict{}
 	}
 
-	milliseconds, err := strconv.ParseInt(until, 10, 64)
-	if err != nil {
-		return Decision{}
-	}
-
-	return Decision{Action: Action(kind), Until: time.UnixMilli(milliseconds)}
+	return verdict{Decision: Decision{Action: Action(action), Until: time.UnixMilli(until)}, made: made}
 }

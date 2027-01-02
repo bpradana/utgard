@@ -35,8 +35,9 @@ func rules() map[utgard.Signal]rule {
 		utgard.SignalDecoyKeyUsed: {
 			Critical, "Review this client's access to real routes. The key exists only in a decoy.",
 		},
+		utgard.SignalReleased: {Info, "Check that a colleague released this client on purpose."},
 		utgard.SignalKeyShared: {
-			Critical, "Treat these clients as one operation and review the access of each.",
+			High, "Review the access of each client with this key. They can be one visitor or several.",
 		},
 	}
 }

@@ -12,7 +12,8 @@ type Signal string
 const (
 	// SignalDecoyKeyUsed means a client sent a decoy key. It is always critical.
 	SignalDecoyKeyUsed Signal = "decoy_key_used"
-	// SignalKeyShared means another client already used the same decoy key. It is always critical.
+	// SignalKeyShared means that several clients used the same decoy key. Everyone who opens a record sees the same
+	// key, so the clients can be one visitor with several addresses or visitors who do not know each other.
 	SignalKeyShared Signal = "key_shared_across_clients"
 	// SignalFirstTouch means a client reached a decoy or a trap for the first time in 72 hours.
 	SignalFirstTouch Signal = "first_touch"
@@ -26,6 +27,8 @@ const (
 	SignalTrapStarted Signal = "trap_started"
 	// SignalTrapWon means a client won a trap and received a decoy key.
 	SignalTrapWon Signal = "trap_won"
+	// SignalReleased means that Engine.Release ended the decision for a client. Decide does not receive it.
+	SignalReleased Signal = "client_released"
 )
 
 // Event describes one observation. A decoy request sends one event without a signal, or with SignalDecoyKeyUsed. Each

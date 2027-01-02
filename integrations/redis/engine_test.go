@@ -182,8 +182,9 @@ func TestTwoEnginesShareTrackingAndDecisions(t *testing.T) {
 	// The second engine never saw the key or the first client.
 	shared := share(t, first, second)
 
-	if !shared.second.Critical || shared.second.Operation == "" || shared.second.Operation != shared.first.Operation {
-		t.Errorf("operations %q and %q", shared.first.Operation, shared.second.Operation)
+	if shared.second.Critical || shared.second.Operation == "" || shared.second.Operation != shared.first.Operation {
+		t.Errorf("critical is %v, operations %q and %q", shared.second.Critical, shared.first.Operation,
+			shared.second.Operation)
 	}
 
 	// The second engine blocked its client. The first one learns it from Redis.
@@ -196,6 +197,38 @@ func TestTwoEnginesShareTrackingAndDecisions(t *testing.T) {
 	}
 
 	checkPrivate(t, server.Keys(), shared.first.Client, shared.second.Client, shared.key)
+}
+
+// One call on one engine must let the client back in on the other, which learns about it from Redis only.
+func TestReleaseReachesTheOtherEngine(t *testing.T) {
+	t.Parallel()
+
+	server := miniredis.RunT(t)
+	first, second := newReplica(t, server.Addr()), newReplica(t, server.Addr())
+	blocked := share(t, first, second).second.Client
+
+	isRefused := func(engine replica, want bool) func() bool {
+		return func() bool {
+			return (engine.get(t, realPath, blocked, "").Code == http.StatusForbidden) == want
+		}
+	}
+
+	// Each engine asks Redis about a client once in 10 seconds.
+	const limit = 10*time.Second + 4*patience
+
+	eventually(t, limit, "the second engine does not block", isRefused(second, true))
+	eventually(t, limit, "the first engine does not block", isRefused(first, true))
+
+	err := second.engine.Release(t.Context(), blocked)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !isRefused(second, false)() {
+		t.Error("the engine that got the call still blocks")
+	}
+
+	eventually(t, limit, "the release never arrived", isRefused(first, false))
 }
 
 // checkPrivate looks for client references and decoy keys in the names of Redis keys.

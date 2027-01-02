@@ -84,7 +84,8 @@ func request(event utgard.Event) string {
 func describe(signal utgard.Signal) text {
 	known := map[utgard.Signal]text{
 		utgard.SignalDecoyKeyUsed: {"Decoy key used", "A client sent a key that only a decoy gives away."},
-		utgard.SignalKeyShared:    {"Decoy key shared", "Another client already used the same decoy key."},
+		utgard.SignalKeyShared:    {"Decoy key used by several clients", "Another client used the same decoy key before."},
+		utgard.SignalReleased:     {"Client released", "Someone ended the decision for this client."},
 		utgard.SignalFirstTouch:   {"Decoy visited", "A client reached a decoy for the first time in 72 hours."},
 		utgard.SignalExploration:  {"Records explored", "A client read three different decoy records."},
 		utgard.SignalNonsenseProbe: {

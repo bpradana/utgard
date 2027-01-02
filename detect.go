@@ -124,7 +124,7 @@ func (d *detector) process(ctx context.Context, seen observation) {
 	d.deliver(ctx, event)
 
 	for _, signal := range d.signals(ctx, seen) {
-		event.Signal, event.Critical = signal, signal == SignalKeyShared
+		event.Signal, event.Critical = signal, false // Only the use of a key is proof.
 		d.deliver(ctx, event)
 	}
 }

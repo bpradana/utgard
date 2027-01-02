@@ -8,7 +8,7 @@
       "type": "stat",
       "targets": [
         {
-          "expr": "sum(increase(utgard_signals_total{signal=~\"decoy_key_used|key_shared_across_clients\"}[$__range]))",
+          "expr": "sum(increase(utgard_signals_total{signal=\"decoy_key_used\"}[$__range]))",
           "legendFormat": "critical",
           "refId": "A"
         }

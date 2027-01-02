@@ -3,7 +3,7 @@ groups:
   - name: utgard
     rules:
       - alert: UtgardDecoyKeyUsed
-        expr: sum by (signal) (increase(utgard_signals_total{signal=~"decoy_key_used|key_shared_across_clients"}[5m])) > 0
+        expr: increase(utgard_signals_total{signal="decoy_key_used"}[5m]) > 0
         labels:
           severity: critical
         annotations:

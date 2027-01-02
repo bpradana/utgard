@@ -47,13 +47,14 @@ func TestEverySignalHasAText(t *testing.T) {
 	titles := map[string]bool{}
 
 	for _, signal := range []utgard.Signal{
-		utgard.SignalDecoyKeyUsed, utgard.SignalKeyShared, utgard.SignalFirstTouch, utgard.SignalExploration,
+		utgard.SignalDecoyKeyUsed, utgard.SignalKeyShared, utgard.SignalReleased, utgard.SignalFirstTouch,
+		utgard.SignalExploration,
 		utgard.SignalNonsenseProbe, utgard.SignalBurst, utgard.SignalTrapStarted, utgard.SignalTrapWon,
 	} {
 		titles[describe(signal).title] = true
 	}
 
-	if len(titles) != 8 || titles[describe("new").title] {
+	if len(titles) != 9 || titles[describe("new").title] {
 		t.Errorf("titles %v", titles)
 	}
 }

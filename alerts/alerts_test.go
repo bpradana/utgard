@@ -75,7 +75,8 @@ func TestEachSignalHasASeverity(t *testing.T) {
 			utgard.SignalTrapStarted:   alerts.High,
 			utgard.SignalTrapWon:       alerts.High,
 			utgard.SignalDecoyKeyUsed:  alerts.Critical,
-			utgard.SignalKeyShared:     alerts.Critical,
+			utgard.SignalKeyShared:     alerts.High,
+			utgard.SignalReleased:      alerts.Info,
 		} {
 			sink.Observe(t.Context(), utgard.Event{Signal: signal, Client: "a"})
 

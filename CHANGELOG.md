@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Undo a block.** `Engine.Release` lets one client back in, and `Engine.SetEnforcement` stops or restarts all blocking. Both reach every replica through the shared store.
+- **`key_shared_across_clients` is no longer critical,** and its alert is High. Every visitor sees the same key on a record, so two clients with one key can be strangers. `decoy_key_used` stays critical.
+- Responses with a decoy key, trap responses and refusals of blocked clients carry `Cache-Control: no-store`. Before, a CDN could serve one visitor's 403 to everyone.
+- The stored format of decisions changed. Update all replicas together, or active blocks are not shared until they are.
 - **Throttling works as documented.** Each new signal used to give a throttled client another burst. Now it keeps what is left of its budget.
 - `New` rejects decoys whose keys no visitor can reach, and names them.
 - `utgard learn` leaves out names with digits, reports unusual names, and has a `--strict` mode. Before, a name that was data, such as a user name, could end up in the profile. If you made a profile with `v1.0.0-rc.1`, check its `errors` and `list`.

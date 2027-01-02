@@ -59,6 +59,23 @@ func (s *fallbackStore) put(ctx context.Context, key, value string, ttl time.Dur
 	})
 }
 
+// confirm is put for a caller who waits and must know whether the shared store has the value. It also tries during an
+// outage.
+func (s *fallbackStore) confirm(ctx context.Context, key, value string, ttl time.Duration) error {
+	_ = s.local.Put(ctx, key, value, ttl) //nolint:errcheck // Memory never fails.
+
+	if s.shared == nil {
+		return nil
+	}
+
+	err := guard(func() error { return s.shared.Put(ctx, key, value, ttl) })
+	if err != nil {
+		return fmt.Errorf("this replica has changed, but the store did not confirm it for the others: %w", err)
+	}
+
+	return nil
+}
+
 func (s *fallbackStore) get(ctx context.Context, key string) (string, bool) {
 	value, found, _ := s.local.Get(ctx, key) //nolint:errcheck // Memory never fails.
 

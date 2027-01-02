@@ -119,6 +119,7 @@ const (
 	SignalKeyShared     Signal = "key_shared_across_clients"
 	SignalTrapStarted   Signal = "trap_started"
 	SignalTrapWon       Signal = "trap_won"
+	SignalReleased      Signal = "client_released"
 )
 
 type Observer interface {
@@ -178,6 +179,10 @@ func (e *Engine) Routes() []string
 func (e *Engine) Warnings() []string
 func (e *Engine) Stats() Stats
 func (e *Engine) Close(ctx context.Context) error // Delivers the queued events.
+
+// Both reach every replica that shares the Store, and return an error when the Store does not confirm.
+func (e *Engine) Release(ctx context.Context, client string) error         // Ends the decision for one client.
+func (e *Engine) SetEnforcement(ctx context.Context, enabled bool) error // Turns all Throttle and Block off or on.
 
 // Stats reports dropped events and whether the Store has failed over to local tracking.
 type Stats struct {

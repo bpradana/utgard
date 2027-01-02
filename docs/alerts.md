@@ -7,11 +7,12 @@ Not every visit matters equally. This page helps you read a signal, decide what 
 | Signal | Severity | What it may be | First step |
 |---|---|---|---|
 | `decoy_key_used` | 🔴 Critical | Someone took a fake key and tried it | Look at everything this client did on **real** routes. Check how they got in. |
-| `key_shared_across_clients` | 🔴 Critical | One group with several addresses | Treat the clients with the same `Operation` as one visitor. |
+| `key_shared_across_clients` | High | One visitor with several addresses, or several visitors who found the same record | Look at each client with this `Operation`. Compare times and behavior before you treat them as one. |
 | `exploration` | High | A person or a tool that reads record after record | Review the other requests of this client. |
 | `trap_started`, `trap_won` | High | Someone plays an optional [trap](../experimental/arcade/README.md) | Watch for the key they won. |
 | `nonsense_probe` | Warning | A scanner that tests how you answer nonsense | Compare with your scheduled scans. |
 | `burst` | Warning | A tool | Compare with scans and load tests. |
+| `client_released` | Info | A colleague let a client back in with [`Release`](blocking.md#undo-a-block) | Check that it was on purpose. |
 | `first_touch` | Info | Anything: a scanner, a colleague, a typo | Nothing yet. Keep it in the log. |
 
 Before you wake someone up, rule out your own tools: security scans, uptime checks and the colleague who read this page.

@@ -27,6 +27,8 @@ The records do not exist anywhere. Utgard calculates them from your secret when 
 
 A decoy with `Issues: true` shows a **decoy key** on each record. It looks like an ordinary API key, such as `xgr_live_1KU2G3…`, and it contains its own origin in encrypted form: which decoy, which record and which 30 days. When a key comes back, Utgard knows exactly where it leaked.
 
+A response with a key tells caches not to store it (`Cache-Control: no-store`), unless your profile already has `no-store`, `no-cache` or `private`.
+
 A decoy with `Requires: 1` is **locked**. It answers 401 until a visitor sends a key from decoy 1. This gives the visitor a reason to use the key.
 
 Utgard looks for keys on *every* request, including those to your real routes. It reads the `Authorization`, `X-Api-Key` and `Api-Key` headers, and the query parameters you name in `KeyQuery`. Finding one only creates an event. Your app gets the request unchanged and decides by itself.
@@ -38,13 +40,13 @@ Each decoy request creates an **event**. Some behavior stands out, and then the 
 | Signal | In plain words |
 |---|---|
 | `decoy_key_used` 🔴 | Someone used a key that only a decoy gives away |
-| `key_shared_across_clients` 🔴 | The same key came from a second address |
+| `key_shared_across_clients` | Several clients used the same key. Everyone who opens a record sees the same key, so this does not prove that they work together. |
 | `exploration` | One client read its third different record |
 | `nonsense_probe` | A client guessed a path or an ID that we never showed |
 | `burst` | 10 decoy requests in 10 seconds |
 | `first_touch` | A client reached a decoy for the first time in 72 hours |
 
-The two red ones are **critical**. They do not depend on a guess or a score: the key exists nowhere else. [Signals and alerts](alerts.md) explains what to do about each.
+The red one is **critical**. It does not depend on a guess or a score: the key exists nowhere else. [Signals and alerts](alerts.md) explains what to do about each.
 
 ## When something goes wrong
 

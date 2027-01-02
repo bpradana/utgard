@@ -126,7 +126,7 @@ func TestAddressesWithOneKeyAreOneOperation(t *testing.T) {
 		client.from("203.0.113.9").get(usersPath, "")
 
 		shared := log.with(utgard.SignalKeyShared)
-		if len(shared) != 1 || !shared[0].Critical || shared[0].Client != "198.51.100.2" {
+		if len(shared) != 1 || shared[0].Critical || shared[0].Client != "198.51.100.2" {
 			t.Errorf("unexpected shared key events %+v", shared)
 		}
 
