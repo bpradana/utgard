@@ -28,6 +28,7 @@ Everything is one `utgard.Config`. Only `Secret` and `Decoys` are required.
 | `Issues` | Shows a decoy key on each single record |
 | `Requires` | The `ID` of the decoy whose key opens this one. 0 means open. |
 | `Tree` | Also owns every path below `Path` |
+| `EnvelopeFields` | Replaces the [constant fields](matching-your-api.md#fields-around-every-answer) of the profile for this decoy. New after `v1.0.0-rc.2`. |
 
 ## What visitors can request
 

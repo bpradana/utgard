@@ -172,3 +172,8 @@ Why things are the way they are. "The brief" is the original plan for v1.
   there is no migration guide.
 - **Cooldown for each client.** Owner decision, 2027-01-02. Grouping by `Operation` hid the critical alert of a second client with the
   same key, who can be a stranger. `CriticalPerMinute` limits a visitor who changes addresses.
+- **Envelope.** Owner decision, 2027-01-02. Constant fields are raw JSON, because a Go map loses their order. They always come before
+  the data. The owner preferred this over a template with placeholders, which would allow any order but is harder to check.
+- **Fields need a record name.** A list with `code` beside a record without it would look odd, so `New` refuses that.
+- **Learned envelopes.** Values are generic, as in errors. `success` and `ok` become `true`, because a successful answer that says `false`
+  gives the decoy away. Names that vary per request or page are left out.

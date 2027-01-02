@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Envelopes.** `HostProfile.Envelope` puts constant fields such as `code` and `message` around lists and single records, and `Decoy.EnvelopeFields` replaces them for one decoy. [How to use it](docs/matching-your-api.md#fields-around-every-answer)
+- `ListShape.Pages` names the number of pages, such as `meta.total_pages`.
+- `utgard learn` finds envelopes, wrapped records and the number of pages.
+
 ## v1.0.0-rc.2
 
 - **Undo a block.** `Engine.Release` lets one client back in, and `Engine.SetEnforcement` stops or restarts all blocking. Both reach every replica through the shared store.

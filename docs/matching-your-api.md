@@ -130,13 +130,63 @@ func LoadProfile(path string) (utgard.HostProfile, error) {
 
 Set the result as `Config.Profile`. `New` returns an error if something in it does not fit.
 
+## Fields around every answer
+
+Some APIs wrap each successful answer in the same fields, such as `code` and `message`. Without them, a decoy stands out. Set them as an **envelope**.
+
+*New after `v1.0.0-rc.2`, together with `list.pages`.*
+
+```go
+package decoys
+
+import (
+	"encoding/json"
+
+	"github.com/bpradana/utgard"
+)
+
+var Profile = utgard.HostProfile{
+	Envelope: utgard.Envelope{
+		Fields: json.RawMessage(`{"code":200,"message":"OK","entity":"system"}`),
+		Record: "data",
+	},
+	List: utgard.ListShape{
+		Data: "data", Page: "meta.page", Size: "meta.per_page", Total: "meta.total", Pages: "meta.total_pages",
+		SizeQuery: "per_page",
+	},
+}
+
+var Decoys = []utgard.Decoy{{
+	Path: "/api/v1/admin/settings", Kind: "settings", ID: 1, Issues: true,
+	EnvelopeFields: json.RawMessage(`{"code":200,"message":"settings retrieved","entity":"settings"}`),
+}}
+```
+
+A list and a single record, shortened:
+
+```text
+{"code":200,"message":"settings retrieved","entity":"settings","data":[…],"meta":{"page":1,"per_page":1,"total":8,"total_pages":8}}
+{"code":200,"message":"settings retrieved","entity":"settings","data":{"id":"25f0ee95-…", …, "api_key":"mcc_live_5GxcbB…"}}
+```
+
+- `Fields` come first, in your order. Then the data, then the paging.
+- `Record` names the field around a single record. It is required with `Fields`.
+- `EnvelopeFields` replaces `Fields` for one decoy. `{}` removes them.
+- Errors do not get the envelope. Write their complete body in `errors`.
+- A name can be used only once. `New` returns an error if a field has the name of the data or the paging, or if the list is `bare`.
+
+**Every visitor sees the same values.** Never put in request IDs, timestamps or personal data.
+
+`utgard learn` finds these fields when you give it a list and a single record. It writes generic values such as `"message": "OK"`, so replace them with yours. Fields that change per request or page, such as `request_id` and `next`, are left out.
+
 ## Or write it by hand
 
 | Setting | Changes | Without it |
 |---|---|---|
 | `headers` | Headers on every decoy answer | none |
 | `errors` | Body and headers of 401, 403, 404, 405 and 429 | `{"error":"not found"}` and similar |
-| `list` | Names of the list, page, size and total, or `bare` for a plain array | `data`, `page`, `page_size`, `total` |
+| `list` | Names of the list, page, size, total and number of pages, or `bare` for a plain array | `data`, `page`, `page_size`, `total` |
+| `envelope` | [Constant fields around every answer](#fields-around-every-answer), and the name around a single record | none |
 | `casing` | `snake` or `camel` field names | `snake` |
 | `ids.style` | `uuid`, `integer` or `prefixed` (`usr_7cDR2…`) | `uuid` |
 | `keyPrefix` | Start of every decoy key | made from your secret, such as `xgr_live_` |
@@ -154,6 +204,8 @@ Two warnings:
 |---|---|
 | `snake_case` or `camelCase` | ✅ |
 | A plain JSON array, or an envelope such as `{"data": […]}` | ✅ |
+| The same fields around every answer, such as `code` and `message` | ✅ |
+| A request ID or the time in the body | ❌ |
 | Page numbers, at the top or one level below it, such as `meta.page` | ✅ |
 | UUIDs | ✅ always version 4 |
 | Integer or prefixed IDs | ✅ |
@@ -163,7 +215,7 @@ Two warnings:
 | Objects inside a record | ❌ values, lists and references only |
 | XML or other formats | ❌ |
 
-If your API uses something from the last rows, a tripwire or a locked decoy still works well, because it shows little.
+If your API uses something with ❌, a tripwire or a locked decoy still works well, because it shows little.
 
 ## Compare
 
