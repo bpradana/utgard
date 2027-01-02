@@ -37,4 +37,4 @@ cd utgard
 GOWORK=off go test -run '^$' -bench 'RealRequest|Decoy' -benchmem .
 ```
 
-Measured on an Apple M1 Pro with Go 1.27.5: `v1.0.0-rc.2` on 2027-01-02. The adapters were measured with temporary benchmarks that are not in the repository. Compare only numbers from the same machine.
+Measured on an Apple M1 Pro with Go 1.27.5: `v1.0.0-rc.3` on 2027-01-02. The adapters were measured for `v1.0.0-rc.2` with temporary benchmarks that are not in the repository. Compare only numbers from the same machine.

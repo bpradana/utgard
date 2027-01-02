@@ -9,7 +9,7 @@ You need Go 1.26 or later. The adapter supports Fiber v2.
 ```sh
 mkdir decoy-demo && cd decoy-demo
 go mod init example.com/demo
-go get github.com/bpradana/utgard/adapters/fiberv2@v1.0.0-rc.2
+go get github.com/bpradana/utgard/adapters/fiberv2@v1.0.0-rc.3
 ```
 
 Keep the version in the command, because Go does not pick a release candidate by itself.

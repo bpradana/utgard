@@ -161,7 +161,7 @@ Each step can stop a message. Each has its own counter:
 | Counter | Meaning | What to do |
 |---|---|---|
 | `engine.Stats().DroppedEvents` | The detection or observer queue was full. The event is lost. | Make the observer faster, or raise `Limits.Events` |
-| `engine.Stats().DroppedCritical` | The same for critical events, such as a used key. New after `v1.0.0-rc.2`. | Act at once: a used key was not reported. |
+| `engine.Stats().DroppedCritical` | The same for critical events, such as a used key. | Act at once: a used key was not reported. |
 | none | The signal is in `Disabled` or below `MinSeverity` | Check your alert settings |
 | `alerts.Stats().Dropped` | The alert queue was full | Your chat is slow or down. Raise `QueueSize`. |
 | `alerts.Stats().Suppressed` | Cooldown: the same signal from the same client was sent a short time ago | Normal. Lower `Cooldown` if you miss something. |

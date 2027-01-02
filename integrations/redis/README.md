@@ -18,7 +18,7 @@ You do **not** need Redis to recognize a decoy key on every replica. The same `S
 You need Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/redis@v1.0.0-rc.2
+go get github.com/bpradana/utgard/integrations/redis@v1.0.0-rc.3
 ```
 
 Keep the version in the command, because Go does not pick a release candidate by itself.
@@ -52,8 +52,15 @@ Requests never wait for Redis. When it is slow or down, each replica continues w
 
 - Names are hashes, so Redis holds no client address and no key. Values are decisions, hashes and the origin of a decoy key.
 - Sets have at most 16 members, and every entry expires: most after 72 hours or less, those about decoy keys after 60 days, and decisions when they end.
-- **The number of entries grows with the number of visitors to decoys.** `Limits.Clients` does not bound it. Set a memory limit and an eviction policy such as `volatile-lru`.
-- Better still, do not share the instance with something your business needs, such as sessions or queues. A flood of visitors could push that data out.
+- **The number of entries grows with the number of visitors to decoys.** `Limits.Clients` does not bound it. Use a separate Redis with a memory limit and an eviction policy:
+
+  ```text
+  maxmemory 256mb
+  maxmemory-policy volatile-lru
+  ```
+
+  When it is full, Redis removes the entries that were not used for the longest time. That can include a block, but a replica that remembers the block keeps it.
+- **Do not share the instance with something your business needs,** such as sessions or queues. A flood of visitors could push that data out.
 - The Redis user needs `EVAL`, `EVALSHA`, `SCARD`, `SADD`, `PEXPIRE`, `SET` and `GET` for the prefix.
 
 [Utgard](../../README.md) · [MIT license](LICENSE)

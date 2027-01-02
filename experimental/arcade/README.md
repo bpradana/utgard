@@ -27,7 +27,7 @@ CRITICAL decoy_key_used: the key won in the puzzle was used on decoy 1
 ## Add it
 
 ```sh
-go get github.com/bpradana/utgard/experimental/arcade@v0.1.1
+go get github.com/bpradana/utgard/experimental/arcade@v0.1.2
 ```
 
 ```go

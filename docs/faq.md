@@ -59,18 +59,25 @@ It runs, but its output is only useful for the library. The [command](../cmd/utg
 **What happens when I change the secret?**
 Visitors see new names and keys, and active blocks are forgotten. [The full list](production.md#change-the-secret)
 
+**Why is it called Utgard?**
+In Norse myth, Thor once visited **Utgard**, the castle of a giant king. The king offered him some easy contests. Empty this drinking horn. Lift my cat. Wrestle my old nurse. The strongest of the gods failed at all three.
+
+The next morning the king told him the truth. The horn was connected to the sea. The cat was the serpent that circles the world. The old woman was Old Age, and nobody beats her. Thor raised his hammer, but the castle was gone. There was only an empty plain.
+
+That is this library: a place that looks real and keeps a visitor busy with things that are not what they seem, while you watch. The name means roughly "outer yard", the land outside the fence, and that is where your decoys stand. The logo tells the same story: a U with one solid wall, and one that is only an illusion.
+
 ## Problems
 
 **`go get` says "found, but does not contain package".**
 This happens when `GOPRIVATE` or `GONOPROXY` is set, which is common in companies, and the Utgard core is already on your machine. Go then looks for the adapter inside the core and stops. Download the adapter first, and then add it:
 
 ```sh
-go mod download github.com/bpradana/utgard/adapters/gin@v1.0.0-rc.2
-go get github.com/bpradana/utgard/adapters/gin@v1.0.0-rc.2
+go mod download github.com/bpradana/utgard/adapters/gin@v1.0.0-rc.3
+go get github.com/bpradana/utgard/adapters/gin@v1.0.0-rc.3
 ```
 
 **An example does not compile.**
-Name the version: `go get github.com/bpradana/utgard@v1.0.0-rc.2`. Go does not pick a release candidate by itself. All Utgard modules in your `go.mod` must come from the same release. [Modules and versions](configuration.md#modules-and-versions)
+Name the version: `go get github.com/bpradana/utgard@v1.0.0-rc.3`. Go does not pick a release candidate by itself. All Utgard modules in your `go.mod` must come from the same release. [Modules and versions](configuration.md#modules-and-versions)
 
 **My decoy returns my app's own 404.**
 Utgard did not see the request or does not own the path. Check that the middleware wraps the whole app, that the path is in `engine.Routes()`, and that there is no slash at the end. `/api/admin/users/` belongs to your app, unless the decoy is a `Tree`.

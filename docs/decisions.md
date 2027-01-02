@@ -182,3 +182,5 @@ Why things are the way they are. "The brief" is the original plan for v1.
   then ends the search with "does not contain package". Every repository with nested modules can show this. We explain it instead of
   merging the modules, because that would give every host the dependencies of all frameworks.
 - **Methods in events** are limited to a known list. Everything else becomes `other`, because its text comes from the visitor.
+- **No limit for Redis in Utgard.** Owner decision, 2027-01-02. An allowance of new visitors for each replica was considered. In a flood it would
+  weaken detection across replicas, restarts would reset it, and it adds code. A separate Redis with a memory limit solves the same problem.

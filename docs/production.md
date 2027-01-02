@@ -83,7 +83,7 @@ What replicas *remember* is different. Each one counts visits and blocks clients
 
 - Blocks and releases reach the other replicas within about 10 seconds, not at once.
 - When Redis fails, replicas continue on their own.
-- The data in Redis grows with the number of visitors to decoys. Set a memory limit, and do not share the instance with something your business needs.
+- **Give Utgard its own Redis, with a memory limit and the eviction policy `volatile-lru`.** Its data grows with the number of visitors to decoys. In a Redis that also holds your sessions, a flood of visitors could push those out.
 
 ## Change the secret
 

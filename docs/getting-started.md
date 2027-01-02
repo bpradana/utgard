@@ -11,7 +11,7 @@ You need Go 1.25 or later, `curl` and `openssl`. Everything stays on your own ma
 ```sh
 mkdir utgard-demo && cd utgard-demo
 go mod init example.com/demo
-go get github.com/bpradana/utgard@v1.0.0-rc.2
+go get github.com/bpradana/utgard@v1.0.0-rc.3
 ```
 
 Save this as `main.go`:

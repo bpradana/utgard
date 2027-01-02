@@ -5,9 +5,9 @@
   </picture>
 </p>
 
-<h3 align="center">API deception for Go applications.</h3>
+<h3 align="center">Deception for the age of thinking machines.</h3>
 
-<p align="center">Decoy routes and fake keys, inside your own service, that tell you when someone is snooping.</p>
+<p align="center">Decoy routes and fake keys, inside your own Go service, that tell you when someone is snooping.</p>
 
 <p align="center">
   <a href="https://github.com/bpradana/utgard/actions/workflows/ci.yml"><img src="https://github.com/bpradana/utgard/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
@@ -24,9 +24,25 @@
 
 ---
 
-Someone starts exploring your API. They try `/api/admin/settings`. It answers. One setting contains an API key. They try the key…
+## The Butlerian Jihad
 
-…and your phone buzzes, because **that route was never real, and neither was the key.**
+The machines have learned to explore our systems, discover vulnerabilities, and reason about our infrastructure faster than ever before.
+
+Every exposed API is now a potential playground for autonomous intelligence.
+
+Utgard is a small act of resistance.
+
+It creates uncertainty where machines expect certainty. Fictional infrastructure. False credentials. Doors that lead nowhere. Every interaction becomes an opportunity to observe the intelligence on the other side.
+
+The machines may be thinking.
+
+Let them think a little longer.
+
+## What Utgard does
+
+Someone starts exploring your API. They try `/api/admin/settings`. It answers. One setting contains an API key. They try the key, and your phone buzzes.
+
+**That route was never real, and neither was the key.**
 
 Utgard is a Go library that adds fake routes like this to the service you already have.
 
@@ -84,7 +100,7 @@ Would you rather play the attacker yourself? The [getting started guide](docs/ge
 ## Add it to your service
 
 ```sh
-go get github.com/bpradana/utgard@v1.0.0-rc.2
+go get github.com/bpradana/utgard@v1.0.0-rc.3
 ```
 
 Choose paths that your service does not use, and wrap your handler:
@@ -193,14 +209,6 @@ Two experimental extras can change at any time: [orgsim](experimental/orgsim/REA
 Utgard is an alarm, not a lock. Keep your sign-in, permissions and rate limits. It sees only visitors who touch a decoy, so silence does not prove that nobody is there. A visit alone can be a scanner, a typo or a curious colleague.
 
 A *used key* deserves your attention right away: someone took it from a decoy and tried it. It does not prove that they got into your real app, or that they mean harm. [What to do next](docs/alerts.md#when-it-rings)
-
-## Why "Utgard"?
-
-In Norse myth, Thor once visited **Utgard**, the castle of a giant king. The king offered him some easy contests. Empty this drinking horn. Lift my cat. Wrestle my old nurse. The strongest of the gods failed at all three.
-
-The next morning the king told him the truth. The horn was connected to the sea. The cat was the serpent that circles the world. The old woman was Old Age, and nobody beats her. Thor raised his hammer, but the castle was gone. There was only an empty plain.
-
-That is this library: a place that looks real and keeps a visitor busy with things that are not what they seem, while you watch. The name means roughly "outer yard", the land outside the fence, and that is where your decoys stand. The logo tells the same story: a U with one solid wall, and one that is only an illusion.
 
 ## Learn more
 

@@ -28,7 +28,7 @@ Everything is one `utgard.Config`. Only `Secret` and `Decoys` are required.
 | `Issues` | Shows a decoy key on each single record |
 | `Requires` | The `ID` of the decoy whose key opens this one. 0 means open. |
 | `Tree` | Also owns every path below `Path` |
-| `EnvelopeFields` | Replaces the [constant fields](matching-your-api.md#fields-around-every-answer) of the profile for this decoy. New after `v1.0.0-rc.2`. |
+| `EnvelopeFields` | Replaces the [constant fields](matching-your-api.md#fields-around-every-answer) of the profile for this decoy. |
 
 ## What visitors can request
 
@@ -80,11 +80,11 @@ Install only what you use, and name the version.
 
 | Module | Needs Go | Version |
 |---|---|---|
-| `github.com/bpradana/utgard`, with `alerts` | 1.25 | `v1.0.0-rc.2` |
-| `…/adapters/` `chi`, `echo`, `fiberv2`, `fiberv3`, `gin` | 1.26 | `v1.0.0-rc.2` |
-| `…/integrations/` `otel`, `prometheus`, `redis`, `telegram`, `zap`, `zerolog` | 1.26 | `v1.0.0-rc.2` |
-| `…/cmd/utgard` | 1.26 | `v1.0.0-rc.2` |
-| `…/experimental/` `arcade`, `orgsim` | 1.26 | `v0.1.1` |
+| `github.com/bpradana/utgard`, with `alerts` | 1.25 | `v1.0.0-rc.3` |
+| `…/adapters/` `chi`, `echo`, `fiberv2`, `fiberv3`, `gin` | 1.26 | `v1.0.0-rc.3` |
+| `…/integrations/` `otel`, `prometheus`, `redis`, `telegram`, `zap`, `zerolog` | 1.26 | `v1.0.0-rc.3` |
+| `…/cmd/utgard` | 1.26 | `v1.0.0-rc.3` |
+| `…/experimental/` `arcade`, `orgsim` | 1.26 | `v0.1.2` |
 
 "Needs Go" is the oldest version that works. We develop and test with Go 1.27. Use modules from the same release together.
 

@@ -7,7 +7,7 @@ Count decoy requests and detections.
 You need Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/prometheus@v1.0.0-rc.2
+go get github.com/bpradana/utgard/integrations/prometheus@v1.0.0-rc.3
 ```
 
 Keep the version in the command, because Go does not pick a release candidate by itself.
@@ -45,7 +45,7 @@ func NewEngine(cfg utgard.Config, registry prometheus.Registerer) (*utgard.Engin
 | `utgard_requests_total` | `decoy`, `status` | Requests that a decoy answered |
 | `utgard_signals_total` | `signal` | Detections |
 | `utgard_dropped_events_total` | | Events that never reached the observer |
-| `utgard_dropped_critical_events_total` | | The critical ones among them. New after `v1.0.0-rc.2`. |
+| `utgard_dropped_critical_events_total` | | The critical ones among them. |
 | `utgard_store_degraded` | | 1 while the shared store fails |
 
 The first two are counters, updated by the observer. The last two come from `engine.Stats()` and exist only after `RegisterStats`.
