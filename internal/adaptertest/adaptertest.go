@@ -71,6 +71,7 @@ func Run(t *testing.T, start Start) {
 
 	checks := map[string]func(*testing.T, Start){
 		"responses match net/http":      checkResponses,
+		"envelopes match net/http":      checkEnvelopes,
 		"real requests reach the host":  checkHost,
 		"keys on real routes":           checkRealRouteKey,
 		"refused clients":               checkRefusal,

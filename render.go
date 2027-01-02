@@ -14,7 +14,7 @@ const (
 
 var errValue = errors.New("unsupported field value")
 
-func (e *Engine) renderList(kind string, count uint64, page pageRequest) ([]byte, error) {
+func (e *Engine) renderList(kind string, open []byte, count uint64, page pageRequest) ([]byte, error) {
 	start, end := page.bounds(count)
 	records := []byte{'['}
 
@@ -31,7 +31,7 @@ func (e *Engine) renderList(kind string, count uint64, page pageRequest) ([]byte
 		}
 	}
 
-	return e.list.wrap(append(records, ']'), page, count), nil
+	return e.list.wrap(open, append(records, ']'), page, count), nil
 }
 
 // appendRecord writes the ID, the source's fields in order, and the key when there is one.

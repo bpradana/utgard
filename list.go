@@ -14,7 +14,9 @@ const (
 	maxPageSize     = 100
 )
 
-var errListName = errors.New("list name must be unique, and only page, size and total may have one dot")
+var errListName = errors.New(
+	"list name must be unique, and only names of page, size, total and pages may have a dot",
+)
 
 // ListShape names the parts of a list response. When Data, Page, Size and Total are all empty, a list has the names
 // data, page, page_size and total. Otherwise Data is required, and another empty name leaves that part out. A name
@@ -26,6 +28,8 @@ type ListShape struct {
 	Page  string `json:"page,omitempty"`
 	Size  string `json:"size,omitempty"`
 	Total string `json:"total,omitempty"`
+	// Pages names the number of pages. It has no default name.
+	Pages string `json:"pages,omitempty"`
 	// PageQuery and SizeQuery name the query parameters. Empty uses page and page_size.
 	PageQuery string `json:"pageQuery,omitempty"`
 	SizeQuery string `json:"sizeQuery,omitempty"`
@@ -42,7 +46,9 @@ type listValue struct {
 
 // names returns the names that are set.
 func (s ListShape) names() []string {
-	return slices.DeleteFunc([]string{s.Data, s.Page, s.Size, s.Total}, func(name string) bool { return name == "" })
+	all := []string{s.Data, s.Page, s.Size, s.Total, s.Pages}
+
+	return slices.DeleteFunc(all, func(name string) bool { return name == "" })
 }
 
 func (s ListShape) validate() error {
@@ -100,19 +106,21 @@ func (s ListShape) parsePage(query url.Values) pageRequest {
 	return pageRequest{number: positive(query.Get(s.PageQuery), 1), size: min(size, maxPageSize)}
 }
 
-// wrap puts encoded records in the envelope. Plain values come before objects.
-func (s ListShape) wrap(records []byte, page pageRequest, count uint64) []byte {
+// wrap puts encoded records in the envelope, which starts with open. Plain values come before objects.
+func (s ListShape) wrap(open, records []byte, page pageRequest, count uint64) []byte {
 	if s.Bare {
 		return records
 	}
 
-	body := append(strconv.AppendQuote([]byte{'{'}, s.Data), ':')
+	body := append(strconv.AppendQuote(slices.Clone(open), s.Data), ':')
 	body = append(body, records...)
 	groups := map[string][]listValue{}
 
 	var order []string
 
-	for _, part := range []listValue{{s.Page, page.number}, {s.Size, page.size}, {s.Total, count}} {
+	for _, part := range []listValue{
+		{s.Page, page.number}, {s.Size, page.size}, {s.Total, count}, {s.Pages, page.pages(count)},
+	} {
 		group, child, nested := strings.Cut(part.name, ".")
 
 		switch {
@@ -160,6 +168,11 @@ func positive(text string, fallback uint64) uint64 {
 	}
 
 	return value
+}
+
+// pages returns the number of pages that hold count records.
+func (p pageRequest) pages(count uint64) uint64 {
+	return (count + p.size - 1) / p.size
 }
 
 // bounds returns the first index of the page and the index after its last record.

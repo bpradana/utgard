@@ -30,7 +30,8 @@ type Engine struct {
 	profile  HostProfile
 	list     ListShape
 	errors   map[int]ErrorResponse
-	detector *detector // Nil without an observer and Decide.
+	wrappers map[uint16]envelope // By decoy ID.
+	detector *detector           // Nil without an observer and Decide.
 	requests atomic.Uint64
 	trapOf   []ownedTrap // One per trap path, in the order of the route table after the decoys.
 	paths    []string
@@ -158,17 +159,12 @@ func (e *Engine) prepare(cfg Config) error {
 		return fmt.Errorf("host profile: %w", err)
 	}
 
-	owned := make([]route.Collection, len(e.decoys))
-	for i, decoy := range e.decoys {
-		owned[i] = route.Collection{Path: decoy.Path, Tree: decoy.Tree}
-		e.paths = append(e.paths, decoy.Path, decoy.Path+"/{id}")
-
-		if decoy.Tree {
-			e.paths = append(e.paths, decoy.Path+"/{path...}")
-		}
+	e.wrappers, err = cfg.envelopes()
+	if err != nil {
+		return err
 	}
 
-	owned, err = e.ownTraps(cfg, owned)
+	owned, err := e.ownTraps(cfg, e.ownDecoys())
 	if err != nil {
 		return err
 	}
@@ -185,6 +181,21 @@ func (e *Engine) prepare(cfg Config) error {
 	}
 
 	return validateKinds(e.decoys, e.source)
+}
+
+// ownDecoys returns the routes of the decoys and adds them to paths.
+func (e *Engine) ownDecoys() []route.Collection {
+	owned := make([]route.Collection, len(e.decoys))
+	for i, decoy := range e.decoys {
+		owned[i] = route.Collection{Path: decoy.Path, Tree: decoy.Tree}
+		e.paths = append(e.paths, decoy.Path, decoy.Path+"/{id}")
+
+		if decoy.Tree {
+			e.paths = append(e.paths, decoy.Path+"/{path...}")
+		}
+	}
+
+	return owned
 }
 
 func (e *Engine) prepareCodecs(cfg Config) error {
@@ -332,7 +343,7 @@ func (v visit) unlocked(now time.Time) bool {
 }
 
 func (e *Engine) render(r *http.Request, current visit) (response, error) {
-	kind := current.decoy.Kind
+	kind, wrapper := current.decoy.Kind, e.wrappers[current.decoy.ID]
 
 	count, err := e.source.Count(kind)
 	if err != nil {
@@ -340,7 +351,7 @@ func (e *Engine) render(r *http.Request, current visit) (response, error) {
 	}
 
 	if !current.match.Item {
-		body, err := e.renderList(kind, count, e.list.parsePage(r.URL.Query()))
+		body, err := e.renderList(kind, wrapper.list, count, e.list.parsePage(r.URL.Query()))
 
 		return response{status: http.StatusOK, body: body}, err
 	}
@@ -359,8 +370,13 @@ func (e *Engine) render(r *http.Request, current visit) (response, error) {
 	}
 
 	body, err := e.appendRecord(nil, kind, index, key)
+	if err != nil {
+		return response{}, err
+	}
 
-	return response{status: http.StatusOK, body: body, record: fmt.Sprint(kind, " ", index), private: key != ""}, err
+	return response{
+		status: http.StatusOK, body: wrapper.wrapRecord(body), record: fmt.Sprint(kind, " ", index), private: key != "",
+	}, nil
 }
 
 func (e *Engine) issue(decoy uint16, index uint64) string {

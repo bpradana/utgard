@@ -2,6 +2,7 @@ package utgard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -83,6 +84,8 @@ type Decoy struct {
 	// Tree also owns every path below Path. Unknown paths return the normal 404 and send an event. Use it only where
 	// the host has no routes.
 	Tree bool
+	// EnvelopeFields replaces Envelope.Fields of the profile for this decoy. Nil uses the profile.
+	EnvelopeFields json.RawMessage
 }
 
 func (c Config) validate() error {

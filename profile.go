@@ -33,8 +33,10 @@ type HostProfile struct {
 	KeyQuery []string `json:"keyQuery,omitempty"`
 	// Errors holds the responses for statuses 401, 403, 404, 405 and 429.
 	Errors map[int]ErrorResponse `json:"errors,omitempty"`
-	// List names the envelope of a list.
+	// List names the data and paging fields of a list.
 	List ListShape `json:"list,omitzero"`
+	// Envelope adds constant fields to successful responses and wraps single records.
+	Envelope Envelope `json:"envelope,omitzero"`
 	// Casing applies to the field names of records and to the default list names.
 	Casing Casing `json:"casing,omitempty"`
 	// IDs selects how record IDs look.

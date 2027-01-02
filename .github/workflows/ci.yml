@@ -35,6 +35,7 @@ jobs:
           for package in recordid decoykey; do go test -fuzz=FuzzDecode -fuzztime=10s "./internal/$package"; done
           go test -fuzz=FuzzFormats -fuzztime=10s ./internal/recordid
           go test -fuzz=FuzzProfile -fuzztime=10s ./internal/learn
+          go test -fuzz=FuzzEnvelope -fuzztime=10s .
           go test -fuzz=FuzzMatch -fuzztime=10s ./internal/route
       - name: Fuzz orgsim
         working-directory: experimental/orgsim

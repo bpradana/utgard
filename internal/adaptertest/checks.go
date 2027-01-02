@@ -76,8 +76,8 @@ func (b browser) send(t *testing.T, sent request) reply {
 	return reply{status: response.StatusCode, header: response.Header, body: string(body)}
 }
 
-// leak reads a settings record and returns its path and the key it shows.
-func (b browser) leak(t *testing.T) (string, string) {
+// firstRecord returns the path of the first settings record.
+func (b browser) firstRecord(t *testing.T) string {
 	t.Helper()
 
 	var page struct {
@@ -91,11 +91,18 @@ func (b browser) leak(t *testing.T) (string, string) {
 		t.Fatalf("no settings: %v", err)
 	}
 
+	return settingsPath + "/" + page.Data[0].ID
+}
+
+// leak reads a settings record and returns its path and the key it shows.
+func (b browser) leak(t *testing.T) (string, string) {
+	t.Helper()
+
 	var record map[string]any
 
-	path := settingsPath + "/" + page.Data[0].ID
+	path := b.firstRecord(t)
 
-	err = json.Unmarshal([]byte(b.send(t, request{method: http.MethodGet, path: path}).body), &record)
+	err := json.Unmarshal([]byte(b.send(t, request{method: http.MethodGet, path: path}).body), &record)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +148,30 @@ func checkResponses(t *testing.T, start Start) {
 
 	if calls := host.calls.Load(); calls != 0 {
 		t.Errorf("%d decoy requests reached the host", calls)
+	}
+}
+
+// checkEnvelopes compares lists and records that the profile and a decoy wrap in constant fields.
+func checkEnvelopes(t *testing.T, start Start) {
+	t.Helper()
+
+	cfg := config()
+	cfg.Profile.Envelope = utgard.Envelope{Fields: json.RawMessage(`{"code":200}`), Record: "data"}
+	cfg.Decoys[0].EnvelopeFields = json.RawMessage(`{"code":200,"entity":"settings"}`)
+	host := newHost(t, cfg)
+	want, got := newBrowser(t, Reference(t, host)), newBrowser(t, start(t, host))
+
+	for _, path := range []string{settingsPath, want.firstRecord(t)} {
+		full, head := request{method: http.MethodGet, path: path}, request{method: http.MethodHead, path: path}
+		reference, actual := want.send(t, full), got.send(t, full)
+
+		if !reflect.DeepEqual(actual, reference) || !reflect.DeepEqual(got.send(t, head), want.send(t, head)) {
+			t.Errorf("%s:\ngot  %+v\nwant %+v", path, actual, reference)
+		}
+
+		if !strings.HasPrefix(actual.body, `{"code":200,"entity":"settings","data":`) {
+			t.Errorf("%s has no envelope: %s", path, actual.body)
+		}
 	}
 }
 

@@ -1,7 +1,7 @@
 # Approved v1 public API
 
 Status: approved by the owner on 2027-01-02. The owner also approved the M2 changes to
-`ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`. M3 added `Event.Operation`. M6 added `TrapContext.Refuse`. Everything below exists now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
+`ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`. M3 added `Event.Operation`. M6 added `TrapContext.Refuse`. `Envelope`, `Decoy.EnvelopeFields` and `ListShape.Pages` were approved on 2027-01-02, after `v1.0.0-rc.2`. Everything below exists now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
 
 Package `utgard`:
 
@@ -27,6 +27,8 @@ type Decoy struct {
 	Requires uint16
 	Issues   bool
 	Tree     bool
+
+	EnvelopeFields json.RawMessage // Replaces Envelope.Fields. Nil: the profile.
 }
 
 type HostProfile struct {
@@ -35,6 +37,7 @@ type HostProfile struct {
 	KeyQuery   []string
 	Errors     map[int]ErrorResponse // 401, 403, 404, 405 and 429.
 	List       ListShape
+	Envelope   Envelope
 	Casing     Casing
 	IDs        IDFormat
 	MediaTypes []string // JSON types. Nil: application/json.
@@ -45,10 +48,17 @@ type ErrorResponse struct {
 	Body    string
 }
 
+// Envelope surrounds successful lists and single records. Errors and traps do not get it.
+type Envelope struct {
+	Fields json.RawMessage // A JSON object of constant fields, in order. Needs Record.
+	Record string          // The field that holds a single record. Empty: no wrapper.
+}
+
 // ListShape names the envelope fields and query parameters of a list. "meta.total" is a nested name.
 type ListShape struct {
 	Bare                    bool // An array without an envelope.
 	Data, Page, Size, Total string
+	Pages                   string // The number of pages. No default.
 	PageQuery, SizeQuery    string
 }
 
