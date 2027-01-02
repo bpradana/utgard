@@ -100,7 +100,7 @@ For Telegram, use the [ready-made notifier](../integrations/telegram/README.md).
 
 | Setting | Default |
 |---|---|
-| `Cooldown`: the same signal from the same client or operation is sent once per | 15 minutes |
+| `Cooldown`: the same signal from the same client is sent once per | 15 minutes |
 | `PerMinute`, below critical | 10 |
 | `CriticalPerMinute`, counted separately | 10 |
 | `QueueSize` | 256 |
@@ -163,10 +163,10 @@ Each step can stop a message. Each has its own counter:
 | `engine.Stats().DroppedEvents` | The detection or observer queue was full. The event is lost. | Make the observer faster, or raise `Limits.Events` |
 | none | The signal is in `Disabled` or below `MinSeverity` | Check your alert settings |
 | `alerts.Stats().Dropped` | The alert queue was full | Your chat is slow or down. Raise `QueueSize`. |
-| `alerts.Stats().Suppressed` | Cooldown: the same signal for the same key or client was sent a short time ago | Normal. Lower `Cooldown` if you miss something. |
+| `alerts.Stats().Suppressed` | Cooldown: the same signal from the same client was sent a short time ago | Normal. Lower `Cooldown` if you miss something. |
 | `alerts.Stats().Limited` | The rate limit was reached | Normal in a flood. Your logs still have every event that got this far. |
 | `alerts.Stats().Failed` | The notifier returned an error | Check its credentials and its network |
 
-The cooldown groups by *operation*, which is the decoy key. If a second client uses the same key within 15 minutes, its `decoy_key_used` message is suppressed, and you get `key_shared_across_clients` instead. Your logs show both.
+The cooldown is for each client. If a second client uses the same key, you get a message about that one too, because they can be strangers. Someone who changes addresses all the time therefore sends you more messages, until `CriticalPerMinute` stops them.
 
 **Next:** [Going to production](production.md)

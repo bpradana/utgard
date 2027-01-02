@@ -99,7 +99,8 @@ func TestEachSignalHasASeverity(t *testing.T) {
 	})
 }
 
-func TestCooldownGroupsAnOperation(t *testing.T) {
+// Two clients with one key can be strangers, so an alert about the first must not hide the second.
+func TestCooldownGroupsAClient(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		target := &recorder{}
@@ -111,14 +112,14 @@ func TestCooldownGroupsAnOperation(t *testing.T) {
 			sink.Observe(t.Context(), event)
 		}
 
-		if sent := target.sent(); len(sent) != 2 || sink.Stats().Suppressed != 2 {
+		if sent := target.sent(); len(sent) != 3 || sink.Stats().Suppressed != 1 {
 			t.Errorf("sent %d, suppressed %d", len(sent), sink.Stats().Suppressed)
 		}
 
 		time.Sleep(time.Hour)
 		sink.Observe(t.Context(), first)
 
-		if sent := target.sent(); len(sent) != 3 {
+		if sent := target.sent(); len(sent) != 4 {
 			t.Errorf("sent %d after the cooldown", len(sent))
 		}
 	})

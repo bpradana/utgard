@@ -62,8 +62,7 @@ type Config struct {
 	Severities map[utgard.Signal]Severity
 	// Disabled lists signals that never raise an alert.
 	Disabled []utgard.Signal
-	// Cooldown is the time in which a signal is sent once for each operation, or for each client without an
-	// operation. Default 15 minutes.
+	// Cooldown is the time in which a signal is sent once for each client. Default 15 minutes.
 	Cooldown time.Duration
 	// PerMinute limits alerts below Critical. Default 10.
 	PerMinute int
@@ -208,12 +207,7 @@ func (c Config) rules() (map[utgard.Signal]rule, error) {
 }
 
 func (e *Engine) deliver(ctx context.Context, alert Alert) {
-	group := alert.Event.Operation
-	if group == "" {
-		group = "client " + alert.Event.Client
-	}
-
-	key := string(alert.Event.Signal) + " " + group
+	key := string(alert.Event.Signal) + " " + alert.Event.Client
 
 	last, found := e.sent.Get(key)
 	if found && time.Since(last) < e.cfg.Cooldown {

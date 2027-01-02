@@ -170,3 +170,5 @@ Why things are the way they are. "The brief" is the original plan for v1.
   examples, a tutorial on one page and less absolute claims. `docs_test.go` checks links, JSON, versions and the tutorial.
 - **Only the current version.** Owner decision, 2027-01-02: nobody used the earlier releases, so the docs do not mention them and
   there is no migration guide.
+- **Cooldown for each client.** Owner decision, 2027-01-02. Grouping by `Operation` hid the critical alert of a second client with the
+  same key, who can be a stranger. `CriticalPerMinute` limits a visitor who changes addresses.
