@@ -126,3 +126,28 @@ Differences between the v1 brief and the code, and choices made where the brief 
 - **Local `replace`.** `cmd/utgard` and `experimental/orgsim` point to the core in this checkout, because no v1 core is
   published. `go install ...@version` refuses a module with `replace`, so the release must remove it. The
   lint rule `gomoddirectives` allows local paths for this.
+
+## M5
+
+- **Adapters are middleware only.** `Register` is gone. It mounted only the decoy routes, so a decoy key on a real route
+  went unnoticed, and a path such as `/api/admin/users/login` could not go back to the host.
+- **One shared test suite.** `internal/adaptertest` runs each adapter on a real server at 127.0.0.1 and compares every
+  header and body with the `net/http` middleware. It is in core, because every adapter module can import it there.
+- **Gin.** After a decoy answer without a body, such as `HEAD` on a missing record, Gin wrote its own 404 page. The adapter now
+  sends the header itself.
+- **Fiber.** The adapter copies the method, path and headers, because Fiber reuses their memory while events still wait. It
+  reads the body only when a trap does, so uploads to real routes are not touched. The code exists twice, because the two
+  Fiber versions share no types.
+- **Redis.** One script adds a member and limits a set to 16 members, so a visitor cannot fill Redis with one set. The store
+  returns when its deadline ends, even if the client ignores deadlines, which is the default of go-redis.
+- **Redis key prefix.** Requested by the owner: `Config.Prefix`, default `utgard:`. The prefix moved from core to the Redis store.
+- **Redis tests use miniredis**, as the owner decided. The script has not run on a real Redis server.
+- **OpenTelemetry has metrics only.** Events are delivered after the request, so a span would have no parent and no
+  duration. `NewMeterProvider` is gone too. It wrapped the OTLP exporters and had nothing to do with Utgard.
+- **Log levels.** Critical events are errors, other signals are warnings and ordinary decoy requests are information.
+- **Stats.** Prometheus and OpenTelemetry have `RegisterStats`, which reports dropped events and a degraded store.
+- **Workspace.** `mise run workspace` now adds every module. The other tasks keep `GOWORK=off`, so a missing requirement in a
+  `go.mod` fails.
+- **Overhead of the adapters.** The limit of 0 added allocations for a real request without credentials holds for core and chi.
+  Gin and Echo add 3 small allocations and about 80 ns, because they have no `http.Handler` chain. Fiber adds 32 allocations
+  and about 0.9 µs, because the request must be copied into an `http.Request`.

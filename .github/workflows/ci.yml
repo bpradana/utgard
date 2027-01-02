@@ -16,10 +16,7 @@ jobs:
             test -s "$module/LICENSE"
             example="$RUNNER_TEMP/example.go"
             awk '/^```go$/ { code=1; next } /^```$/ { code=0 } code' "$module/README.md" > "$example"
-            copy="$RUNNER_TEMP/$module"
-            mkdir -p "$(dirname "$copy")"
-            cp -R "$module" "$copy"
-            (cd "$copy" && GOWORK=off go get github.com/bpradana/utgard@v0.2.0 && GOWORK=off go vet "$example")
+            (cd "$module" && GOWORK=off go vet "$example")
           done
       - run: mise run build
       - run: bin/utgard --version

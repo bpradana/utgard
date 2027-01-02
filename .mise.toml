@@ -7,16 +7,15 @@ pre-commit = "4.6.2"
 [tasks.default]
 run = "mise tasks"
 
-# Until v1 milestone M5, every task runs each module with GOWORK=off. Adapters and integrations
-# then use the published v0.2.0 core instead of the v1 core in this checkout.
+# Every task runs each module with GOWORK=off, as CI and users do, so a missing requirement in a go.mod fails here.
+# The modules use the core in this checkout through a replace directive.
 
 [tasks.workspace]
 description = "Initialize the ignored development workspace"
 run = '''
-if [ ! -e go.work ]; then
-  go work init . adapters/* $(dirname integrations/*/go.mod)
-  go work edit -replace github.com/bpradana/utgard@v0.2.0=.
-fi
+set -eu
+[ -e go.work ] || go work init
+go work use . cmd/utgard experimental/*/ adapters/*/ $(dirname integrations/*/go.mod)
 test "$(go env GOWORK)" = "$(pwd -P)/go.work" || { echo "Enable the repository workspace (unset GOWORK)"; exit 1; }
 '''
 

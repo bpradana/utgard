@@ -20,6 +20,10 @@ v1 is a new design. It has no compatibility layer: configuration, links, tokens 
 | `WithThresholds`, `WithOnSignal`, client summaries | Signals with fixed thresholds. Each is an `Event`. |
 | `alerts` policies, summaries and shared cooldowns | The smaller `alerts` package. Cooldowns are local to a replica. |
 | `WithOrganization…`, `WithScenarioFS`, `Audit`, `DeepAudit` | The separate module `experimental/orgsim` |
+| Adapter `Register` | Adapter `New` with the framework's `Use` |
+| `redis.Store{Client: client}` | `redis.New(redis.Config{Client: client, Prefix: "…"})` |
+| `otel.New(otel.Config{…})`, `otel.NewMeterProvider` | `otel.New(provider)`, metrics only. Create the provider with the OpenTelemetry SDK. |
+| `telegram.Client.Destination` | None. Alert limits are local to a replica. |
 | `utgard` commands `serve`, `preview`, `simulate`, `audit`, `diagnostics`, `organization`, `list`, `generators`, `graph`, `routes`, `schema`, `init`, `version` | `utgard learn` and `utgard --version`. The command is now its own module. |
 
 ## Removed without a replacement
@@ -28,8 +32,12 @@ v1 is a new design. It has no compatibility layer: configuration, links, tokens 
 - **Investigations:** `Investigate`, `Replay`, `Compare`, `ClientHistory`, `ClientSummary`, evidence and parent steps.
 - **Delays:** `WithDelayLimit` and the delay action. v1 never holds a connection open.
 - **Extra formats:** XML, CSV, HTML, plain text and OpenAPI, custom renderers and content negotiation. v1 serves JSON with the media types of the host profile.
-- **Framework-neutral calls:** `Handle`, `HandleWithMetadata`, `Serve` and the `testkit` package. v1 has `Middleware`. M5 gives the adapters one shared test suite.
+- **Framework-neutral calls:** `Handle`, `HandleWithMetadata`, `Serve` and the `testkit` package. v1 has `Middleware`. The adapters share the suite in `internal/adaptertest`.
 - **Custom generators:** `WithGenerator`, and the `city` and `company` generators. Implement `Source` instead.
+
+## Changes in log fields and metrics
+
+Names changed with the events, so update dashboards and alert rules. The README of each [integration](../integrations) lists the new names. The old latency, size, depth and in-flight metrics have no successor.
 
 ## Changes in `orgsim`
 
@@ -111,3 +119,20 @@ Every test below was removed with the v0.2.0 code. Tests with a v1 successor nam
 |---|---|
 | `TestCLI`, `TestInvalidCLI` | `TestLearnWritesAProfile`, `TestRunRejects` |
 | `TestObservation`, `TestFiniteWalk` | None. `serve` and `simulate` are gone. |
+
+### Adapters and integrations
+
+| v0.2.0 test | v1 |
+|---|---|
+| `TestAdapter` of each adapter | `TestAdapter`, which runs the shared suite |
+| `TestRegistered` of each adapter | None. `Register` is gone. The suite checks encoded paths. |
+| `TestSplitForwardedHeaders` of both Fiber adapters | The suite sends a repeated header to `Identify`. Merging `Vary` is gone with content negotiation. |
+| Redis `TestCoordination` | `TestOneReplicaAddsAMember`, `TestAddRenewsTheSet` |
+| Redis `TestState` | `TestValues` |
+| Redis `TestStalledConnectionDeadline` | The same name, now with a client that ignores deadlines |
+| Redis `TestInvestigation`, `TestSharedWindow`, `TestReferences`, `TestLimitedBurst`, `BenchmarkLimitedBurst` | None. History, windows, link references and rate limits are gone. |
+| OpenTelemetry `TestSignals`, Prometheus `TestAuxiliaryEvent` | `TestEvents`, `TestStats` |
+| Telegram `TestNotificationText`, `TestBoundedText` | `TestFormat`, `TestEverySignalHasAText`, `TestVisitorCannotShapeTheMessage` |
+| Telegram `TestEvidencePipeline`, `TestFirstFollowText` | None. Alert evidence and followed links are gone. |
+| Telegram `TestSend`, `TestAcknowledgedDelivery` | The same names |
+| Zap and Zerolog `TestLog`, `TestStorageFailures`, `BenchmarkObserve` | `TestLog`. Storage failures are in `Stats` instead of events. |
