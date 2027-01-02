@@ -5,7 +5,7 @@ go 1.26.0
 require github.com/gin-gonic/gin v1.13.0
 
 require (
-	github.com/bpradana/utgard v0.0.0
+	github.com/bpradana/utgard v1.0.0-rc.2
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
@@ -37,5 +37,3 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
-
-replace github.com/bpradana/utgard => ../..

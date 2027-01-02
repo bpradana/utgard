@@ -3,7 +3,7 @@ module github.com/bpradana/utgard/integrations/zerolog
 go 1.26.0
 
 require (
-	github.com/bpradana/utgard v0.0.0
+	github.com/bpradana/utgard v1.0.0-rc.2
 	github.com/rs/zerolog v1.34.0
 )
 
@@ -13,5 +13,3 @@ require (
 	golang.org/x/sys v0.12.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
-
-replace github.com/bpradana/utgard => ../..
