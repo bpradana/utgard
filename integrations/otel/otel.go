@@ -47,15 +47,16 @@ func New(provider metric.MeterProvider) (utgard.Observer, error) {
 func RegisterStats(provider metric.MeterProvider, engine *utgard.Engine) error {
 	meter := meterOf(provider)
 
-	_, err := meter.Int64ObservableCounter("utgard.dropped_events",
-		metric.WithDescription("Events that never reached the observer."),
-		metric.WithInt64Callback(func(_ context.Context, result metric.Int64Observer) error {
-			result.Observe(int64(engine.Stats().DroppedEvents)) //nolint:gosec // A count of events fits.
-
-			return nil
-		}))
+	err := countDropped(meter, "utgard.dropped_events", "Events that never reached the observer.",
+		func() uint64 { return engine.Stats().DroppedEvents })
 	if err != nil {
-		return fmt.Errorf("create dropped event counter: %w", err)
+		return err
+	}
+
+	err = countDropped(meter, "utgard.dropped_critical_events", "Critical events that never reached the observer.",
+		func() uint64 { return engine.Stats().DroppedCritical })
+	if err != nil {
+		return err
 	}
 
 	_, err = meter.Int64ObservableGauge("utgard.store.degraded",
@@ -71,6 +72,20 @@ func RegisterStats(provider metric.MeterProvider, engine *utgard.Engine) error {
 		}))
 	if err != nil {
 		return fmt.Errorf("create store gauge: %w", err)
+	}
+
+	return nil
+}
+
+func countDropped(meter metric.Meter, name, description string, count func() uint64) error {
+	_, err := meter.Int64ObservableCounter(name, metric.WithDescription(description),
+		metric.WithInt64Callback(func(_ context.Context, result metric.Int64Observer) error {
+			result.Observe(int64(count())) //nolint:gosec // A count of events fits.
+
+			return nil
+		}))
+	if err != nil {
+		return fmt.Errorf("create counter %s: %w", name, err)
 	}
 
 	return nil

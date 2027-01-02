@@ -108,7 +108,8 @@ Why things are the way they are. "The brief" is the original plan for v1.
 - **Redis.** One script adds a member and limits a set to 16 members, so a visitor cannot fill Redis with one set. The store
   returns when its deadline ends, even if the client ignores deadlines, which is the default of go-redis.
 - **Redis key prefix.** Requested by the owner: `Config.Prefix`, default `utgard:`.
-- **Redis tests use miniredis**, as the owner decided. The script has not run on a real Redis server.
+- **Redis tests use miniredis**, as the owner decided. On 2027-01-02, the store and two replicas also worked with a real Redis 8.4, in a check
+  that is not part of the repository.
 - **OpenTelemetry has metrics only.** Events are delivered after the request, so a span would have no parent and no
   duration. Creating a meter provider is left to the OpenTelemetry SDK.
 - **Log levels.** Critical events are errors, other signals are warnings and ordinary decoy requests are information.
@@ -180,3 +181,4 @@ Why things are the way they are. "The brief" is the original plan for v1.
 - **`go get` and `GOPRIVATE`.** With `GOPRIVATE` or `GONOPROXY` set, Go first asks only its cache. A cached core without a cached adapter
   then ends the search with "does not contain package". Every repository with nested modules can show this. We explain it instead of
   merging the modules, because that would give every host the dependencies of all frameworks.
+- **Methods in events** are limited to a known list. Everything else becomes `other`, because its text comes from the visitor.

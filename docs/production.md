@@ -137,6 +137,7 @@ These are numbers of entries and not bytes. Logging, metrics and chat libraries 
 | You see | Look at |
 |---|---|
 | `DroppedEvents` increases | A slow observer, a slow `Decide`, or a flood of decoy requests. [Where did my alert go?](alerts.md#where-did-my-alert-go) |
+| `DroppedCritical` increases | The same causes, but the use of a decoy key was not reported |
 | `Degraded` stays true | Redis: is it reachable, does it answer within 250 ms, does the user have [the permissions](../integrations/redis/README.md#what-is-stored)? |
 | Every visitor has the same address | You are behind a proxy. Set [`Identify`](blocking.md#get-identify-right). |
 | Critical alerts again and again | Your own tests or scanners, or many people behind one address |

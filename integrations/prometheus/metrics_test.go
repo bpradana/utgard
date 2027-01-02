@@ -66,6 +66,9 @@ func TestStats(t *testing.T) {
 	}
 
 	err = testutil.GatherAndCompare(registry, strings.NewReader(`
+# HELP utgard_dropped_critical_events_total Critical events that never reached the observer.
+# TYPE utgard_dropped_critical_events_total counter
+utgard_dropped_critical_events_total 0
 # HELP utgard_dropped_events_total Events that never reached the observer.
 # TYPE utgard_dropped_events_total counter
 utgard_dropped_events_total 0

@@ -4,6 +4,8 @@
 
 - **Envelopes.** `HostProfile.Envelope` puts constant fields such as `code` and `message` around lists and single records, and `Decoy.EnvelopeFields` replaces them for one decoy. [How to use it](docs/matching-your-api.md#fields-around-every-answer)
 - `ListShape.Pages` names the number of pages, such as `meta.total_pages`.
+- **Lost critical events have their own counter:** `Stats().DroppedCritical`, with a metric for Prometheus and OpenTelemetry and an alert rule.
+- `Event.Method` is a known HTTP method or `other`. Before, a visitor could put any text into your logs.
 - `utgard learn` finds envelopes, wrapped records and the number of pages.
 
 ## v1.0.0-rc.2

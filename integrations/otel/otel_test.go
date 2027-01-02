@@ -58,7 +58,9 @@ func TestStats(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assertPoints(t, reader, map[string]int64{"utgard.dropped_events ": 0, "utgard.store.degraded ": 0})
+	assertPoints(t, reader, map[string]int64{
+		"utgard.dropped_events ": 0, "utgard.dropped_critical_events ": 0, "utgard.store.degraded ": 0,
+	})
 }
 
 func assertPoints(t *testing.T, reader metric.Reader, want map[string]int64) {

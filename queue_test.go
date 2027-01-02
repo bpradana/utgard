@@ -117,3 +117,39 @@ func TestCloseStopsAtTheDeadline(t *testing.T) {
 		}
 	})
 }
+
+func TestDroppedCriticalEventsAreCounted(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		observer := newBlockingObserver()
+		cfg := config()
+		cfg.Observer = observer
+		cfg.Limits.Events = 2
+		engine := newEngine(t, cfg)
+		handler := engine.Middleware(http.NotFoundHandler())
+		key := leakedKey(t, handler)
+
+		synctest.Wait()
+
+		repeat(5, func() {
+			do(handler, http.MethodGet, realPath, bearer(key))
+			synctest.Wait()
+		})
+
+		if stats := engine.Stats(); stats.DroppedCritical != 3 || stats.DroppedEvents < 3 {
+			t.Errorf("stats %+v, want 3 dropped critical events", stats)
+		}
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		err := engine.Close(ctx)
+
+		synctest.Wait()
+
+		// The observer held one event, and the two in the critical lane are lost too.
+		if stats := engine.Stats(); err == nil || stats.DroppedCritical != 5 {
+			t.Errorf("after Close: %+v, %v", stats, err)
+		}
+	})
+}

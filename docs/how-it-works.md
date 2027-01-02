@@ -77,7 +77,7 @@ If you work with events in code, five details matter:
 - `Signal` is empty for an ordinary decoy request.
 - `Decoy` is 0 on a real route *and* on a trap. `Status` is 0 when your app or a trap answered.
 - Critical events can overtake others, and events can be lost when a queue is full. So they are not a complete timeline. Your access log is.
-- `Method` is what the client sent. Treat it as untrusted text.
+- `Method` is a known HTTP method, or `other` if the client made one up.
 
 ## When something goes wrong
 

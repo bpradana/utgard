@@ -105,7 +105,7 @@ type Event struct {
 	Critical bool
 	Decoy    uint16 // 0 on a real route.
 	Kind     string
-	Method   string
+	Method   string // "other" for an invented one.
 	Status   int // 0 when the request went to the real handler.
 	Client   string
 	Key      KeyOrigin
@@ -196,7 +196,8 @@ func (e *Engine) SetEnforcement(ctx context.Context, enabled bool) error // Turn
 
 // Stats reports dropped events and whether the Store has failed over to local tracking.
 type Stats struct {
-	DroppedEvents uint64
-	Degraded      bool
+	DroppedEvents   uint64
+	DroppedCritical uint64 // Part of DroppedEvents.
+	Degraded        bool
 }
 ```

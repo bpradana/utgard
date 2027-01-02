@@ -14,6 +14,12 @@ groups:
           severity: warning
         annotations:
           summary: A client reads one decoy record after another
+      - alert: UtgardDroppedCriticalEvents
+        expr: increase(utgard_dropped_critical_events_total[10m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: The use of a decoy key was not reported, because too many events were waiting
       - alert: UtgardDroppedEvents
         expr: increase(utgard_dropped_events_total[10m]) > 0
         labels:

@@ -89,12 +89,14 @@ func orDefault(value, fallback int) int {
 }
 
 func (d *detector) stats() Stats {
-	dropped := d.inbox.Dropped()
+	dropped, critical := d.inbox.Dropped()
+
 	if d.outbox != nil {
-		dropped += d.outbox.Dropped()
+		late, lateCritical := d.outbox.Dropped()
+		dropped, critical = dropped+late, critical+lateCritical
 	}
 
-	return Stats{DroppedEvents: dropped, Degraded: d.store.degraded.Load()}
+	return Stats{DroppedEvents: dropped, DroppedCritical: critical, Degraded: d.store.degraded.Load()}
 }
 
 // close stops the queues in the order in which events pass through them.

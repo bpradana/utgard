@@ -11,9 +11,10 @@ import (
 // Queue has two lanes of the same size. Items in the critical lane are handled first.
 type Queue[T any] struct {
 	handle   func(context.Context, T)
-	critical chan T
-	ordinary chan T
-	dropped  atomic.Uint64
+	critical chan entry[T]
+	ordinary chan entry[T]
+
+	dropped, droppedCritical atomic.Uint64
 
 	lock   sync.RWMutex // Guards closed, and keeps Send from using a closed channel.
 	closed bool
@@ -23,13 +24,18 @@ type Queue[T any] struct {
 	done   chan struct{}
 }
 
+type entry[T any] struct {
+	value    T
+	critical bool
+}
+
 // New starts a queue. A panic in handle skips that item.
 func New[T any](size int, handle func(context.Context, T)) *Queue[T] {
 	ctx, cancel := context.WithCancel(context.Background()) //nolint:gosec // Close calls cancel.
 	items := &Queue[T]{
 		handle:   handle,
-		critical: make(chan T, size),
-		ordinary: make(chan T, size),
+		critical: make(chan entry[T], size),
+		ordinary: make(chan entry[T], size),
 		ctx:      ctx,
 		cancel:   cancel,
 		done:     make(chan struct{}),
@@ -40,9 +46,17 @@ func New[T any](size int, handle func(context.Context, T)) *Queue[T] {
 	return items
 }
 
-// Dropped returns the number of items that were not handled.
-func (q *Queue[T]) Dropped() uint64 {
-	return q.dropped.Load()
+// Dropped returns the number of items that were not handled, and how many of them were critical.
+func (q *Queue[T]) Dropped() (uint64, uint64) {
+	return q.dropped.Load(), q.droppedCritical.Load()
+}
+
+func (q *Queue[T]) drop(critical bool) {
+	q.dropped.Add(1)
+
+	if critical {
+		q.droppedCritical.Add(1)
+	}
 }
 
 // Send never blocks. It drops and counts the item when its lane is full or the queue is closed.
@@ -56,15 +70,15 @@ func (q *Queue[T]) Send(item T, critical bool) {
 	defer q.lock.RUnlock()
 
 	if q.closed {
-		q.dropped.Add(1)
+		q.drop(critical)
 
 		return
 	}
 
 	select {
-	case lane <- item:
+	case lane <- entry[T]{item, critical}:
 	default:
-		q.dropped.Add(1)
+		q.drop(critical)
 	}
 }
 
@@ -98,17 +112,17 @@ func (q *Queue[T]) run() {
 		}
 
 		if q.ctx.Err() != nil {
-			q.dropped.Add(1)
+			q.drop(item.critical)
 
 			continue
 		}
 
-		q.deliver(item)
+		q.deliver(item.value)
 	}
 }
 
 // next prefers the critical lane. Both lanes close together, so a closed lane means only the other can hold items.
-func (q *Queue[T]) next() (T, bool) {
+func (q *Queue[T]) next() (entry[T], bool) {
 	select {
 	case item, ok := <-q.critical:
 		return orElse(item, ok, q.ordinary)

@@ -140,12 +140,14 @@ func (e *Engine) Observe(_ context.Context, event utgard.Event) {
 
 // Stats returns counters since New.
 func (e *Engine) Stats() Stats {
+	dropped, _ := e.queue.Dropped()
+
 	return Stats{
 		Delivered:  e.delivered.Load(),
 		Failed:     e.failed.Load(),
 		Suppressed: e.suppressed.Load(),
 		Limited:    e.limited.Load(),
-		Dropped:    e.queue.Dropped(),
+		Dropped:    dropped,
 	}
 }
 

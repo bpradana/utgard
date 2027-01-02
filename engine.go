@@ -53,6 +53,8 @@ type response struct {
 type Stats struct {
 	// DroppedEvents is the number of events that never reached the observer.
 	DroppedEvents uint64
+	// DroppedCritical is the part of DroppedEvents that was critical, such as the use of a decoy key.
+	DroppedCritical uint64
 	// Degraded is true while the Store fails and tracking is local.
 	Degraded bool
 }
@@ -467,7 +469,18 @@ func (e *Engine) report(r *http.Request, current visit, reply response) {
 }
 
 func (e *Engine) newEvent(r *http.Request, signal Signal) Event {
-	return Event{Time: time.Now().UTC(), Signal: signal, Method: r.Method, Client: e.client(r)}
+	return Event{Time: time.Now().UTC(), Signal: signal, Method: knownMethod(r.Method), Client: e.client(r)}
+}
+
+// knownMethod hides invented methods, because their text comes from the visitor.
+func knownMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
+		http.MethodOptions, http.MethodConnect, http.MethodTrace, "QUERY":
+		return method
+	default:
+		return "other"
+	}
 }
 
 func (e *Engine) send(seen observation) {

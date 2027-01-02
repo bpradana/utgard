@@ -39,7 +39,7 @@ type Event struct {
 	Critical bool
 	Decoy    uint16 // ID of the requested decoy, 0 on a real route and for a trap.
 	Kind     string
-	Method   string
+	Method   string // An HTTP method, or "other" for one that the visitor made up.
 	Status   int    // Status the decoy returned, 0 for a trap and when the request went to the real handler.
 	Client   string // Result of Config.Identify.
 	Key      KeyOrigin

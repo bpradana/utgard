@@ -45,6 +45,7 @@ func NewEngine(cfg utgard.Config, provider metric.MeterProvider) (*utgard.Engine
 | `utgard.requests` | `utgard.decoy`, `http.response.status_code` | Requests that a decoy answered |
 | `utgard.signals` | `utgard.signal` | Detections |
 | `utgard.dropped_events` | | Events that never reached the observer |
+| `utgard.dropped_critical_events` | | The critical ones among them. New after `v1.0.0-rc.2`. |
 | `utgard.store.degraded` | | 1 while the shared store fails |
 
 The first three are counters, and the last one is a gauge.

@@ -45,6 +45,10 @@ func RegisterStats(registry prometheus.Registerer, engine *utgard.Engine) error 
 			Name: "utgard_dropped_events_total",
 			Help: "Events that never reached the observer.",
 		}, func() float64 { return float64(engine.Stats().DroppedEvents) }),
+		prometheus.NewCounterFunc(prometheus.CounterOpts{
+			Name: "utgard_dropped_critical_events_total",
+			Help: "Critical events that never reached the observer.",
+		}, func() float64 { return float64(engine.Stats().DroppedCritical) }),
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Name: "utgard_store_degraded",
 			Help: "1 while the shared store fails and tracking is local.",
