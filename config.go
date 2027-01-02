@@ -42,8 +42,8 @@ type Config struct {
 	Identify func(*http.Request) string
 }
 
-// Decoy is one fictional collection. It owns Path and every path exactly one segment below it, so Path must not
-// have a real route as a child.
+// Decoy is one fictional collection. It owns Path, and the paths one segment below it that are shaped like a record
+// ID. Any other path below it stays with the host, so a real route such as Path+"/login" keeps working.
 type Decoy struct {
 	// Path is a literal path such as "/api/admin/users".
 	Path string
@@ -53,7 +53,7 @@ type Decoy struct {
 	ID uint16
 	// Requires is the ID of the decoy whose key unlocks this one. 0 leaves it open.
 	Requires uint16
-	// Issues adds this decoy's key to each single record. The list does not show the key.
+	// Issues adds a different key to each single record. The list does not show the keys.
 	Issues bool
 }
 

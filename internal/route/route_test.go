@@ -1,6 +1,7 @@
 package route_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/bpradana/utgard/internal/route"
@@ -14,17 +15,16 @@ const (
 func TestMatch(t *testing.T) {
 	t.Parallel()
 
-	table, err := route.New([]string{usersPath, "/api/admin/services"})
+	table, err := route.New([]string{usersPath, "/api/admin/services", usersPath + "/export"}, isID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for path, want := range map[string]route.Match{
-		usersPath:                {Index: 0},
-		"/api/admin/services":    {Index: 1},
-		"/api/admin/users/abc":   {Index: 0, Item: true, ID: "abc"},
-		"/api/admin/services/":   {Index: 1, Item: true},
-		"/api/admin/services/%2": {Index: 1, Item: true, ID: "%2"},
+		usersPath:               {Index: 0},
+		"/api/admin/services":   {Index: 1},
+		"/api/admin/users/id-7": {Index: 0, Item: true, ID: "id-7"},
+		usersPath + "/export":   {Index: 2},
 	} {
 		got, ok := table.Match(path)
 		if !ok || got != want {
@@ -33,7 +33,8 @@ func TestMatch(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"", "/", "/api", "/api/admin", "/api/admin/user", "/api/admin/users2", "/api/admin/users/a/b",
+		"", "/", "/api", "/api/admin", "/api/admin/user", "/api/admin/users2",
+		"/api/admin/users/id-7/b", "/api/admin/users/", "/api/admin/users/login", "/api/admin/services/%2",
 	} {
 		got, ok := table.Match(path)
 		if ok {
@@ -58,24 +59,28 @@ func TestNewRejects(t *testing.T) {
 		"escape":          {"/api/%75sers"},
 		"space":           {"/api/my users"},
 		"duplicate":       {parentPath, parentPath},
-		"child of parent": {parentPath, "/api/users/keys"},
-		"parent of child": {"/api/users/keys", parentPath},
+		"child of parent": {parentPath, "/api/users/id-1"},
+		"parent of child": {"/api/users/id-1", parentPath},
 	} {
-		_, err := route.New(paths)
+		_, err := route.New(paths, isID)
 		if err == nil {
 			t.Errorf("%s: %q was accepted", name, paths)
 		}
 	}
 }
 
+func isID(segment string) bool {
+	return strings.HasPrefix(segment, "id-")
+}
+
 func FuzzMatch(f *testing.F) {
-	table, err := route.New([]string{usersPath})
+	table, err := route.New([]string{usersPath}, isID)
 	if err != nil {
 		f.Fatal(err)
 	}
 
 	f.Add(usersPath)
-	f.Add("/api/admin/users/a/b")
+	f.Add("/api/admin/users/id-7/b")
 	f.Fuzz(func(t *testing.T, path string) {
 		match, ok := table.Match(path)
 		if !ok {

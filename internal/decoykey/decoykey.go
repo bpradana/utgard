@@ -21,13 +21,14 @@ const (
 	alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 	base     = uint64(len(alphabet))
 
-	windowStart, paddingStart = 2, 6
+	windowStart, recordStart, paddingStart = 2, 6, 10
 )
 
-// Key identifies the decoy and the time window that issued a key.
+// Key identifies the decoy, the time window and the record that issued a key.
 type Key struct {
 	Decoy  uint16
 	Window uint32
+	Record uint32
 }
 
 // Codec encodes with the current secret and decodes with the current and previous secrets.
@@ -56,6 +57,7 @@ func (c *Codec) Encode(key Key) string {
 
 	binary.BigEndian.PutUint16(block[:], key.Decoy)
 	binary.BigEndian.PutUint32(block[windowStart:], key.Window)
+	binary.BigEndian.PutUint32(block[recordStart:], key.Record)
 	c.blocks[0].Encrypt(block[:], block[:])
 
 	return toBase62(block)
@@ -73,10 +75,11 @@ func (c *Codec) Decode(text string) (Key, bool) {
 
 		cipherBlock.Decrypt(block[:], sealed[:])
 
-		if [10]byte(block[paddingStart:]) == [10]byte{} {
+		if [6]byte(block[paddingStart:]) == [6]byte{} {
 			return Key{
 				Decoy:  binary.BigEndian.Uint16(block[:]),
 				Window: binary.BigEndian.Uint32(block[windowStart:]),
+				Record: binary.BigEndian.Uint32(block[recordStart:]),
 			}, true
 		}
 	}

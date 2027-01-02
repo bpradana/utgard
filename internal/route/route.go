@@ -20,14 +20,16 @@ type Match struct {
 	ID    string
 }
 
-// Table owns each collection path and every path exactly one segment below it.
+// Table owns each collection path and the record IDs one segment below it.
 type Table struct {
 	collections map[string]int
+	isID        func(string) bool
 }
 
-// New returns a table whose matches refer to positions in paths.
-func New(paths []string) (*Table, error) {
-	table := &Table{collections: make(map[string]int, len(paths))}
+// New returns a table whose matches refer to positions in paths. Only segments that satisfy isID are records, so
+// other paths below a collection stay with the host.
+func New(paths []string, isID func(string) bool) (*Table, error) {
+	table := &Table{collections: make(map[string]int, len(paths)), isID: isID}
 
 	for index, collection := range paths {
 		if !valid(collection) {
@@ -42,16 +44,21 @@ func New(paths []string) (*Table, error) {
 		table.collections[collection] = index
 	}
 
+	return table, table.checkNesting(paths)
+}
+
+// checkNesting rejects a collection whose path is also a record of another collection.
+func (t *Table) checkNesting(paths []string) error {
 	for _, collection := range paths {
 		parent := path.Dir(collection)
 
-		_, overlap := table.collections[parent]
-		if overlap {
-			return nil, fmt.Errorf("%q and %q: %w", parent, collection, errOverlap)
+		_, nested := t.collections[parent]
+		if nested && t.isID(path.Base(collection)) {
+			return fmt.Errorf("%q and %q: %w", parent, collection, errOverlap)
 		}
 	}
 
-	return table, nil
+	return nil
 }
 
 // Match reports whether the table owns a decoded request path.
@@ -66,9 +73,14 @@ func (t *Table) Match(requestPath string) (Match, bool) {
 		return Match{}, false
 	}
 
+	id := requestPath[slash+1:]
+	if !t.isID(id) {
+		return Match{}, false
+	}
+
 	index, ok = t.collections[requestPath[:slash]]
 
-	return Match{Index: index, Item: ok, ID: requestPath[slash+1:]}, ok
+	return Match{Index: index, Item: ok, ID: id}, ok
 }
 
 func valid(collection string) bool {

@@ -2,11 +2,14 @@ package utgard
 
 import (
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/bpradana/utgard/internal/decoykey"
+	"github.com/bpradana/utgard/internal/subkey"
 )
 
 const (
@@ -78,11 +81,35 @@ func (e *Engine) parseCredential(value string) (decoykey.Key, bool) {
 	return e.parseKey(password)
 }
 
+// parseKey ignores the prefix, so a key survives a rotation, a profile change and a visitor who trims it. A key from a
+// future window was never issued. Allow one window for replicas with different clocks.
 func (e *Engine) parseKey(text string) (decoykey.Key, bool) {
-	text, ok := strings.CutPrefix(text, e.profile.KeyPrefix)
-	if !ok {
+	if len(text) < decoykey.Length {
 		return decoykey.Key{}, false
 	}
 
-	return e.keys.Decode(text)
+	key, ok := e.keys.Decode(text[len(text)-decoykey.Length:])
+	if !ok || key.Window > decoykey.Window(time.Now())+1 {
+		return decoykey.Key{}, false
+	}
+
+	return key, true
+}
+
+// defaultKeyPrefix returns three consonants chosen by the secret and a common suffix. Three consonants cannot form the
+// two-letter prefixes that real vendors use.
+func defaultKeyPrefix(secret []byte) (string, error) {
+	const letters = "bcdfghjklmnpqrstvwxyz"
+
+	seed, err := subkey.Derive(secret, "utgard/v1/key-prefix")
+	if err != nil {
+		return "", fmt.Errorf("decoy key prefix: %w", err)
+	}
+
+	var prefix strings.Builder
+	for _, value := range seed[:3] {
+		prefix.WriteByte(letters[int(value)%len(letters)])
+	}
+
+	return prefix.String() + "_live_", nil
 }

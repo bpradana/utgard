@@ -17,7 +17,8 @@ var (
 type HostProfile struct {
 	// Headers are set on every decoy response.
 	Headers map[string]string
-	// KeyPrefix starts every decoy key. Do not use a real vendor's prefix.
+	// KeyPrefix starts every decoy key, as in "acme_live_". Empty derives one from the secret, such as
+	// "krv_live_". Do not use a real vendor's prefix: secret scanners would report the key to that vendor.
 	KeyPrefix string
 	// KeyQuery names query parameters that may carry a key, besides the usual headers.
 	KeyQuery []string

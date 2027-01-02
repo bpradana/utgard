@@ -77,6 +77,30 @@ func (c *Codec) Decode(kind, id string) (uint64, bool) {
 	return 0, false
 }
 
+// Shaped reports whether text looks like an ID, without checking that it decodes.
+func Shaped(text string) bool {
+	if len(text) != textLength {
+		return false
+	}
+
+	for position := range len(text) {
+		if !fits(position, text[position]) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func fits(position int, char byte) bool {
+	switch position {
+	case 8, 13, 18, 23:
+		return char == '-'
+	default:
+		return strings.IndexByte("0123456789abcdefABCDEF", char) >= 0
+	}
+}
+
 func open(cipherBlock cipher.Block, block [16]byte, kind string) (uint64, bool) {
 	for {
 		cipherBlock.Decrypt(block[:], block[:])
@@ -116,14 +140,11 @@ func format(block *[16]byte) string {
 func parse(id string) ([16]byte, bool) {
 	var block [16]byte
 
-	if len(id) != textLength || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' {
+	if !Shaped(id) {
 		return block, false
 	}
 
-	decoded, err := hex.DecodeString(strings.ReplaceAll(id, "-", ""))
-	if err != nil || len(decoded) != len(block) {
-		return block, false
-	}
+	_, err := hex.Decode(block[:], []byte(strings.ReplaceAll(id, "-", "")))
 
-	return [16]byte(decoded), true
+	return block, err == nil
 }

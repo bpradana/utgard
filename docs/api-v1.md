@@ -1,6 +1,6 @@
 # Proposed v1 public API
 
-Status: waiting for the owner's approval at the M1 stop point. Comments mark the milestone that adds a part. Parts
+Status: approved by the owner on 2027-01-02. Comments mark the milestone that adds a part. Parts
 without a mark exist now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
 
 ```go
@@ -99,6 +99,7 @@ type Event struct {
 type KeyOrigin struct {
 	Decoy  uint16
 	Window uint32
+	Record uint32 // Low 32 bits of the record index.
 }
 
 type Signal string

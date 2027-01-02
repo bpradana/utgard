@@ -24,10 +24,11 @@ type Event struct {
 	Key      KeyOrigin
 }
 
-// KeyOrigin identifies the decoy and the 30-day window that issued a key. It is zero when no key was sent.
+// KeyOrigin identifies the decoy, the 30-day window and the record that issued a key. It is zero without a key.
 type KeyOrigin struct {
 	Decoy  uint16
 	Window uint32
+	Record uint32 // Low 32 bits of the record index.
 }
 
 // Observer receives events. It must be safe for concurrent use.

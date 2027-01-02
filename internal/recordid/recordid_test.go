@@ -69,6 +69,25 @@ func TestDecodeRejects(t *testing.T) {
 	}
 }
 
+func TestShaped(t *testing.T) {
+	t.Parallel()
+
+	for id, want := range map[string]bool{
+		"253b8de7-5728-42b4-8e43-bfe0b20ce4ed":  true,
+		"253B8DE7-5728-42B4-8E43-BFE0B20CE4ED":  true,
+		"00000000-0000-0000-0000-000000000000":  true,
+		"253b8de7-5728-42b4-8e43-bfe0b20ce4eg":  false,
+		"253b8de75-728-42b4-8e43-bfe0b20ce4ed":  false,
+		"253b8de7-5728-42b4-8e43-bfe0b20ce4ed0": false,
+		"login":                                 false,
+		"":                                      false,
+	} {
+		if got := recordid.Shaped(id); got != want {
+			t.Errorf("Shaped(%q) = %v", id, got)
+		}
+	}
+}
+
 func TestPreviousSecretsDecodeOnly(t *testing.T) {
 	t.Parallel()
 

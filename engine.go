@@ -73,7 +73,7 @@ func New(cfg Config) (*Engine, error) {
 	return engine, nil
 }
 
-// Routes lists every owned path in order. {id} stands for any single segment.
+// Routes lists every owned path in order. {id} stands for a segment shaped like a record ID.
 func (e *Engine) Routes() []string {
 	paths := make([]string, 0, 2*len(e.decoys))
 	for _, decoy := range e.decoys {
@@ -120,7 +120,7 @@ func (e *Engine) prepare(cfg Config) error {
 		paths[i] = decoy.Path
 	}
 
-	e.routes, err = route.New(paths)
+	e.routes, err = route.New(paths, recordid.Shaped)
 	if err != nil {
 		return fmt.Errorf("decoy routes: %w", err)
 	}
@@ -143,6 +143,19 @@ func (e *Engine) prepareCodecs(cfg Config) error {
 	e.keys, err = decoykey.New(cfg.Secret, cfg.PreviousSecrets...)
 	if err != nil {
 		return fmt.Errorf("prepare decoy keys: %w", err)
+	}
+
+	return e.prepareDefaults(cfg)
+}
+
+func (e *Engine) prepareDefaults(cfg Config) error {
+	var err error
+
+	if e.profile.KeyPrefix == "" {
+		e.profile.KeyPrefix, err = defaultKeyPrefix(cfg.Secret)
+		if err != nil {
+			return err
+		}
 	}
 
 	if e.source != nil {
@@ -238,14 +251,18 @@ func (e *Engine) render(r *http.Request, current visit) ([]byte, error) {
 
 	key := ""
 	if current.decoy.Issues {
-		key = e.issue(current.decoy.ID)
+		key = e.issue(current.decoy.ID, index)
 	}
 
 	return e.appendRecord(nil, kind, index, key)
 }
 
-func (e *Engine) issue(decoy uint16) string {
-	return e.profile.KeyPrefix + e.keys.Encode(decoykey.Key{Decoy: decoy, Window: decoykey.Window(time.Now())})
+func (e *Engine) issue(decoy uint16, index uint64) string {
+	return e.profile.KeyPrefix + e.keys.Encode(decoykey.Key{
+		Decoy:  decoy,
+		Window: decoykey.Window(time.Now()),
+		Record: uint32(index), //nolint:gosec // The low bits are enough to trace the record.
+	})
 }
 
 func (e *Engine) failure(status int) response {
@@ -289,7 +306,7 @@ func (e *Engine) report(r *http.Request, current visit, status int) {
 	}
 	if current.hasKey {
 		event.Signal, event.Critical = SignalDecoyKeyUsed, true
-		event.Key = KeyOrigin{Decoy: current.key.Decoy, Window: current.key.Window}
+		event.Key = KeyOrigin{Decoy: current.key.Decoy, Window: current.key.Window, Record: current.key.Record}
 	}
 
 	defer ignorePanic()

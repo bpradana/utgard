@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bpradana/utgard"
+	"github.com/bpradana/utgard/internal/decoykey"
 )
 
 const (
@@ -36,7 +38,7 @@ func TestListAndRecordAgree(t *testing.T) {
 	}
 
 	first := page.Data[0]
-	record := fetch(t, handler, usersPath+"/"+text(t, first, "id"), nil)
+	record := fetch(t, handler, usersPath+"/"+text(t, first, "id"))
 
 	if record["email"] != first["email"] || record["id"] != first["id"] {
 		t.Fatalf("list has %v, record has %v", first, record)
@@ -79,16 +81,118 @@ func TestUnknownRecordsLookTheSame(t *testing.T) {
 
 	handler := newEngine(t, config()).Middleware(unreachable(t))
 	setting := text(t, list(t, handler, settingsPath, nil).Data[0], "id")
-	want := do(handler, http.MethodGet, usersPath+"/nonsense", nil)
+	want := do(handler, http.MethodGet, usersPath+"/00000000-0000-0000-0000-000000000000", nil)
 
 	if want.Code != http.StatusNotFound || want.Body.Len() == 0 {
-		t.Fatalf("malformed ID: %d %q", want.Code, want.Body)
+		t.Fatalf("impossible ID: %d %q", want.Code, want.Body)
 	}
 
-	for _, id := range []string{"", setting, "9b2f1a52-44f0-4b8e-9d0c-5f7f4a3b2c1d"} {
+	for _, id := range []string{setting, "9b2f1a52-44f0-4b8e-9d0c-5f7f4a3b2c1d"} {
 		got := do(handler, http.MethodGet, usersPath+"/"+id, nil)
 		if got.Code != want.Code || got.Body.String() != want.Body.String() {
 			t.Errorf("ID %q: %d %q", id, got.Code, got.Body)
+		}
+	}
+}
+
+func TestRealRoutesBelowADecoyStillWork(t *testing.T) {
+	t.Parallel()
+
+	log := &eventLog{}
+	cfg := config()
+	cfg.Observer = log
+	handler := newEngine(t, cfg).Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	}))
+
+	for _, path := range []string{"/login", "/", "/9b2f1a52", "/a/b"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			got := do(handler, method, usersPath+path, nil)
+			if got.Code != http.StatusTeapot {
+				t.Errorf("%s %s: the decoy returned %d", method, path, got.Code)
+			}
+		}
+	}
+
+	if len(log.events) != 0 {
+		t.Errorf("real routes raised %+v", log.events)
+	}
+}
+
+func TestEachRecordShowsItsOwnKey(t *testing.T) {
+	t.Parallel()
+
+	log := &eventLog{}
+	cfg := config()
+	cfg.Observer = log
+	handler := newEngine(t, cfg).Middleware(unreachable(t))
+	keys := map[string]bool{}
+
+	for index, setting := range list(t, handler, settingsPath, nil).Data {
+		_, listed := setting["api_key"]
+		if listed {
+			t.Fatal("the list shows a key")
+		}
+
+		key := text(t, fetch(t, handler, settingsPath+"/"+text(t, setting, "id")), "api_key")
+		keys[key] = true
+
+		list(t, handler, servicesPath, bearer(key))
+
+		if got := log.events[len(log.events)-1].Key.Record; got != uint32(index) {
+			t.Errorf("the key of record %d is reported as record %d", index, got)
+		}
+	}
+
+	if total := list(t, handler, settingsPath, nil).Total; len(keys) != total {
+		t.Errorf("%d records show %d different keys", total, len(keys))
+	}
+}
+
+func TestKeyStyle(t *testing.T) {
+	t.Parallel()
+
+	style := regexp.MustCompile(`^([b-df-hj-np-tv-z]{3}_live_)[0-9A-Za-z]{22}$`)
+	first := style.FindStringSubmatch(leakedKey(t, newEngine(t, config()).Middleware(unreachable(t))))
+
+	cfg := config()
+	cfg.Secret = bytes.Repeat([]byte{9}, 32)
+	second := style.FindStringSubmatch(leakedKey(t, newEngine(t, cfg).Middleware(unreachable(t))))
+
+	if first == nil || second == nil || first[1] == second[1] {
+		t.Fatalf("unexpected key styles %q and %q", first, second)
+	}
+
+	cfg.Profile.KeyPrefix = "acme-test-"
+
+	custom := leakedKey(t, newEngine(t, cfg).Middleware(unreachable(t)))
+	if !strings.HasPrefix(custom, "acme-test-") || len(custom) != len("acme-test-")+22 {
+		t.Fatalf("unexpected key %q", custom)
+	}
+}
+
+func TestKeyFromTheFutureIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	log := &eventLog{}
+	cfg := config()
+	cfg.Observer = log
+	handler := newEngine(t, cfg).Middleware(http.NotFoundHandler())
+
+	codec, err := decoykey.New(cfg.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	window := decoykey.Window(time.Now())
+
+	for ahead, want := range []int{1, 1, 0} {
+		log.events = nil
+
+		do(handler, http.MethodGet, realPath, bearer(codec.Encode(decoykey.Key{Decoy: 1, Window: window + uint32(ahead)})))
+
+		if len(log.events) != want {
+			t.Errorf("a key %d windows ahead raised %d events", ahead, len(log.events))
 		}
 	}
 }
@@ -229,13 +333,10 @@ func TestKeyLocations(t *testing.T) {
 	log := &eventLog{}
 	cfg := config()
 	cfg.Observer = log
-	cfg.Profile = utgard.HostProfile{KeyPrefix: "acme_", KeyQuery: []string{"access_key"}}
+	cfg.Profile = utgard.HostProfile{KeyQuery: []string{"access_key"}}
 	handler := newEngine(t, cfg).Middleware(http.NotFoundHandler())
 
 	key := leakedKey(t, handler)
-	if !strings.HasPrefix(key, "acme_") || len(key) != len("acme_")+22 {
-		t.Fatalf("unexpected key %q", key)
-	}
 
 	basic := httptest.NewRequestWithContext(t.Context(), http.MethodGet, realPath, nil)
 	basic.SetBasicAuth(key, "")
@@ -253,7 +354,7 @@ func TestKeyLocations(t *testing.T) {
 		"api-key":   {realPath, http.Header{"Api-Key": {key}}, true},
 		"query":     {realPath + "?access_key=" + key, nil, true},
 		"other":     {realPath + "?token=" + key, nil, false},
-		"no prefix": {realPath, bearer(strings.TrimPrefix(key, "acme_")), false},
+		"no prefix": {realPath, bearer(key[len(key)-22:]), true},
 		"oversized": {realPath, bearer(strings.Repeat(" ", 4096) + key), false},
 	} {
 		log.events = nil
@@ -437,7 +538,7 @@ func TestReplicasAgreeAndSecretsRotate(t *testing.T) {
 	rotated := newEngine(t, cfg).Middleware(unreachable(t))
 	id := text(t, list(t, first, usersPath, nil).Data[0], "id")
 
-	if fetch(t, rotated, usersPath+"/"+id, nil)["id"] == id {
+	if fetch(t, rotated, usersPath+"/"+id)["id"] == id {
 		t.Error("a rotated engine still writes the old ID")
 	}
 

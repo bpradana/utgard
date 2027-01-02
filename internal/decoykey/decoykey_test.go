@@ -19,6 +19,8 @@ func TestVectors(t *testing.T) {
 	}{
 		{decoykey.Key{Decoy: 1, Window: 0}, "7cDR2LsExsNnt9iONr7g4q"},
 		{decoykey.Key{Decoy: 1, Window: 660}, "5BCSotavtKkxRzPlCZIQ55"},
+		{decoykey.Key{Decoy: 1, Window: 660, Record: 1}, "3CpBkF93FEGSXoGnrvhGEF"},
+		{decoykey.Key{Decoy: 1, Window: 660, Record: 1<<32 - 1}, "4HBilkNsmxVMFnfBKjZ5Pw"},
 		{decoykey.Key{Decoy: 2, Window: 660}, "58HjCPxHp4E2maByZr2CWR"},
 	} {
 		text := codec.Encode(tc.key)
@@ -58,7 +60,7 @@ func TestDecodeRejects(t *testing.T) {
 func TestPreviousSecretsDecodeOnly(t *testing.T) {
 	t.Parallel()
 
-	want := decoykey.Key{Decoy: 9, Window: 700}
+	want := decoykey.Key{Decoy: 9, Window: 700, Record: 5}
 	old := newCodec(t, secret(1)).Encode(want)
 	rotated := newCodec(t, secret(0), secret(1))
 

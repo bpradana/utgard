@@ -147,12 +147,12 @@ func list(t *testing.T, handler http.Handler, target string, header http.Header)
 	return result
 }
 
-func fetch(t *testing.T, handler http.Handler, target string, header http.Header) map[string]any {
+func fetch(t *testing.T, handler http.Handler, target string) map[string]any {
 	t.Helper()
 
 	var record map[string]any
 
-	get(t, handler, target, header, &record)
+	get(t, handler, target, nil, &record)
 
 	return record
 }
@@ -174,7 +174,7 @@ func leakedKey(t *testing.T, handler http.Handler) string {
 
 	id := text(t, list(t, handler, settingsPath, nil).Data[0], "id")
 
-	return text(t, fetch(t, handler, settingsPath+"/"+id, nil), "api_key")
+	return text(t, fetch(t, handler, settingsPath+"/"+id), "api_key")
 }
 
 func bearer(key string) http.Header {

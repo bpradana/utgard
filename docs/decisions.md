@@ -38,9 +38,19 @@ Differences between the v1 brief and the code, and choices made where the brief 
   is its /64. Grouping IPv4 by /24 would mix unrelated clients. Events carry the reference as `Identify` returns it,
   so an operator can act on it.
 - **Order of checks.** A wrong method returns 405 before a missing key returns 401.
-- **Ownership below a decoy.** A decoy owns every path exactly one segment below it, including malformed IDs, as the
-  brief requires. Utgard cannot see the host's routes, so a real child route would be hidden. `Routes()` and the
-  `Decoy` comment state this.
+- **Ownership below a decoy.** Owner decision, 2027-01-02. A decoy owns only child segments shaped like a record ID.
+  The brief asks for a decoy 404 on every malformed ID. That would hide a real route such as `/api/admin/login`, so
+  those requests go to the host and send no event. An ID-shaped value that does not decode still gets the decoy 404.
+- **One key per record.** Owner decision, 2027-01-02. The brief shows one key per decoy and window. Bytes 6-9 of the
+  key block now hold the low 32 bits of the record index, and the last 6 bytes must be zero instead of the last 10.
+  The brief's vectors are record 0 and do not change. Every client still sees the same key on the same record, and
+  `KeyOrigin.Record` tells which record leaked it. Keys from a window more than one ahead are rejected, which makes up
+  for most of the shorter check.
+- **Key style.** Owner request, 2027-01-02: keys should look like `sk-live-...`. The default prefix is three
+  consonants derived from the secret plus `_live_`. It is not a real vendor prefix, because hard rule 6 forbids
+  that and secret scanners would report such keys to the vendor. `KeyPrefix` overrides it.
+- **The prefix is not checked.** The last 22 characters identify a key. It then survives rotation, a new prefix and a
+  visitor who trims it.
 - **Synchronous events.** M1 calls the observer after writing a decoy response, and before the host runs on a real
   route. M3 adds the bounded queue and `Close`.
 - **Builtin text.** Names are invented syllables and hosts end in `.internal`. Counts also depend on the secret.
