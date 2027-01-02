@@ -64,7 +64,7 @@ linters:
       # Partial values are valid for options, external APIs and sparse event records.
       ignore-patterns:
         - '.*(cobra\.Command|fstest\.MapFile|http\.(Client|Server)|prometheus\.(CounterOpts|GaugeOpts|HistogramOpts))$'
-        - '.*\.(Config|Options|Engine|Policy|Alert|Event|Evidence|Behavior|Metadata|Request|Response|Decision|HistoryLimits|Organization|Workforce|Business|Communications|Activity|AuditReport|ClientSummary|Record|Interest|Journey|state|interval|bucket|memoryState|recoveringStore|settings|visit|window|options|pending)$'
+        - '.*\.(Config|Options|Engine|Policy|Alert|Event|Evidence|Behavior|Metadata|Request|Response|Decision|HistoryLimits|Organization|Workforce|Business|Communications|Activity|AuditReport|ClientSummary|Record|Interest|Journey|state|interval|bucket|memoryState|recoveringStore|settings|visit|window|options|pending|Decoy|HostProfile|Match|Source|tableSource)$'
     nolintlint:
       require-explanation: true
       require-specific: true
