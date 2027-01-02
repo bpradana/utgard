@@ -1,14 +1,12 @@
-// Package recordid encrypts a record's kind and index into a version 4 UUID that decodes without storage.
+// Package recordid turns a record's kind and index into an ID that decodes without storage.
 package recordid
 
 import (
 	"crypto/cipher"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/bpradana/utgard/internal/subkey"
 )
@@ -19,27 +17,61 @@ const MaxIndex = 1<<56 - 1
 const (
 	info       = "utgard/v1/id"
 	kindPrefix = "utgard/v1/kind/"
-	textLength = 36
 
 	versionByte, versionBits, versionMask = 6, 0x40, 0xf0
 	variantByte, variantBits, variantMask = 8, 0x80, 0xc0
 )
 
-var errIndex = errors.New("record index exceeds 56 bits")
+var (
+	errIndex  = errors.New("record index exceeds 56 bits")
+	errStyle  = errors.New("unknown ID style")
+	errPrefix = errors.New("ID prefix must be 1 to 16 lowercase letters")
+)
+
+// Style selects how IDs look. The empty style is UUID.
+type Style string
+
+const (
+	// UUID is an encrypted version 4 UUID.
+	UUID Style = "uuid"
+	// Integer counts up from a start that the secret chooses for each kind. It is not encrypted, like most integer IDs.
+	Integer Style = "integer"
+	// Prefixed is a short prefix for the kind, an underscore and an encrypted base62 value.
+	Prefixed Style = "prefixed"
+)
+
+// Format is a style with optional prefixes by kind. Other kinds get a prefix from their name.
+type Format struct {
+	Style    Style
+	Prefixes map[string]string
+}
+
+// style converts between a record and its text under one secret.
+type style interface {
+	encode(block cipher.Block, kind string, index uint64) string
+	decode(block cipher.Block, kind, id string) (uint64, bool)
+	shaped(text string) bool
+}
 
 // Codec encodes with the current secret and decodes with the current and previous secrets.
 type Codec struct {
 	blocks []cipher.Block
+	style  style
 }
 
 // New derives the ID keys. Previous secrets only decode.
-func New(current []byte, previous ...[]byte) (*Codec, error) {
+func New(format Format, current []byte, previous ...[]byte) (*Codec, error) {
+	chosen, err := format.style()
+	if err != nil {
+		return nil, err
+	}
+
 	blocks, err := subkey.Ciphers(info, current, previous)
 	if err != nil {
 		return nil, fmt.Errorf("record ID keys: %w", err)
 	}
 
-	return &Codec{blocks: blocks}, nil
+	return &Codec{blocks: blocks, style: chosen}, nil
 }
 
 // Encode returns the ID of one record. The same record always has the same ID.
@@ -48,28 +80,18 @@ func (c *Codec) Encode(kind string, index uint64) (string, error) {
 		return "", errIndex
 	}
 
-	block := plain(kind, index)
-
-	// Encrypting until the result looks like a UUID keeps the mapping reversible. It takes 64 rounds on average.
-	for {
-		c.blocks[0].Encrypt(block[:], block[:])
-
-		if inDomain(&block) {
-			return format(&block), nil
-		}
-	}
+	return c.style.encode(c.blocks[0], kind, index), nil
 }
 
-// Decode returns the record index, or false when id does not name a record of this kind.
-func (c *Codec) Decode(kind, id string) (uint64, bool) {
-	sealed, ok := parse(id)
-	if !ok || !inDomain(&sealed) {
+// Decode returns the record index, or false when id does not name one of the count records of this kind.
+func (c *Codec) Decode(kind, id string, count uint64) (uint64, bool) {
+	if !c.style.shaped(id) {
 		return 0, false
 	}
 
-	for _, cipherBlock := range c.blocks {
-		index, ok := open(cipherBlock, sealed, kind)
-		if ok {
+	for _, block := range c.blocks {
+		index, ok := c.style.decode(block, kind, id)
+		if ok && index < count {
 			return index, true
 		}
 	}
@@ -78,43 +100,30 @@ func (c *Codec) Decode(kind, id string) (uint64, bool) {
 }
 
 // Shaped reports whether text looks like an ID, without checking that it decodes.
-func Shaped(text string) bool {
-	if len(text) != textLength {
-		return false
-	}
+func (c *Codec) Shaped(text string) bool {
+	return c.style.shaped(text)
+}
 
-	for position := range len(text) {
-		if !fits(position, text[position]) {
-			return false
+func (f Format) style() (style, error) { //nolint:ireturn // The style is the variation point.
+	for _, prefix := range f.Prefixes {
+		if !validPrefix(prefix) {
+			return nil, fmt.Errorf("%q: %w", prefix, errPrefix)
 		}
 	}
 
-	return true
-}
-
-func fits(position int, char byte) bool {
-	switch position {
-	case 8, 13, 18, 23:
-		return char == '-'
+	switch f.Style {
+	case "", UUID:
+		return uuidStyle{}, nil
+	case Integer:
+		return integerStyle{}, nil
+	case Prefixed:
+		return prefixedStyle{prefixes: f.Prefixes}, nil
 	default:
-		return strings.IndexByte("0123456789abcdefABCDEF", char) >= 0
+		return nil, fmt.Errorf("%q: %w", f.Style, errStyle)
 	}
 }
 
-func open(cipherBlock cipher.Block, block [16]byte, kind string) (uint64, bool) {
-	for {
-		cipherBlock.Decrypt(block[:], block[:])
-
-		if inDomain(&block) {
-			break
-		}
-	}
-
-	index := binary.BigEndian.Uint64(block[variantByte:]) & MaxIndex
-
-	return index, block == plain(kind, index)
-}
-
+// plain is the block that every encrypted style seals. Its fixed bytes prove that a decrypted value is genuine.
 func plain(kind string, index uint64) [16]byte {
 	var block [16]byte
 
@@ -127,24 +136,9 @@ func plain(kind string, index uint64) [16]byte {
 	return block
 }
 
-func inDomain(block *[16]byte) bool {
-	return block[versionByte]&versionMask == versionBits && block[variantByte]&variantMask == variantBits
-}
+// verify returns the index of a decrypted block, or false when it was not sealed for this kind.
+func verify(block [16]byte, kind string) (uint64, bool) {
+	index := binary.BigEndian.Uint64(block[variantByte:]) & MaxIndex
 
-func format(block *[16]byte) string {
-	text := hex.EncodeToString(block[:])
-
-	return text[:8] + "-" + text[8:12] + "-" + text[12:16] + "-" + text[16:20] + "-" + text[20:]
-}
-
-func parse(id string) ([16]byte, bool) {
-	var block [16]byte
-
-	if !Shaped(id) {
-		return block, false
-	}
-
-	_, err := hex.Decode(block[:], []byte(strings.ReplaceAll(id, "-", "")))
-
-	return block, err == nil
+	return index, block == plain(kind, index)
 }

@@ -4,10 +4,13 @@
 package utgard
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bpradana/utgard/builtin"
@@ -24,16 +27,24 @@ type Engine struct {
 	keys     *decoykey.Codec
 	source   Source
 	profile  HostProfile
-	errors   map[int]string
-	observer Observer
+	list     ListShape
+	errors   map[int]ErrorResponse
+	events   *queue // Nil without an observer.
 	identify func(*http.Request) string
 	warnings []string
 }
 
 // response is complete before the first byte is written, so a failure can still become a 404.
 type response struct {
-	status int
-	body   []byte
+	status  int
+	headers map[string]string
+	body    []byte
+}
+
+// Stats counts what the engine could not do.
+type Stats struct {
+	// DroppedEvents is the number of events that never reached the observer.
+	DroppedEvents uint64
 }
 
 // visit is one request to an owned path.
@@ -44,14 +55,9 @@ type visit struct {
 	hasKey bool
 }
 
-// New validates cfg and returns an engine.
+// New validates cfg and returns an engine. Call Close when the engine is no longer needed.
 func New(cfg Config) (*Engine, error) {
-	err := cfg.validateSecrets()
-	if err != nil {
-		return nil, err
-	}
-
-	err = cfg.validateDecoys()
+	err := cfg.validate()
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +66,7 @@ func New(cfg Config) (*Engine, error) {
 		decoys:   slices.Clone(cfg.Decoys),
 		source:   cfg.Source,
 		profile:  cfg.Profile,
-		observer: cfg.Observer,
+		list:     cfg.Profile.List.withDefaults(cfg.Profile),
 		identify: cfg.Identify,
 		warnings: cfg.warnings(),
 	}
@@ -70,14 +76,22 @@ func New(cfg Config) (*Engine, error) {
 		return nil, err
 	}
 
+	if cfg.Observer != nil {
+		engine.events = newQueue(cfg.Observer, cmp.Or(cfg.Limits.Events, defaultQueuedEvents))
+	}
+
 	return engine, nil
 }
 
-// Routes lists every owned path in order. {id} stands for a segment shaped like a record ID.
+// Routes lists every owned path in order. {id} stands for a segment shaped like a record ID, and
+// {path...} for everything below a tree.
 func (e *Engine) Routes() []string {
 	paths := make([]string, 0, 2*len(e.decoys))
 	for _, decoy := range e.decoys {
 		paths = append(paths, decoy.Path, decoy.Path+"/{id}")
+		if decoy.Tree {
+			paths = append(paths, decoy.Path+"/{path...}")
+		}
 	}
 
 	slices.Sort(paths)
@@ -88,6 +102,25 @@ func (e *Engine) Routes() []string {
 // Warnings lists settings that weaken realism or detection.
 func (e *Engine) Warnings() []string {
 	return slices.Clone(e.warnings)
+}
+
+// Stats returns counters since New.
+func (e *Engine) Stats() Stats {
+	if e.events == nil {
+		return Stats{}
+	}
+
+	return Stats{DroppedEvents: e.events.dropped.Load()}
+}
+
+// Close delivers the queued events and stops the observer. It returns an error when ctx ends first. Decoys keep
+// answering after Close, but their events are dropped.
+func (e *Engine) Close(ctx context.Context) error {
+	if e.events == nil {
+		return nil
+	}
+
+	return e.events.close(ctx)
 }
 
 // Middleware serves decoys and passes every other request to next exactly once.
@@ -110,17 +143,17 @@ func (e *Engine) prepare(cfg Config) error {
 		return err
 	}
 
-	e.errors, err = cfg.Profile.errorBodies()
+	e.errors, err = cfg.Profile.errorResponses()
 	if err != nil {
-		return err
+		return fmt.Errorf("host profile: %w", err)
 	}
 
-	paths := make([]string, len(e.decoys))
+	owned := make([]route.Collection, len(e.decoys))
 	for i, decoy := range e.decoys {
-		paths[i] = decoy.Path
+		owned[i] = route.Collection{Path: decoy.Path, Tree: decoy.Tree}
 	}
 
-	e.routes, err = route.New(paths, recordid.Shaped)
+	e.routes, err = route.New(owned, e.ids.Shaped)
 	if err != nil {
 		return fmt.Errorf("decoy routes: %w", err)
 	}
@@ -135,7 +168,7 @@ func (e *Engine) prepare(cfg Config) error {
 func (e *Engine) prepareCodecs(cfg Config) error {
 	var err error
 
-	e.ids, err = recordid.New(cfg.Secret, cfg.PreviousSecrets...)
+	e.ids, err = recordid.New(cfg.Profile.recordIDs(), cfg.Secret, cfg.PreviousSecrets...)
 	if err != nil {
 		return fmt.Errorf("prepare record IDs: %w", err)
 	}
@@ -178,7 +211,11 @@ func (e *Engine) match(r *http.Request) (match route.Match, owned bool) { //noli
 		}
 	}()
 
-	match, owned = e.routes.Match(r.URL.Path)
+	// The path is decoded. Routers disagree about an encoded slash, so leave those paths to the host.
+	if !strings.Contains(strings.ToUpper(r.URL.RawPath), "%2F") {
+		match, owned = e.routes.Match(r.URL.Path)
+	}
+
 	if owned {
 		return match, true
 	}
@@ -208,12 +245,9 @@ func (e *Engine) respond(r *http.Request, current visit) (reply response) { //no
 		}
 	}()
 
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		return e.failure(http.StatusMethodNotAllowed)
-	}
-
-	if current.decoy.Requires != 0 && !current.unlocked(time.Now()) {
-		return e.failure(http.StatusUnauthorized)
+	refused := current.refusal(r.Method, time.Now())
+	if refused != 0 {
+		return e.failure(refused)
 	}
 
 	body, err := e.render(r, current)
@@ -221,7 +255,21 @@ func (e *Engine) respond(r *http.Request, current visit) (reply response) { //no
 		return e.failure(http.StatusNotFound)
 	}
 
-	return response{status: http.StatusOK, body: body}
+	return response{status: http.StatusOK, headers: nil, body: body}
+}
+
+// refusal returns the error status of a request that may not see records, or 0.
+func (v visit) refusal(method string, now time.Time) int {
+	switch {
+	case v.match.Unknown:
+		return http.StatusNotFound
+	case method != http.MethodGet && method != http.MethodHead:
+		return http.StatusMethodNotAllowed
+	case v.decoy.Requires != 0 && !v.unlocked(now):
+		return http.StatusUnauthorized
+	default:
+		return 0
+	}
 }
 
 // unlocked accepts a key of the required decoy from the current or the previous window.
@@ -241,11 +289,11 @@ func (e *Engine) render(r *http.Request, current visit) ([]byte, error) {
 	}
 
 	if !current.match.Item {
-		return e.renderList(kind, count, parsePage(r.URL.Query()))
+		return e.renderList(kind, count, e.list.parsePage(r.URL.Query()))
 	}
 
-	index, ok := e.ids.Decode(kind, current.match.ID)
-	if !ok || index >= count {
+	index, ok := e.ids.Decode(kind, current.match.ID, count)
+	if !ok {
 		return nil, nil
 	}
 
@@ -266,16 +314,21 @@ func (e *Engine) issue(decoy uint16, index uint64) string {
 }
 
 func (e *Engine) failure(status int) response {
-	return response{status: status, body: []byte(e.errors[status])}
+	custom := e.errors[status]
+
+	return response{status: status, headers: custom.Headers, body: []byte(custom.Body)}
 }
 
 func (e *Engine) write(w http.ResponseWriter, r *http.Request, reply response) {
 	header := w.Header()
-	for name, value := range e.profile.Headers {
-		header.Set(name, value)
+	header.Set("Content-Type", e.profile.mediaType(r.Header.Get("Accept")))
+
+	for _, extra := range []map[string]string{e.profile.Headers, reply.headers} {
+		for name, value := range extra {
+			header.Set(name, value)
+		}
 	}
 
-	header.Set("Content-Type", "application/json")
 	header.Set("Content-Length", strconv.Itoa(len(reply.body)))
 
 	if reply.status == http.StatusMethodNotAllowed {
@@ -290,9 +343,9 @@ func (e *Engine) write(w http.ResponseWriter, r *http.Request, reply response) {
 	}
 }
 
-// report sends one event. A panic in the observer never reaches the visitor or the host.
+// report queues one event.
 func (e *Engine) report(r *http.Request, current visit, status int) {
-	if e.observer == nil {
+	if e.events == nil {
 		return
 	}
 
@@ -309,9 +362,7 @@ func (e *Engine) report(r *http.Request, current visit, status int) {
 		event.Key = KeyOrigin{Decoy: current.key.Decoy, Window: current.key.Window, Record: current.key.Record}
 	}
 
-	defer ignorePanic()
-
-	e.observer.Observe(r.Context(), event)
+	e.events.send(event)
 }
 
 // client returns an empty reference when Identify panics, so the event is still sent.

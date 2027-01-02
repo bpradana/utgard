@@ -31,7 +31,7 @@ type KeyOrigin struct {
 	Record uint32 // Low 32 bits of the record index.
 }
 
-// Observer receives events. It must be safe for concurrent use.
+// Observer receives events one at a time, outside the request. The context ends when Close gives up waiting.
 type Observer interface {
 	Observe(ctx context.Context, event Event)
 }

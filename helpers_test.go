@@ -7,8 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/bpradana/utgard"
 )
@@ -24,18 +28,39 @@ type page struct {
 	Total int              `json:"total"`
 }
 
+// eventLog collects events. Tests read it inside a synctest bubble, where synctest.Wait proves that the queue is empty.
 type eventLog struct {
+	lock   sync.Mutex
 	events []utgard.Event
 }
 
 func (l *eventLog) Observe(_ context.Context, event utgard.Event) {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+
 	l.events = append(l.events, event)
+}
+
+func (l *eventLog) all() []utgard.Event {
+	synctest.Wait()
+	l.lock.Lock()
+	defer l.lock.Unlock()
+
+	return slices.Clone(l.events)
+}
+
+func (l *eventLog) reset() {
+	l.all()
+	l.lock.Lock()
+	defer l.lock.Unlock()
+
+	l.events = nil
 }
 
 func (l *eventLog) critical() []utgard.Event {
 	var found []utgard.Event
 
-	for _, event := range l.events {
+	for _, event := range l.all() {
 		if event.Critical {
 			found = append(found, event)
 		}
@@ -99,6 +124,13 @@ func newEngine(t *testing.T, cfg utgard.Config) *utgard.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+
+		_ = engine.Close(ctx) //nolint:errcheck // Tests with a stuck observer end at the deadline.
+	})
 
 	return engine
 }
@@ -184,7 +216,7 @@ func bearer(key string) http.Header {
 func assertNoSecrets(t *testing.T, log *eventLog, key string) {
 	t.Helper()
 
-	for _, event := range log.events {
+	for _, event := range log.all() {
 		if strings.Contains(fmt.Sprintf("%+v", event), key) {
 			t.Errorf("event contains the key: %+v", event)
 		}
@@ -208,4 +240,10 @@ func assertOneKeyEvent(t *testing.T, log *eventLog, want utgard.Event) {
 	if got != want || got.Time.IsZero() || got.Key.Window == 0 {
 		t.Fatalf("got event  %+v\nwant event %+v", got, want)
 	}
+}
+
+func last(log *eventLog) utgard.Event {
+	events := log.all()
+
+	return events[len(events)-1]
 }

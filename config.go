@@ -20,6 +20,7 @@ var (
 	errNoDecoys     = errors.New("at least one decoy is required")
 	errDecoyID      = errors.New("decoy ID must be unique and not 0")
 	errRequires     = errors.New("required decoy must be another decoy that issues a key")
+	errLimits       = errors.New("limits must not be negative")
 	errTooManyItems = errors.New("record count exceeds 56 bits")
 )
 
@@ -35,11 +36,20 @@ type Config struct {
 	Profile HostProfile
 	// Source supplies the records. Nil uses the builtin package.
 	Source Source
-	// Observer receives events. Nil discards them.
+	// Observer receives events from a bounded queue, one at a time. Nil discards them.
 	Observer Observer
+	// Limits bounds memory use.
+	Limits Limits
 	// Identify returns a reference for the client. Nil uses the peer address, grouped by /64 for IPv6.
 	// Behind a proxy, every client shares the peer address, so set Identify there.
 	Identify func(*http.Request) string
+}
+
+// Limits bounds memory use. Zero values use the defaults.
+type Limits struct {
+	// Events is the number of events that may wait for the observer. Critical events have a second queue of this
+	// size. When a queue is full, new events are dropped and counted in Stats. Default 1,024.
+	Events int
 }
 
 // Decoy is one fictional collection. It owns Path, and the paths one segment below it that are shaped like a record
@@ -55,6 +65,32 @@ type Decoy struct {
 	Requires uint16
 	// Issues adds a different key to each single record. The list does not show the keys.
 	Issues bool
+	// Tree also owns every path below Path. Unknown paths return the normal 404 and send an event. Use it only where
+	// the host has no routes.
+	Tree bool
+}
+
+func (c Config) validate() error {
+	if c.Limits.Events < 0 {
+		return errLimits
+	}
+
+	err := c.validateSecrets()
+	if err != nil {
+		return err
+	}
+
+	err = c.validateDecoys()
+	if err != nil {
+		return err
+	}
+
+	err = c.Profile.validate()
+	if err != nil {
+		return fmt.Errorf("host profile: %w", err)
+	}
+
+	return nil
 }
 
 func (c Config) validateSecrets() error {

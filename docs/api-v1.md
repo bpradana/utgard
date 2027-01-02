@@ -1,6 +1,7 @@
 # Proposed v1 public API
 
-Status: approved by the owner on 2027-01-02. Comments mark the milestone that adds a part. Parts
+Status: approved by the owner on 2027-01-02. M2 changed `ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`; see
+`docs/decisions.md`. Comments mark the milestone that adds a part. Parts
 without a mark exist now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
 
 ```go
@@ -16,7 +17,7 @@ type Config struct {
 	Identify        func(*http.Request) string            // Nil: peer IPv4 address or IPv6 /64.
 	Traps           []Trap                                // M3
 	Decide          func(context.Context, Event) Decision // M3. Nil: observe only.
-	Limits          Limits                                // M3
+	Limits          Limits
 	Store           Store                                 // M3. Nil: bounded memory.
 }
 
@@ -26,45 +27,50 @@ type Decoy struct {
 	ID       uint16
 	Requires uint16
 	Issues   bool
-	Tree     bool // M2
+	Tree     bool
 }
 
 type HostProfile struct {
 	Headers    map[string]string
-	KeyPrefix  string
+	KeyPrefix  string // Empty: derived from the secret, such as "krv_live_".
 	KeyQuery   []string
-	Errors     map[int]string // JSON bodies for 401, 403, 404, 405 and 429.
-	List       ListShape      // M2
-	Casing     Casing         // M2
-	IDs        IDFormat       // M2
-	MediaTypes []string       // M2. Nil: application/json.
+	Errors     map[int]ErrorResponse // 401, 403, 404, 405 and 429.
+	List       ListShape
+	Casing     Casing
+	IDs        IDFormat
+	MediaTypes []string // JSON types. Nil: application/json.
 }
 
-// ListShape names the envelope fields and query parameters of a list. Empty names use the defaults. (M2)
+type ErrorResponse struct {
+	Headers map[string]string
+	Body    string
+}
+
+// ListShape names the envelope fields and query parameters of a list. "meta.total" is a nested name.
 type ListShape struct {
+	Bare                    bool // An array without an envelope.
 	Data, Page, Size, Total string
 	PageQuery, SizeQuery    string
 }
 
-type Casing uint8 // M2
+type Casing string
 
 const (
-	SnakeCase Casing = iota
-	CamelCase
+	SnakeCase Casing = "snake"
+	CamelCase Casing = "camel"
 )
 
-// IDFormat selects UUID, integer or prefixed IDs. (M2)
 type IDFormat struct {
 	Style    IDStyle
 	Prefixes map[string]string // By record kind, for prefixed IDs.
 }
 
-type IDStyle uint8 // M2
+type IDStyle string
 
 const (
-	UUID IDStyle = iota
-	Integer
-	Prefixed
+	UUIDs       IDStyle = "uuid"
+	IntegerIDs  IDStyle = "integer"
+	PrefixedIDs IDStyle = "prefixed"
 )
 
 type Source interface {
@@ -137,9 +143,9 @@ const (
 	Block
 )
 
-// Limits bounds memory. Zero values use the defaults. (M3)
+// Limits bounds memory. Zero values use the defaults.
 type Limits struct {
-	Clients int // Tracked clients. Default 65,536.
+	Clients int // M3. Tracked clients. Default 65,536.
 	Events  int // Queued events. Default 1,024, plus a reserved lane for critical events.
 }
 
@@ -169,12 +175,12 @@ func New(cfg Config) (*Engine, error)
 func (e *Engine) Middleware(next http.Handler) http.Handler
 func (e *Engine) Routes() []string
 func (e *Engine) Warnings() []string
-func (e *Engine) Stats() Stats                    // M3
-func (e *Engine) Close(ctx context.Context) error // M3, drains the event queue.
+func (e *Engine) Stats() Stats
+func (e *Engine) Close(ctx context.Context) error // Delivers the queued events.
 
-// Stats reports dropped events and whether the Store has failed over to local tracking. (M3)
+// Stats reports dropped events and whether the Store has failed over to local tracking.
 type Stats struct {
 	DroppedEvents uint64
-	Degraded      bool
+	Degraded      bool // M3
 }
 ```

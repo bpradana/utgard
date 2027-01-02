@@ -51,7 +51,26 @@ Differences between the v1 brief and the code, and choices made where the brief 
   that and secret scanners would report such keys to the vendor. `KeyPrefix` overrides it.
 - **The prefix is not checked.** The last 22 characters identify a key. It then survives rotation, a new prefix and a
   visitor who trims it.
-- **Synchronous events.** M1 calls the observer after writing a decoy response, and before the host runs on a real
-  route. M3 adds the bounded queue and `Close`.
 - **Builtin text.** Names are invented syllables and hosts end in `.internal`. Counts also depend on the secret.
   Dates are fixed in 2024 to 2026, so replicas agree without a clock; the newest audit event therefore ages.
+
+## M2
+
+- **Event queue moved from M3 to M2.** M2 must test slow observers, which needs the queue. `Close`, `Stats` and
+  `Limits.Events` came with it. The observer now gets events one at a time and outside the request. The broken store
+  test moves to M3, where `Store` is added.
+- **Critical lane.** It is a second queue of the same size as the ordinary one, and it is delivered first.
+- **API changes after approval.** Hosts often answer errors with plain text or a `WWW-Authenticate` header, so
+  `Errors` holds an `ErrorResponse` instead of a JSON string. `ListShape.Bare` covers hosts that return an array.
+  `Casing` and `IDStyle` are strings, so a saved profile is readable.
+- **Integer IDs are not encrypted.** They count up from a start that the secret chooses for each kind, because that is
+  what hosts with integer IDs do. A number can therefore be valid for two kinds, and after a rotation an old
+  number can name a different record. UUID and prefixed IDs have neither limit.
+- **Encoded slashes.** A path with `%2F` goes to the host, because routers disagree about its meaning. Other encoded
+  characters are decoded first, as `net/http` does.
+- **Trailing slashes.** `/users/` goes to the host unless the decoy is a tree. The host then answers in its own way.
+- **What `learn` keeps.** Names, types, media types and a fixed list of harmless header keywords. Text in errors becomes
+  the standard status text, so the operator must compare it with the host. Names that are not plain identifiers are
+  dropped, because they can be data.
+- **`utgard learn FILE...` has no flags.** It uses only the standard library and writes to standard output. M4 moves the command into its
+  own module.

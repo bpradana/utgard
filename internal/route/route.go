@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -13,74 +14,104 @@ var (
 	errOverlap = errors.New("paths overlap")
 )
 
-// Match describes an owned path. Item is true below a collection, and ID is then the last segment.
+// Collection is one owned path. A tree also owns every path below it.
+type Collection struct {
+	Path string
+	Tree bool
+}
+
+// Match describes an owned path. Item is true for a record, and ID is then the last segment. Unknown is true for any
+// other path inside a tree.
 type Match struct {
-	Index int
-	Item  bool
-	ID    string
+	Index   int
+	Item    bool
+	ID      string
+	Unknown bool
 }
 
-// Table owns each collection path and the record IDs one segment below it.
+// Table owns each collection path, the record IDs one segment below it, and everything inside a tree.
 type Table struct {
-	collections map[string]int
-	isID        func(string) bool
+	exact map[string]int
+	trees []tree
+	isID  func(string) bool
 }
 
-// New returns a table whose matches refer to positions in paths. Only segments that satisfy isID are records, so
-// other paths below a collection stay with the host.
-func New(paths []string, isID func(string) bool) (*Table, error) {
-	table := &Table{collections: make(map[string]int, len(paths)), isID: isID}
+type tree struct {
+	prefix string
+	index  int
+}
 
-	for index, collection := range paths {
-		if !valid(collection) {
-			return nil, fmt.Errorf("%q: %w", collection, errPath)
+// New returns a table whose matches refer to positions in collections. Only segments that satisfy isID are records, so
+// other paths below an exact collection stay with the host.
+func New(collections []Collection, isID func(string) bool) (*Table, error) {
+	table := &Table{exact: make(map[string]int, len(collections)), trees: nil, isID: isID}
+
+	for index, collection := range collections {
+		if !valid(collection.Path) {
+			return nil, fmt.Errorf("%q: %w", collection.Path, errPath)
 		}
 
-		_, duplicate := table.collections[collection]
+		_, duplicate := table.exact[collection.Path]
 		if duplicate {
-			return nil, fmt.Errorf("%q: %w", collection, errOverlap)
+			return nil, fmt.Errorf("%q: %w", collection.Path, errOverlap)
 		}
 
-		table.collections[collection] = index
+		table.exact[collection.Path] = index
+
+		if collection.Tree {
+			table.trees = append(table.trees, tree{prefix: collection.Path + "/", index: index})
+		}
 	}
 
-	return table, table.checkNesting(paths)
+	return table, table.checkNesting()
 }
 
-// checkNesting rejects a collection whose path is also a record of another collection.
-func (t *Table) checkNesting(paths []string) error {
-	for _, collection := range paths {
-		parent := path.Dir(collection)
+// Match reports whether the table owns a decoded request path.
+func (t *Table) Match(requestPath string) (Match, bool) {
+	index, ok := t.exact[requestPath]
+	if ok {
+		return Match{Index: index}, true
+	}
 
-		_, nested := t.collections[parent]
-		if nested && t.isID(path.Base(collection)) {
-			return fmt.Errorf("%q and %q: %w", parent, collection, errOverlap)
+	match, ok := t.matchItem(requestPath)
+	if ok {
+		return match, true
+	}
+
+	for _, owner := range t.trees {
+		if strings.HasPrefix(requestPath, owner.prefix) {
+			return Match{Index: owner.index, Unknown: true}, true
+		}
+	}
+
+	return Match{}, false
+}
+
+func (t *Table) matchItem(requestPath string) (Match, bool) {
+	slash := strings.LastIndexByte(requestPath, '/')
+	if slash < 0 || !t.isID(requestPath[slash+1:]) {
+		return Match{}, false
+	}
+
+	index, ok := t.exact[requestPath[:slash]]
+
+	return Match{Index: index, Item: ok, ID: requestPath[slash+1:]}, ok
+}
+
+// checkNesting rejects a collection that is also a record of another collection or lies inside a tree.
+func (t *Table) checkNesting() error {
+	for collection := range t.exact {
+		_, item := t.matchItem(collection)
+		if item || t.insideTree(collection) {
+			return fmt.Errorf("%q: %w", collection, errOverlap)
 		}
 	}
 
 	return nil
 }
 
-// Match reports whether the table owns a decoded request path.
-func (t *Table) Match(requestPath string) (Match, bool) {
-	index, ok := t.collections[requestPath]
-	if ok {
-		return Match{Index: index}, true
-	}
-
-	slash := strings.LastIndexByte(requestPath, '/')
-	if slash < 0 {
-		return Match{}, false
-	}
-
-	id := requestPath[slash+1:]
-	if !t.isID(id) {
-		return Match{}, false
-	}
-
-	index, ok = t.collections[requestPath[:slash]]
-
-	return Match{Index: index, Item: ok, ID: id}, ok
+func (t *Table) insideTree(collection string) bool {
+	return slices.ContainsFunc(t.trees, func(owner tree) bool { return strings.HasPrefix(collection, owner.prefix) })
 }
 
 func valid(collection string) bool {

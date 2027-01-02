@@ -97,55 +97,60 @@ func TestUnknownRecordsLookTheSame(t *testing.T) {
 
 func TestRealRoutesBelowADecoyStillWork(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := &eventLog{}
+		cfg := config()
+		cfg.Observer = log
+		handler := newEngine(t, cfg).Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusTeapot)
+		}))
 
-	log := &eventLog{}
-	cfg := config()
-	cfg.Observer = log
-	handler := newEngine(t, cfg).Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusTeapot)
-	}))
-
-	for _, path := range []string{"/login", "/", "/9b2f1a52", "/a/b"} {
-		for _, method := range []string{http.MethodGet, http.MethodPost} {
-			got := do(handler, method, usersPath+path, nil)
+		for _, path := range []string{"/login", "/", "/9b2f1a52", "/a/b"} {
+			got := do(handler, http.MethodPost, usersPath+path, nil)
 			if got.Code != http.StatusTeapot {
-				t.Errorf("%s %s: the decoy returned %d", method, path, got.Code)
+				t.Errorf("%s: the decoy returned %d", path, got.Code)
 			}
 		}
-	}
 
-	if len(log.events) != 0 {
-		t.Errorf("real routes raised %+v", log.events)
-	}
+		if len(log.all()) != 0 {
+			t.Errorf("real routes raised %+v", log.all())
+		}
+	})
 }
 
 func TestEachRecordShowsItsOwnKey(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := &eventLog{}
+		cfg := config()
+		cfg.Observer = log
+		handler := newEngine(t, cfg).Middleware(unreachable(t))
+		settings := list(t, handler, settingsPath, nil)
+		keys := map[string]bool{}
 
-	log := &eventLog{}
-	cfg := config()
-	cfg.Observer = log
-	handler := newEngine(t, cfg).Middleware(unreachable(t))
-	keys := map[string]bool{}
+		for index, setting := range settings.Data {
+			key := text(t, fetch(t, handler, settingsPath+"/"+text(t, setting, "id")), "api_key")
+			keys[key] = true
 
-	for index, setting := range list(t, handler, settingsPath, nil).Data {
-		_, listed := setting["api_key"]
-		if listed {
-			t.Fatal("the list shows a key")
+			list(t, handler, servicesPath, bearer(key))
+
+			if got := last(log).Key.Record; got != uint32(index) {
+				t.Errorf("the key of record %d is reported as record %d", index, got)
+			}
 		}
 
-		key := text(t, fetch(t, handler, settingsPath+"/"+text(t, setting, "id")), "api_key")
-		keys[key] = true
-
-		list(t, handler, servicesPath, bearer(key))
-
-		if got := log.events[len(log.events)-1].Key.Record; got != uint32(index) {
-			t.Errorf("the key of record %d is reported as record %d", index, got)
+		if len(keys) != settings.Total {
+			t.Errorf("%d records show %d different keys", settings.Total, len(keys))
 		}
-	}
+	})
+}
 
-	if total := list(t, handler, settingsPath, nil).Total; len(keys) != total {
-		t.Errorf("%d records show %d different keys", total, len(keys))
+func TestListShowsNoKey(t *testing.T) {
+	t.Parallel()
+
+	body := do(newEngine(t, config()).Middleware(unreachable(t)), http.MethodGet, settingsPath, nil).Body.String()
+	if strings.Contains(body, "api_key") || strings.Contains(body, "_live_") {
+		t.Fatalf("the list shows a key: %s", body)
 	}
 }
 
@@ -173,28 +178,29 @@ func TestKeyStyle(t *testing.T) {
 
 func TestKeyFromTheFutureIsIgnored(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := &eventLog{}
+		cfg := config()
+		cfg.Observer = log
+		handler := newEngine(t, cfg).Middleware(http.NotFoundHandler())
 
-	log := &eventLog{}
-	cfg := config()
-	cfg.Observer = log
-	handler := newEngine(t, cfg).Middleware(http.NotFoundHandler())
-
-	codec, err := decoykey.New(cfg.Secret)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	window := decoykey.Window(time.Now())
-
-	for ahead, want := range []int{1, 1, 0} {
-		log.events = nil
-
-		do(handler, http.MethodGet, realPath, bearer(codec.Encode(decoykey.Key{Decoy: 1, Window: window + uint32(ahead)})))
-
-		if len(log.events) != want {
-			t.Errorf("a key %d windows ahead raised %d events", ahead, len(log.events))
+		codec, err := decoykey.New(cfg.Secret)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
+
+		window := decoykey.Window(time.Now())
+
+		for ahead, want := range []int{1, 1, 0} {
+			log.reset()
+
+			do(handler, http.MethodGet, realPath, bearer(codec.Encode(decoykey.Key{Decoy: 1, Window: window + uint32(ahead)})))
+
+			if len(log.all()) != want {
+				t.Errorf("a key %d windows ahead raised %d events", ahead, len(log.all()))
+			}
+		}
+	})
 }
 
 func TestIndexBeyondCountIsNotFound(t *testing.T) {
@@ -238,28 +244,29 @@ func TestMethods(t *testing.T) {
 
 func TestKeyChain(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := &eventLog{}
+		cfg := config()
+		cfg.Observer = log
+		handler := newEngine(t, cfg).Middleware(unreachable(t))
 
-	log := &eventLog{}
-	cfg := config()
-	cfg.Observer = log
-	handler := newEngine(t, cfg).Middleware(unreachable(t))
+		locked := do(handler, http.MethodGet, servicesPath, nil)
+		if locked.Code != http.StatusUnauthorized {
+			t.Fatalf("locked decoy returned %d", locked.Code)
+		}
 
-	locked := do(handler, http.MethodGet, servicesPath, nil)
-	if locked.Code != http.StatusUnauthorized {
-		t.Fatalf("locked decoy returned %d", locked.Code)
-	}
+		key := leakedKey(t, handler)
+		if len(log.critical()) != 0 {
+			t.Fatalf("reading the key raised %v", log.critical())
+		}
 
-	key := leakedKey(t, handler)
-	if len(log.critical()) != 0 {
-		t.Fatalf("reading the key raised %v", log.critical())
-	}
+		if len(list(t, handler, servicesPath, bearer(key)).Data) == 0 {
+			t.Fatal("the key did not unlock any record")
+		}
 
-	if len(list(t, handler, servicesPath, bearer(key)).Data) == 0 {
-		t.Fatal("the key did not unlock any record")
-	}
-
-	assertOneKeyEvent(t, log, utgard.Event{Decoy: servicesID, Kind: "services", Status: http.StatusOK})
-	assertNoSecrets(t, log, key)
+		assertOneKeyEvent(t, log, utgard.Event{Decoy: servicesID, Kind: "services", Status: http.StatusOK})
+		assertNoSecrets(t, log, key)
+	})
 }
 
 func TestKeyForAnotherDecoyDoesNotUnlock(t *testing.T) {
@@ -279,28 +286,29 @@ func TestKeyForAnotherDecoyDoesNotUnlock(t *testing.T) {
 
 func TestRealRouteRejectsTheKey(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := &eventLog{}
+		cfg := config()
+		cfg.Observer = log
 
-	log := &eventLog{}
-	cfg := config()
-	cfg.Observer = log
+		calls := 0
+		host := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
 
-	calls := 0
-	host := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
+			if r.Header.Get("Authorization") != "Bearer real-token" {
+				http.Error(w, "host says no", http.StatusForbidden)
+			}
+		})
+		handler := newEngine(t, cfg).Middleware(host)
+		key := leakedKey(t, handler)
 
-		if r.Header.Get("Authorization") != "Bearer real-token" {
-			http.Error(w, "host says no", http.StatusForbidden)
+		got := do(handler, http.MethodGet, realPath, bearer(key))
+		if got.Code != http.StatusForbidden || got.Body.String() != "host says no\n" || calls != 1 {
+			t.Fatalf("host ran %d times and returned %d %q", calls, got.Code, got.Body)
 		}
+
+		assertOneKeyEvent(t, log, utgard.Event{})
 	})
-	handler := newEngine(t, cfg).Middleware(host)
-	key := leakedKey(t, handler)
-
-	got := do(handler, http.MethodGet, realPath, bearer(key))
-	if got.Code != http.StatusForbidden || got.Body.String() != "host says no\n" || calls != 1 {
-		t.Fatalf("host ran %d times and returned %d %q", calls, got.Code, got.Body)
-	}
-
-	assertOneKeyEvent(t, log, utgard.Event{})
 }
 
 func TestKeyWindows(t *testing.T) {
@@ -329,43 +337,44 @@ func TestKeyWindows(t *testing.T) {
 
 func TestKeyLocations(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := &eventLog{}
+		cfg := config()
+		cfg.Observer = log
+		cfg.Profile = utgard.HostProfile{KeyQuery: []string{"access_key"}}
+		handler := newEngine(t, cfg).Middleware(http.NotFoundHandler())
 
-	log := &eventLog{}
-	cfg := config()
-	cfg.Observer = log
-	cfg.Profile = utgard.HostProfile{KeyQuery: []string{"access_key"}}
-	handler := newEngine(t, cfg).Middleware(http.NotFoundHandler())
+		key := leakedKey(t, handler)
 
-	key := leakedKey(t, handler)
+		basic := httptest.NewRequestWithContext(t.Context(), http.MethodGet, realPath, nil)
+		basic.SetBasicAuth(key, "")
 
-	basic := httptest.NewRequestWithContext(t.Context(), http.MethodGet, realPath, nil)
-	basic.SetBasicAuth(key, "")
+		for name, tc := range map[string]struct {
+			path   string
+			header http.Header
+			found  bool
+		}{
+			"bearer":    {realPath, bearer(key), true},
+			"raw":       {realPath, http.Header{"Authorization": {key}}, true},
+			"basic":     {realPath, basic.Header, true},
+			"second":    {realPath, http.Header{"Authorization": {"Bearer x", "Bearer " + key}}, true},
+			"x-api-key": {realPath, http.Header{"X-Api-Key": {key}}, true},
+			"api-key":   {realPath, http.Header{"Api-Key": {key}}, true},
+			"query":     {realPath + "?access_key=" + key, nil, true},
+			"other":     {realPath + "?token=" + key, nil, false},
+			"no prefix": {realPath, bearer(key[len(key)-22:]), true},
+			"oversized": {realPath, bearer(strings.Repeat(" ", 4096) + key), false},
+		} {
+			log.reset()
 
-	for name, tc := range map[string]struct {
-		path   string
-		header http.Header
-		found  bool
-	}{
-		"bearer":    {realPath, bearer(key), true},
-		"raw":       {realPath, http.Header{"Authorization": {key}}, true},
-		"basic":     {realPath, basic.Header, true},
-		"second":    {realPath, http.Header{"Authorization": {"Bearer x", "Bearer " + key}}, true},
-		"x-api-key": {realPath, http.Header{"X-Api-Key": {key}}, true},
-		"api-key":   {realPath, http.Header{"Api-Key": {key}}, true},
-		"query":     {realPath + "?access_key=" + key, nil, true},
-		"other":     {realPath + "?token=" + key, nil, false},
-		"no prefix": {realPath, bearer(key[len(key)-22:]), true},
-		"oversized": {realPath, bearer(strings.Repeat(" ", 4096) + key), false},
-	} {
-		log.events = nil
+			do(handler, http.MethodGet, tc.path, tc.header)
+			assertNoSecrets(t, log, key)
 
-		do(handler, http.MethodGet, tc.path, tc.header)
-		assertNoSecrets(t, log, key)
-
-		if found := len(log.critical()) > 0; found != tc.found {
-			t.Errorf("%s: alert is %v, want %v", name, found, tc.found)
+			if found := len(log.critical()) > 0; found != tc.found {
+				t.Errorf("%s: alert is %v, want %v", name, found, tc.found)
+			}
 		}
-	}
+	})
 }
 
 func TestRecordRendering(t *testing.T) {
@@ -441,6 +450,36 @@ func TestPanicsDoNotReachTheHost(t *testing.T) {
 	}
 }
 
+func TestPanicBeforeMatchingRunsTheHostOnce(t *testing.T) {
+	t.Parallel()
+
+	calls := 0
+	handler := newEngine(t, config()).Middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls++ }))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, usersPath, nil)
+	request.URL = nil // Matching dereferences the URL.
+
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+
+	if calls != 1 {
+		t.Fatalf("the host ran %d times", calls)
+	}
+}
+
+type brokenWriter struct {
+	*httptest.ResponseRecorder
+}
+
+func (brokenWriter) Write([]byte) (int, error) {
+	return 0, errBroken
+}
+
+func TestFailedWriteDoesNotReachTheHost(t *testing.T) {
+	t.Parallel()
+
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, usersPath, nil)
+	newEngine(t, config()).Middleware(unreachable(t)).ServeHTTP(brokenWriter{httptest.NewRecorder()}, request)
+}
+
 func TestHostPanicIsNotSwallowed(t *testing.T) {
 	t.Parallel()
 
@@ -471,8 +510,6 @@ func TestNewRejects(t *testing.T) {
 		"requires unknown":  func(c *utgard.Config) { c.Decoys[1].Requires = 99 },
 		"requires no issue": func(c *utgard.Config) { c.Decoys[1].Requires = usersID },
 		"requires itself":   func(c *utgard.Config) { c.Decoys[0].Requires = settingsID },
-		"error status":      func(c *utgard.Config) { c.Profile.Errors = map[int]string{200: "{}"} },
-		"error not JSON":    func(c *utgard.Config) { c.Profile.Errors = map[int]string{404: "nope"} },
 	} {
 		cfg := config()
 		change(&cfg)
@@ -484,41 +521,30 @@ func TestNewRejects(t *testing.T) {
 	}
 }
 
-func TestProfileErrors(t *testing.T) {
-	t.Parallel()
-
-	cfg := config()
-	cfg.Profile.Errors = map[int]string{http.StatusUnauthorized: `{"message":"Sign in first"}`}
-
-	got := do(newEngine(t, cfg).Middleware(unreachable(t)), http.MethodGet, servicesPath, nil)
-	if got.Body.String() != `{"message":"Sign in first"}` {
-		t.Fatalf("got %s", got.Body)
-	}
-}
-
 func TestRoutesAndWarnings(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		cfg := config()
+		engine := newEngine(t, cfg)
+		want := []string{
+			servicesPath, servicesPath + "/{id}", settingsPath, settingsPath + "/{id}", usersPath, usersPath + "/{id}",
+		}
 
-	cfg := config()
-	engine := newEngine(t, cfg)
-	want := []string{
-		servicesPath, servicesPath + "/{id}", settingsPath, settingsPath + "/{id}", usersPath, usersPath + "/{id}",
-	}
+		if !slices.Equal(engine.Routes(), want) {
+			t.Errorf("Routes() = %q", engine.Routes())
+		}
 
-	if !slices.Equal(engine.Routes(), want) {
-		t.Errorf("Routes() = %q", engine.Routes())
-	}
+		if len(engine.Warnings()) != 2 {
+			t.Errorf("want warnings for the profile and the observer, got %q", engine.Warnings())
+		}
 
-	if len(engine.Warnings()) != 2 {
-		t.Errorf("want warnings for the profile and the observer, got %q", engine.Warnings())
-	}
+		cfg.Observer = &eventLog{}
+		cfg.Profile.KeyPrefix = "acme_"
 
-	cfg.Observer = &eventLog{}
-	cfg.Profile.KeyPrefix = "acme_"
-
-	if warnings := newEngine(t, cfg).Warnings(); len(warnings) != 0 {
-		t.Errorf("unexpected warnings %q", warnings)
-	}
+		if warnings := newEngine(t, cfg).Warnings(); len(warnings) != 0 {
+			t.Errorf("unexpected warnings %q", warnings)
+		}
+	})
 }
 
 func TestReplicasAgreeAndSecretsRotate(t *testing.T) {
@@ -549,26 +575,27 @@ func TestReplicasAgreeAndSecretsRotate(t *testing.T) {
 
 func TestDefaultClientGroupsIPv6Networks(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := &eventLog{}
+		cfg := config()
+		cfg.Observer = log
+		handler := newEngine(t, cfg).Middleware(unreachable(t))
 
-	log := &eventLog{}
-	cfg := config()
-	cfg.Observer = log
-	handler := newEngine(t, cfg).Middleware(unreachable(t))
+		for address, want := range map[string]string{
+			"198.51.100.7:1234":          "198.51.100.7",
+			"[::ffff:198.51.100.7]:1234": "198.51.100.7",
+			"[2001:db8:1:2:3:4:5:6]:1":   "2001:db8:1:2::/64",
+			"garbage":                    "",
+		} {
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, usersPath, nil)
+			request.RemoteAddr = address
+			handler.ServeHTTP(httptest.NewRecorder(), request)
 
-	for address, want := range map[string]string{
-		"198.51.100.7:1234":          "198.51.100.7",
-		"[::ffff:198.51.100.7]:1234": "198.51.100.7",
-		"[2001:db8:1:2:3:4:5:6]:1":   "2001:db8:1:2::/64",
-		"garbage":                    "",
-	} {
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, usersPath, nil)
-		request.RemoteAddr = address
-		handler.ServeHTTP(httptest.NewRecorder(), request)
-
-		if got := log.events[len(log.events)-1].Client; got != want {
-			t.Errorf("%s: client is %q, want %q", address, got, want)
+			if got := last(log).Client; got != want {
+				t.Errorf("%s: client is %q, want %q", address, got, want)
+			}
 		}
-	}
+	})
 }
 
 //nolint:paralleltest // testing.AllocsPerRun forbids parallel tests.

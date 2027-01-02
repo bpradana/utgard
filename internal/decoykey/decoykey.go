@@ -5,21 +5,18 @@ import (
 	"crypto/cipher"
 	"encoding/binary"
 	"fmt"
-	"math/bits"
-	"strings"
 	"time"
 
+	"github.com/bpradana/utgard/internal/base62"
 	"github.com/bpradana/utgard/internal/subkey"
 )
 
 // Length is the number of characters in a key without its profile prefix.
-const Length = 22
+const Length = base62.Length
 
 const (
-	info     = "utgard/v1/decoy-key"
-	window   = 30 * 24 * time.Hour
-	alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-	base     = uint64(len(alphabet))
+	info   = "utgard/v1/decoy-key"
+	window = 30 * 24 * time.Hour
 
 	windowStart, recordStart, paddingStart = 2, 6, 10
 )
@@ -60,12 +57,12 @@ func (c *Codec) Encode(key Key) string {
 	binary.BigEndian.PutUint32(block[recordStart:], key.Record)
 	c.blocks[0].Encrypt(block[:], block[:])
 
-	return toBase62(block)
+	return base62.Encode(block)
 }
 
 // Decode recognizes a key from any window. The caller decides which windows unlock a decoy.
 func (c *Codec) Decode(text string) (Key, bool) {
-	sealed, ok := fromBase62(text)
+	sealed, ok := base62.Decode(text)
 	if !ok {
 		return Key{}, false
 	}
@@ -85,61 +82,4 @@ func (c *Codec) Decode(text string) (Key, bool) {
 	}
 
 	return Key{}, false
-}
-
-func toBase62(block [16]byte) string {
-	var text [Length]byte
-
-	high, low := binary.BigEndian.Uint64(block[:8]), binary.BigEndian.Uint64(block[8:])
-
-	for i := len(text) - 1; i >= 0; i-- {
-		var digit uint64
-
-		high, digit = high/base, high%base
-		low, digit = bits.Div64(digit, low, base)
-		text[i] = alphabet[digit]
-	}
-
-	return string(text[:])
-}
-
-func fromBase62(text string) ([16]byte, bool) {
-	var (
-		block     [16]byte
-		high, low uint64
-	)
-
-	if len(text) != Length {
-		return block, false
-	}
-
-	for i := range len(text) {
-		digit := strings.IndexByte(alphabet, text[i])
-		if digit < 0 {
-			return block, false
-		}
-
-		var ok bool
-
-		high, low, ok = shift(high, low, uint64(digit))
-		if !ok {
-			return block, false
-		}
-	}
-
-	binary.BigEndian.PutUint64(block[:8], high)
-	binary.BigEndian.PutUint64(block[8:], low)
-
-	return block, true
-}
-
-// shift returns value*62 + digit, or false when the result does not fit in 128 bits.
-func shift(high, low, digit uint64) (uint64, uint64, bool) {
-	overflow, high := bits.Mul64(high, base)
-	carryHigh, low := bits.Mul64(low, base)
-
-	low, carry := bits.Add64(low, digit, 0)
-	high, carry = bits.Add64(high, carryHigh, carry)
-
-	return high, low, overflow == 0 && carry == 0
 }

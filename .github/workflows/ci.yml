@@ -26,6 +26,8 @@ jobs:
       - run: GOWORK=off go test ./...
       - run: |
           for package in recordid decoykey; do go test -fuzz=FuzzDecode -fuzztime=10s "./internal/$package"; done
+          go test -fuzz=FuzzFormats -fuzztime=10s ./internal/recordid
+          go test -fuzz=FuzzProfile -fuzztime=10s ./internal/learn
           go test -fuzz=FuzzMatch -fuzztime=10s ./internal/route
       - run: go test -fuzz=FuzzReference -fuzztime=10s ./internal/legacy
       - run: go test -fuzz=FuzzScenario -fuzztime=10s ./internal/legacy
