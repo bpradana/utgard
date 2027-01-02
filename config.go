@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
+	"strings"
 
 	"github.com/bpradana/utgard/internal/recordid"
 )
@@ -21,6 +23,7 @@ var (
 	errNoDecoys     = errors.New("at least one decoy is required")
 	errDecoyID      = errors.New("decoy ID must be unique and not 0")
 	errRequires     = errors.New("no other decoy or trap issues the required key")
+	errCycle        = errors.New("no visitor can reach the keys of these decoys, because they only require each other")
 	errIdentify     = errors.New("a Decide function requires an Identify function")
 	errLimits       = errors.New("limits must not be negative")
 	errTooManyItems = errors.New("record count exceeds 56 bits")
@@ -130,23 +133,53 @@ func (c Config) validateDecoys() error {
 	}
 
 	for _, decoy := range c.Decoys {
-		if decoy.Requires != 0 && !c.reachable(decoy, issues) {
+		if decoy.Requires != 0 && !c.issued(decoy.Requires, issues) {
 			return fmt.Errorf("%s requires %d: %w", decoy.Path, decoy.Requires, errRequires)
 		}
+	}
+
+	// A trap can issue the key of any decoy, even one in a cycle.
+	locked := unreachable(c.Decoys)
+	if len(c.Traps) == 0 && len(locked) > 0 {
+		return fmt.Errorf("%s: %w", strings.Join(locked, ", "), errCycle)
 	}
 
 	return nil
 }
 
-// reachable reports whether a visitor can get the key that unlocks decoy. A trap can issue the key of any decoy, even
-// one that is locked with its own key.
-func (c Config) reachable(decoy Decoy, issues map[uint16]bool) bool {
-	issuer, known := issues[decoy.Requires]
-	if len(c.Traps) > 0 {
-		return known
+// issued reports whether a decoy or a trap can show the key of a decoy.
+func (c Config) issued(decoy uint16, issues map[uint16]bool) bool {
+	issuer, known := issues[decoy]
+
+	return issuer || known && len(c.Traps) > 0
+}
+
+// unreachable returns the paths of decoys that no visitor can open. It opens decoys until no new key turns up.
+func unreachable(decoys []Decoy) []string {
+	keys := map[uint16]bool{0: true} // An open decoy requires 0.
+	locked := slices.Clone(decoys)
+
+	for before := -1; before != len(locked); {
+		before = len(locked)
+		locked = slices.DeleteFunc(locked, func(decoy Decoy) bool {
+			if !keys[decoy.Requires] {
+				return false
+			}
+
+			if decoy.Issues {
+				keys[decoy.ID] = true
+			}
+
+			return true
+		})
 	}
 
-	return issuer && decoy.Requires != decoy.ID
+	paths := make([]string, len(locked))
+	for index, decoy := range locked {
+		paths[index] = decoy.Path
+	}
+
+	return paths
 }
 
 // keyIssuers maps every decoy ID to whether that decoy issues a key.

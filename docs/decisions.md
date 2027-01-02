@@ -185,3 +185,12 @@ Differences between the v1 brief and the code, and choices made where the brief 
   now limits that step.
 - **Redis tests on busy machines.** The first CI run failed because one answer from Redis after an outage does not mean that the
   next one arrives in time. The tests now retry with a new key and compare times with those before the outage.
+
+## After rc.1
+
+- **Throttle budget.** It belongs to the client, not to the decision, and refills only with time. It therefore also survives a
+  change from `Throttle` to `Block` and back.
+- **Cycles of locked decoys** are an error. With a trap they are accepted, because a trap can issue any key and the engine does
+  not know which ones it does.
+- **Learned names.** Nothing in a sample tells a schema name from data. Names with digits are dropped, unusual names are kept
+  with a note, and `--strict` drops those too. This adds the first flag to `learn`. Notes give numbers, never the names.

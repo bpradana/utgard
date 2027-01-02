@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Throttling works as documented.** Each new signal used to give a throttled client another burst. Now it keeps what is left of its budget.
+- `New` rejects decoys whose keys no visitor can reach, and names them.
+- `utgard learn` leaves out names with digits, reports unusual names, and has a `--strict` mode. Before, a name that was data, such as a user name, could end up in the profile. If you made a profile with `v1.0.0-rc.1`, check its `errors` and `list`.
+
 ## v1.0.0-rc.1
 
 A new and smaller design. It is not compatible with v0.2.0. [Read the migration guide](docs/migration-v1.md).

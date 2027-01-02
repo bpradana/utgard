@@ -104,7 +104,7 @@ func config() utgard.Config {
 		Decoys: []utgard.Decoy{
 			{Path: settingsPath, Kind: "settings", ID: settingsID, Issues: true},
 			{Path: servicesPath, Kind: "services", ID: servicesID, Requires: settingsID},
-			{Path: usersPath, Kind: "users", ID: usersID},
+			{Path: usersPath, Kind: usersKind, ID: usersID},
 		},
 	}
 }

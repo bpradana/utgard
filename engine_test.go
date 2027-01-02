@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -23,6 +24,7 @@ const (
 	servicesPath = "/api/admin/services"
 	usersPath    = "/api/admin/users"
 	realPath     = "/orders"
+	usersKind    = "users"
 
 	settingsID, servicesID, usersID = 1, 2, 3
 )
@@ -495,6 +497,49 @@ func TestHostPanicIsNotSwallowed(t *testing.T) {
 		panic(http.ErrAbortHandler)
 	}))
 	do(handler, http.MethodGet, realPath, nil)
+}
+
+// A group of locked decoys needs a key that a visitor can reach from an open decoy.
+func TestNewRejectsUnreachableDecoys(t *testing.T) {
+	t.Parallel()
+
+	decoy := func(id, requires uint16) utgard.Decoy {
+		return utgard.Decoy{Path: fmt.Sprintf("/%d", id), Kind: usersKind, ID: id, Requires: requires, Issues: true}
+	}
+
+	for name, tc := range map[string]struct {
+		decoys      []utgard.Decoy
+		unreachable []string
+	}{
+		"chain":                {[]utgard.Decoy{decoy(3, 2), decoy(2, 1), decoy(1, 0)}, nil},
+		"cycle of two":         {[]utgard.Decoy{decoy(1, 2), decoy(2, 1)}, []string{"/1", "/2"}},
+		"cycle of three":       {[]utgard.Decoy{decoy(1, 2), decoy(2, 3), decoy(3, 1)}, []string{"/1", "/2", "/3"}},
+		"behind a cycle":       {[]utgard.Decoy{decoy(1, 2), decoy(2, 1), decoy(3, 1)}, []string{"/1", "/2", "/3"}},
+		"cycle beside a chain": {[]utgard.Decoy{decoy(4, 0), decoy(5, 4), decoy(1, 2), decoy(2, 1)}, []string{"/1", "/2"}},
+	} {
+		cfg := config()
+		cfg.Decoys = tc.decoys
+
+		_, err := utgard.New(cfg)
+		if (err == nil) != (tc.unreachable == nil) {
+			t.Errorf("%s: %v", name, err)
+
+			continue
+		}
+
+		for _, decoy := range tc.decoys {
+			assertNames(t, name, err, decoy.Path, slices.Contains(tc.unreachable, decoy.Path))
+		}
+	}
+}
+
+// assertNames checks whether an error names a path.
+func assertNames(t *testing.T, name string, err error, path string, want bool) {
+	t.Helper()
+
+	if got := err != nil && strings.Contains(err.Error(), path); got != want {
+		t.Errorf("%s: %s is named: %v, want %v, in %v", name, path, got, want, err)
+	}
 }
 
 func TestNewRejects(t *testing.T) {

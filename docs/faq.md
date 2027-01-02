@@ -46,6 +46,9 @@ Use a key yourself and look at `engine.Stats().DroppedEvents`. With the `alerts`
 **`New` says "no other decoy or trap issues the required key".**
 The decoy in `Requires` needs `Issues: true`.
 
+**`New` says "no visitor can reach the keys of these decoys".**
+The listed decoys only require each other's keys. Leave at least one of them open.
+
 **`New` says "a Decide function requires an Identify function".**
 Blocking without knowing who is who is dangerous. See [Blocking](blocking.md).
 

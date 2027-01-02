@@ -140,7 +140,7 @@ func TestProfileRejects(t *testing.T) {
 		"error not JSON": {Errors: map[int]utgard.ErrorResponse{404: {Body: "nope"}}},
 		"casing":         {Casing: "kebab"},
 		"ID style":       {IDs: utgard.IDFormat{Style: "ulid"}},
-		"ID prefix":      {IDs: utgard.IDFormat{Style: utgard.PrefixedIDs, Prefixes: map[string]string{"users": "a/b"}}},
+		"ID prefix":      {IDs: utgard.IDFormat{Style: utgard.PrefixedIDs, Prefixes: map[string]string{usersKind: "a/b"}}},
 		"media type":     {MediaTypes: []string{"text/html"}},
 		"bad media type": {MediaTypes: []string{"application/"}},
 		"bare envelope":  {List: utgard.ListShape{Bare: true, Data: listKey}},
@@ -166,7 +166,7 @@ func TestTree(t *testing.T) {
 		log := &eventLog{}
 		cfg := config()
 		cfg.Observer = log
-		cfg.Decoys[2] = utgard.Decoy{Path: "/internal", Kind: "users", ID: usersID, Tree: true}
+		cfg.Decoys[2] = utgard.Decoy{Path: "/internal", Kind: usersKind, ID: usersID, Tree: true}
 		engine := newEngine(t, cfg)
 		handler := engine.Middleware(unreachable(t))
 		unknown := do(handler, http.MethodGet, "/internal/debug/vars", nil)
