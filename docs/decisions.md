@@ -151,3 +151,20 @@ Differences between the v1 brief and the code, and choices made where the brief 
 - **Overhead of the adapters.** The limit of 0 added allocations for a real request without credentials holds for core and chi.
   Gin and Echo add 3 small allocations and about 80 ns, because they have no `http.Handler` chain. Fiber adds 32 allocations
   and about 0.9 µs, because the request must be copied into an `http.Request`.
+
+## M6
+
+- **Traps look like the host.** The engine now sets the content type and headers of the host profile before a trap answers.
+  The new `TrapContext.Refuse` writes the error page of the profile. Without both, a trap differs from its neighbors.
+- **Pieces fall by moves.** A piece falls by one row after every 4 moves, and the answer shows the next 5 pieces. Nothing
+  depends on the clock.
+- **Every seed is fair.** Each group of 7 pieces has every kind once. A test bot wins 200 of 200 seeds. SHA-256 gives the
+  order, so replicas with different Go versions agree.
+- **Token.** It holds the whole game in a fixed size and is valid for 2 hours from its own creation, so a slow player can
+  go on. The random nonce is part of the token.
+- **Endless mode raises the goal.** After 40 lines it asks for 40 more, and its instructions speak of stages.
+- **The winner's key** belongs to the configured decoy. An unknown decoy ID hides the whole arcade with a 404, because a trap
+  cannot see the configuration of the engine at startup.
+- **Repeated wins.** A visitor who sends the winning request again gets the key and `trap_won` again. Detecting that would
+  need state on the server. The cooldown in `alerts` groups these events.
+- **The rate limit is local to a replica** and remembers 16,384 clients.

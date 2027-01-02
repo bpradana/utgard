@@ -37,7 +37,7 @@ linters:
           allow: [ $gostd, github.com/bpradana/utgard, github.com/spf13/cobra ]
         experimental:
           files: [ "**/experimental/**" ]
-          allow: [ $gostd, github.com/bpradana/utgard, github.com/brianvoe/gofakeit, go.yaml.in/yaml ]
+          allow: [ $gostd, github.com/bpradana/utgard, github.com/brianvoe/gofakeit, go.yaml.in/yaml, golang.org/x/time ]
         adapters:
           files: [ "**/adapters/**" ]
           allow: [ $gostd, github.com/bpradana/utgard, github.com/gin-gonic/gin, github.com/go-chi/chi, github.com/gofiber/fiber, github.com/labstack/echo ]
@@ -50,7 +50,7 @@ linters:
       min-name-length: 2
       ignore-type-assert-ok: true
       ignore-map-index-ok: true
-      ignore-decls: [ "t testing.T", "b testing.B", "t testing.TB", "e *Engine", "s state", "r Request", "w http.ResponseWriter", "r *http.Request", "c *gin.Context", "c *echo.Context", "c *fiber.Ctx", "c fiber.Ctx" ]
+      ignore-decls: [ "t testing.T", "b testing.B", "t testing.TB", "e *Engine", "s state", "p *Piece", "p Piece", "r Request", "w http.ResponseWriter", "r *http.Request", "c *gin.Context", "c *echo.Context", "c *fiber.Ctx", "c fiber.Ctx" ]
     goconst:
       min-len: 4
       min-occurrences: 4
@@ -65,7 +65,7 @@ linters:
       # Partial values are valid for options, external APIs and sparse event records.
       ignore-patterns:
         - '.*(cobra\.Command|fstest\.MapFile|http\.(Client|Server|Transport)|prometheus\.(CounterOpts|GaugeOpts|HistogramOpts))$'
-        - '.*\.(Config|Options|Engine|Policy|Alert|Event|Evidence|Behavior|Metadata|Request|Response|Decision|HistoryLimits|Organization|Workforce|Business|Communications|Activity|AuditReport|ClientSummary|Record|Interest|Journey|state|interval|bucket|memoryState|recoveringStore|settings|visit|window|options|pending|Decoy|HostProfile|Match|Source|tableSource|Key|KeyOrigin|ErrorResponse|ListShape|IDFormat|Format|Collection|Sample|learner|Queue|recorder|enforcer|detector|fallbackStore|response|observation|Memory|trackedWriter|Host|request|reply|writer|body|ListenConfig)$'
+        - '.*\.(Config|Options|Engine|Policy|Alert|Event|Evidence|Behavior|Metadata|Request|Response|Decision|HistoryLimits|Organization|Workforce|Business|Communications|Activity|AuditReport|ClientSummary|Record|Interest|Journey|state|interval|bucket|memoryState|recoveringStore|settings|visit|window|options|pending|Decoy|HostProfile|Match|Source|tableSource|Key|KeyOrigin|ErrorResponse|ListShape|IDFormat|Format|Collection|Sample|learner|Queue|recorder|enforcer|detector|fallbackStore|response|observation|Memory|trackedWriter|Host|request|reply|writer|body|ListenConfig|Arcade|Game|Piece|instructions|TrapContext|limiter|site)$'
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -73,7 +73,7 @@ linters:
     warn-unused: true
     rules:
       # Internal tests exercise package-private state and invariants.
-      - path: '^(experimental/orgsim/.*|cmd/utgard/main|integrations/telegram/[a-z]+)_test\.go$'
+      - path: '^(experimental/orgsim/.*|experimental/arcade/token|cmd/utgard/main|integrations/telegram/[a-z]+)_test\.go$'
         linters: [ testpackage ]
       # Established external and persisted wire keys keep their original spelling.
       - path: '^integrations/telegram/telegram\.go$'

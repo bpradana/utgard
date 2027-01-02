@@ -29,6 +29,9 @@ jobs:
       - name: Fuzz orgsim
         working-directory: experimental/orgsim
         run: GOWORK=off go test -fuzz=FuzzLoadScenario -fuzztime=10s .
+      - name: Fuzz arcade
+        working-directory: experimental/arcade
+        run: for target in FuzzToken FuzzMoves; do GOWORK=off go test -fuzz="$target" -fuzztime=10s .; done
       - name: Core works without the optional modules
         run: |
           rm -rf experimental cmd adapters integrations
