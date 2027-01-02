@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -115,16 +116,49 @@ func (r replica) leak(t *testing.T, position int) string {
 func (r replica) await(t *testing.T, client string, signal utgard.Signal) utgard.Event {
 	t.Helper()
 
-	timeout := time.After(patience)
+	event, ok := r.next(client, signal, patience)
+	if !ok {
+		t.Fatalf("no %s for %s", signal, client)
+	}
+
+	return event
+}
+
+// settle returns when the engine has recorded every earlier request. It announces a used key before it records the key.
+func (r replica) settle(t *testing.T) {
+	t.Helper()
+
+	r.get(t, settingsPath, "settle", "")
+	r.await(t, "settle", "")
+}
+
+// visit sends requests to a decoy and returns the time they took.
+func (r replica) visit(t *testing.T, requests int) time.Duration {
+	t.Helper()
+
+	begin := time.Now()
+
+	for range requests {
+		if code := r.get(t, settingsPath, "gamma", "").Code; code != http.StatusOK {
+			t.Fatalf("a decoy answered %d", code)
+		}
+	}
+
+	return time.Since(begin)
+}
+
+// next returns the next event of a client with a signal, and false when none arrives in time.
+func (r replica) next(client string, signal utgard.Signal, limit time.Duration) (utgard.Event, bool) {
+	timeout := time.After(limit)
 
 	for {
 		select {
 		case event := <-r.events:
 			if event.Client == client && event.Signal == signal {
-				return event
+				return event, true
 			}
 		case <-timeout:
-			t.Fatalf("no %s for %s", signal, client)
+			return utgard.Event{}, false
 		}
 	}
 }
@@ -144,29 +178,24 @@ func TestTwoEnginesShareTrackingAndDecisions(t *testing.T) {
 
 	server := miniredis.RunT(t)
 	first, second := newReplica(t, server.Addr()), newReplica(t, server.Addr())
-	key := first.leak(t, 0)
-
-	first.get(t, realPath, "alpha", key)
-	used := first.await(t, "alpha", utgard.SignalDecoyKeyUsed)
 
 	// The second engine never saw the key or the first client.
-	second.get(t, realPath, "beta", key)
+	shared := share(t, first, second)
 
-	together := second.await(t, "beta", utgard.SignalKeyShared)
-	if !together.Critical || together.Operation == "" || together.Operation != used.Operation {
-		t.Errorf("operations %q and %q", used.Operation, together.Operation)
+	if !shared.second.Critical || shared.second.Operation == "" || shared.second.Operation != shared.first.Operation {
+		t.Errorf("operations %q and %q", shared.first.Operation, shared.second.Operation)
 	}
 
-	// The second engine blocked beta. The first one learns it from Redis.
-	eventually(t, patience, "the decision did not reach the first engine", func() bool {
-		return first.get(t, realPath, "beta", "").Code == http.StatusForbidden
+	// The second engine blocked its client. The first one learns it from Redis.
+	eventually(t, 4*patience, "the decision did not reach the first engine", func() bool {
+		return first.get(t, realPath, shared.second.Client, "").Code == http.StatusForbidden
 	})
 
-	if code := first.get(t, realPath, "alpha", "").Code; code != http.StatusTeapot {
+	if code := first.get(t, realPath, shared.first.Client, "").Code; code != http.StatusTeapot {
 		t.Errorf("another client got %d", code)
 	}
 
-	checkPrivate(t, server.Keys(), "alpha", "beta", key)
+	checkPrivate(t, server.Keys(), shared.first.Client, shared.second.Client, shared.key)
 }
 
 // checkPrivate looks for client references and decoy keys in the names of Redis keys.
@@ -191,28 +220,26 @@ func TestRedisStopsAndReturns(t *testing.T) {
 
 	server := miniredis.RunT(t)
 	first, second := newReplica(t, server.Addr()), newReplica(t, server.Addr())
-	key, other := first.leak(t, 0), first.leak(t, 1)
+	key := first.leak(t, 0)
 
 	first.get(t, realPath, "alpha", key)
 	first.await(t, "alpha", utgard.SignalDecoyKeyUsed)
+	before := first.visit(t, 100)
+	first.settle(t)
 	server.Close()
 
 	// The engine goes on with its own tracking, which already knows alpha.
 	first.get(t, realPath, "beta", key)
 	first.await(t, "beta", utgard.SignalKeyShared)
-	eventually(t, patience, "the outage is not reported", func() bool { return first.engine.Stats().Degraded })
+	eventually(t, 4*patience, "the outage is not reported", func() bool {
+		first.get(t, settingsPath, "gamma", "")
 
-	// Requests do not wait for Redis.
-	begin := time.Now()
+		return first.engine.Stats().Degraded
+	})
 
-	for range 100 {
-		if code := first.get(t, settingsPath, "gamma", "").Code; code != http.StatusOK {
-			t.Fatalf("a decoy answered %d during the outage", code)
-		}
-	}
-
-	if spent := time.Since(begin); spent > time.Second {
-		t.Errorf("100 requests took %v during the outage", spent)
+	// Requests do not wait for Redis. The time before the outage shows how busy this machine is.
+	if spent := first.visit(t, 100); spent > 10*before+time.Second {
+		t.Errorf("100 requests took %v during the outage and %v before it", spent, before)
 	}
 
 	err := server.Restart()
@@ -227,8 +254,38 @@ func TestRedisStopsAndReturns(t *testing.T) {
 		return !first.engine.Stats().Degraded
 	})
 
-	first.get(t, realPath, "delta", other)
-	first.await(t, "delta", utgard.SignalDecoyKeyUsed)
-	second.get(t, realPath, "epsilon", other)
-	second.await(t, "epsilon", utgard.SignalKeyShared)
+	share(t, first, second)
+}
+
+// sharing is one key that two clients used on two engines.
+type sharing struct {
+	key           string
+	first, second utgard.Event
+}
+
+// share uses a new key on both engines until the second one recognizes the client of the first. An engine that gets no
+// answer from Redis in 250 ms works alone for 5 seconds, which happens on a busy machine and just after an outage.
+// Every attempt has its own key, so what the second engine remembers by itself never counts.
+func share(t *testing.T, first, second replica) sharing {
+	t.Helper()
+
+	const attempts = 7 // The source has at least 8 settings, and the first one is in use.
+
+	for attempt := 1; attempt <= attempts; attempt++ {
+		key, number := first.leak(t, attempt), strconv.Itoa(attempt)
+
+		first.get(t, realPath, "delta"+number, key)
+		used := first.await(t, "delta"+number, utgard.SignalDecoyKeyUsed)
+		first.settle(t)
+		second.get(t, realPath, "epsilon"+number, key)
+
+		event, ok := second.next("epsilon"+number, utgard.SignalKeyShared, patience/2)
+		if ok {
+			return sharing{key: key, first: used, second: event}
+		}
+	}
+
+	t.Fatalf("the engines shared nothing in %d attempts", attempts)
+
+	return sharing{}
 }

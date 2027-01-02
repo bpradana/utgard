@@ -183,3 +183,5 @@ Differences between the v1 brief and the code, and choices made where the brief 
   `TestDeploymentsShareNoText` compares all response texts of 100 secrets.
 - **Fuzzing of scenario files.** Go spent nearly the whole minute on making one input smaller, so only 7 inputs ran. CI
   now limits that step.
+- **Redis tests on busy machines.** The first CI run failed because one answer from Redis after an outage does not mean that the
+  next one arrives in time. The tests now retry with a new key and compare times with those before the outage.
