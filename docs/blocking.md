@@ -44,6 +44,8 @@ func EnableBlocking(cfg *utgard.Config) {
 | `Throttle` | 5 requests at once, then one each second. The rest get 429. |
 | `Block` | 403 for everything |
 
+A client that is throttled again keeps what is left of its budget, so more signals never buy it more requests.
+
 Every decision needs an end, `Until`. Utgard ignores a decision without one.
 
 ## Get `Identify` right

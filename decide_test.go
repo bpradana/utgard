@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -88,6 +89,57 @@ func TestThrottle(t *testing.T) {
 		time.Sleep(time.Second)
 		assertStatus(t, handler, realPath, as("mallory", ""), http.StatusTeapot)
 		assertStatus(t, handler, realPath, as("mallory", ""), http.StatusTooManyRequests)
+	})
+}
+
+// Every request with a key is critical, so Decide throttles the client again each time. That must not refill its
+// budget.
+func TestRepeatedThrottleKeepsTheBudget(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		handler := newEngine(t, decideConfig(utgard.Throttle)).Middleware(teapot())
+		header := as("mallory", leakedKey(t, handler))
+		allowed := 0
+
+		repeat(30, func() {
+			if do(handler, http.MethodGet, realPath, header).Code == http.StatusTeapot {
+				allowed++
+			}
+
+			synctest.Wait() // Decide runs after every request.
+		})
+
+		// The first request is not throttled yet. The budget is 5 more.
+		if allowed != 6 {
+			t.Errorf("%d of 30 requests passed, want 6", allowed)
+		}
+	})
+}
+
+func TestConcurrentThrottleKeepsTheBudget(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		handler := newEngine(t, decideConfig(utgard.Throttle)).Middleware(teapot())
+		header := as("mallory", leakedKey(t, handler))
+
+		do(handler, http.MethodGet, realPath, header)
+		synctest.Wait()
+
+		var allowed atomic.Int64
+
+		for range 20 {
+			go repeat(10, func() {
+				if do(handler, http.MethodGet, realPath, header).Code == http.StatusTeapot {
+					allowed.Add(1)
+				}
+			})
+		}
+
+		synctest.Wait()
+
+		if allowed.Load() != 5 {
+			t.Errorf("%d of 200 concurrent requests passed, want 5", allowed.Load())
+		}
 	})
 }
 

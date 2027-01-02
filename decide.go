@@ -34,7 +34,7 @@ const (
 )
 
 // Decision is an action with an expiry. The engine ignores Throttle and Block without a future Until. A new Throttle or
-// Block replaces the previous one.
+// Block replaces the previous one. A client that is throttled again keeps what is left of its budget.
 type Decision struct {
 	Action Action
 	Until  time.Time
@@ -155,7 +155,14 @@ func (f *enforcer) set(client string, decision Decision) {
 	f.lock.Lock()
 	defer f.lock.Unlock()
 
-	f.active.Put(client, standing{decision: decision, limiter: rate.NewLimiter(rate.Every(time.Second), throttleBurst)})
+	// A client keeps its budget, which refills with time only. Otherwise every new signal would allow another burst.
+	current, known := f.active.Get(client)
+	if !known {
+		current.limiter = rate.NewLimiter(rate.Every(time.Second), throttleBurst)
+	}
+
+	current.decision = decision
+	f.active.Put(client, current)
 }
 
 func (d Decision) encode() string {
