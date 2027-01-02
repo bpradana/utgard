@@ -4,16 +4,10 @@ package chi
 import (
 	"net/http"
 
-	hp "github.com/bpradana/utgard"
-	"github.com/go-chi/chi/v5"
+	"github.com/bpradana/utgard"
 )
 
-// New returns middleware that forwards unrelated requests.
-func New(e *hp.Engine) func(http.Handler) http.Handler { return e.Middleware }
-
-// Register mounts individual routes as an alternative to middleware.
-func Register(r chi.Router, e *hp.Engine) {
-	for _, p := range e.Routes() {
-		r.Handle(p, e)
-	}
+// New returns middleware for chi.Router.Use. Put it before middleware that writes responses or checks credentials.
+func New(engine *utgard.Engine) func(http.Handler) http.Handler {
+	return engine.Middleware
 }

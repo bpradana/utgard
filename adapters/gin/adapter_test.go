@@ -2,50 +2,41 @@ package gin_test
 
 import (
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
-	subject "github.com/bpradana/utgard/adapters/gin"
-
-	hp "github.com/bpradana/utgard"
-	"github.com/bpradana/utgard/testkit"
+	adapter "github.com/bpradana/utgard/adapters/gin"
+	"github.com/bpradana/utgard/internal/adaptertest"
 	"github.com/gin-gonic/gin"
 )
 
 func TestAdapter(t *testing.T) {
 	t.Parallel()
-
-	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	router := gin.New()
-	router.Use(subject.New(decoy))
-	router.GET("/real", func(c *gin.Context) { c.Status(204) })
-	testkit.HTTP(t, router)
+	adaptertest.Run(t, start)
 }
 
-func TestRegistered(t *testing.T) {
-	t.Parallel()
-
-	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
+func start(t *testing.T, host *adaptertest.Host) string {
+	t.Helper()
 
 	router := gin.New()
-	subject.Register(router, decoy)
-	router.GET("/real", func(c *gin.Context) { c.Status(204) })
-	testkit.HTTP(t, router)
+	router.Use(func(c *gin.Context) { c.Header(adaptertest.HostHeader, "1") }, adapter.New(host.Engine))
+	// This handler must not run after the adapter answered.
+	router.Use(func(c *gin.Context) {
+		if c.Writer.Written() {
+			t.Error("the chain continued after a decoy")
+		}
+	})
 
-	for _, path := range []string{"/api/%61dmin", "/api/v0%2Fresources/bad"} {
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
-
-		if response.Code != http.StatusNotFound {
-			t.Errorf("%s returned %d", path, response.Code)
+	reached := func(handler gin.HandlerFunc) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			host.Reached()
+			handler(c)
 		}
 	}
+
+	router.GET(adaptertest.RealPath, reached(func(c *gin.Context) { c.String(http.StatusOK, "real") }))
+	router.GET(adaptertest.ChildPath, reached(func(c *gin.Context) { c.String(http.StatusOK, "child") }))
+	router.GET(adaptertest.FailingPath, reached(func(c *gin.Context) { c.AbortWithStatus(http.StatusTeapot) }))
+	router.POST(adaptertest.RealPath, reached(func(c *gin.Context) { adaptertest.Echo(c.Writer, c.Request) }))
+
+	return adaptertest.Serve(t, router)
 }

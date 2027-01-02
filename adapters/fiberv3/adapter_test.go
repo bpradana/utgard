@@ -1,99 +1,79 @@
 package fiberv3_test
 
 import (
-	"context"
+	"net"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
+	"time"
 
-	subject "github.com/bpradana/utgard/adapters/fiberv3"
-
-	hp "github.com/bpradana/utgard"
-	"github.com/bpradana/utgard/testkit"
+	adapter "github.com/bpradana/utgard/adapters/fiberv3"
+	"github.com/bpradana/utgard/internal/adaptertest"
 	"github.com/gofiber/fiber/v3"
 )
 
 func TestAdapter(t *testing.T) {
 	t.Parallel()
-
-	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	r := fiber.New()
-	r.Use(subject.New(decoy))
-	r.Get("/real", func(c fiber.Ctx) error { return c.SendStatus(204) })
-	testkit.Check(t, func(q *http.Request) (*http.Response, error) { return r.Test(q) })
+	adaptertest.Run(t, start(false))
 }
 
-func TestRegistered(t *testing.T) {
+func TestStreamedBodies(t *testing.T) {
 	t.Parallel()
-
-	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	r := fiber.New()
-	subject.Register(r, decoy)
-	r.Get("/real", func(c fiber.Ctx) error { return c.SendStatus(204) })
-	testkit.Check(t, func(q *http.Request) (*http.Response, error) { return r.Test(q) })
+	adaptertest.Run(t, start(true))
+	adaptertest.StopsReading(t, start(true))
 }
 
-func TestSplitForwardedHeaders(t *testing.T) {
-	t.Parallel()
+func start(stream bool) adaptertest.Start {
+	return func(t *testing.T, host *adaptertest.Host) string {
+		t.Helper()
 
-	got := make(chan string, 1)
+		app := fiber.New(fiber.Config{StreamRequestBody: stream})
+		app.Use(func(c fiber.Ctx) error {
+			c.Set(adaptertest.HostHeader, "1")
 
-	decoy, err := hp.New(
-		hp.WithDefaultRoutes(),
-		hp.WithSecret(strings.Repeat("x", 32)),
-		hp.WithClientID(func(_ context.Context, m hp.Metadata) string {
-			got <- m.Header("X-Forwarded-For")
+			return c.Next()
+		})
+		app.Use(adapter.New(host.Engine))
 
-			return "observer"
-		}),
-	)
+		reached := func(handler fiber.Handler) fiber.Handler {
+			return func(c fiber.Ctx) error {
+				host.Reached()
+
+				return handler(c)
+			}
+		}
+
+		app.Get(adaptertest.RealPath, reached(func(c fiber.Ctx) error { return c.SendString("real") }))
+		app.Get(adaptertest.ChildPath, reached(func(c fiber.Ctx) error { return c.SendString("child") }))
+		app.Get(adaptertest.FailingPath, reached(func(fiber.Ctx) error { return fiber.NewError(http.StatusTeapot) }))
+		app.Post(adaptertest.RealPath, reached(func(c fiber.Ctx) error { return c.Send(c.Body()) }))
+
+		return serve(t, app)
+	}
+}
+
+func serve(t *testing.T, app *fiber.App) string {
+	t.Helper()
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	app := fiber.New()
-	app.Use(func(c fiber.Ctx) error {
-		c.Set("Vary", "Origin, Accept-Encoding")
+	stopped := make(chan error, 1)
 
-		return c.Next()
+	go func() { stopped <- app.Listener(listener, fiber.ListenConfig{DisableStartupMessage: true}) }()
+
+	t.Cleanup(func() {
+		err := app.ShutdownWithTimeout(5 * time.Second)
+		if err != nil {
+			t.Error(err)
+		}
+
+		err = <-stopped
+		if err != nil {
+			t.Error(err)
+		}
 	})
-	app.Use(subject.New(decoy))
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/admin", nil)
-	req.Header.Add("X-Forwarded-For", "192.0.2.1")
-	req.Header.Add("X-Forwarded-For", "192.0.2.2")
-
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() {
-		closeErr := resp.Body.Close()
-		if closeErr != nil {
-			t.Error(closeErr)
-		}
-	}()
-
-	if value := resp.Header.Get("Vary"); value != "Origin, Accept-Encoding, Accept" {
-		t.Fatal(value)
-	}
-
-	select {
-	case v := <-got:
-		if v != "192.0.2.1,192.0.2.2" {
-			t.Fatal(v)
-		}
-	default:
-		t.Fatal("missing identity")
-	}
+	return "http://" + listener.Addr().String()
 }
