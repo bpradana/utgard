@@ -17,7 +17,7 @@ Results for `v1.0.0-rc.1`, measured on 2027-01-02 on an Apple M1 Pro with Go 1.2
 | Coverage | At least 85% in core, every failure rule has a test | 96.6% in the root package, 91% or more in the packages it uses | ✅ |
 
 1. **Adapters.** Gin and Echo add 3 small allocations and about 80 ns. Fiber adds 32 allocations and about 0.9 µs, because the request must be copied. The owner accepted this on 2027-01-02.
-2. **Advisories that are not reachable.** Some modules depend on versions with known advisories in code that Utgard does not call: OpenTelemetry 1.46.0 in `integrations/otel`, `fasthttp` in `adapters/fiberv2`, and `golang.org/x` packages in the Fiber, Prometheus, Redis and Zerolog modules. The core has none.
+2. **Advisories that are not reachable.** Some modules depend on versions with known advisories in code that Utgard does not call: `golang.org/x` packages in the Fiber, Prometheus, Redis and Zerolog modules. OpenTelemetry and `fasthttp` were updated to versions without known advisories. The core has none.
 
 ## Fuzzing
 

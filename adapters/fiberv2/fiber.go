@@ -50,7 +50,9 @@ func newRequest(c *fiber.Ctx) (*http.Request, error) {
 
 	header := http.Header{}
 
-	raw.Header.VisitAll(func(name, value []byte) { header.Add(string(name), string(value)) })
+	for name, value := range raw.Header.All() {
+		header.Add(string(name), string(value))
+	}
 
 	r := &http.Request{
 		Method:        string(raw.Header.Method()),
