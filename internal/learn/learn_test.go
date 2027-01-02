@@ -111,7 +111,7 @@ func TestShapes(t *testing.T) {
 		"prefixed": {
 			`{"data":[{"id":"cus_Nffrf3","x":1}],"total_count":1}`,
 			utgard.HostProfile{
-				List: utgard.ListShape{Data: "data", Total: "total_count"}, IDs: utgard.IDFormat{Style: utgard.PrefixedIDs},
+				List: utgard.ListShape{Data: dataName, Total: "total_count"}, IDs: utgard.IDFormat{Style: utgard.PrefixedIDs},
 			},
 		},
 		"single record": {
@@ -203,6 +203,9 @@ func FuzzProfile(f *testing.F) {
 	f.Add(listSample, false)
 	f.Add(missingSample, false)
 	f.Add(lockedSample, false)
+	f.Add(wrappedList, false)
+	f.Add(wrappedRecord, true)
+	f.Add(okHead+`{"code":1,"code":2,"item":{"id":1},"total":5}`, false)
 	f.Add("HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"a.b\":[{}],\"total\":1}", true)
 	f.Fuzz(func(t *testing.T, text string, strict bool) {
 		sample, err := learn.Parse([]byte(text))

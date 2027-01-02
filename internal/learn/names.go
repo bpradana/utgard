@@ -6,23 +6,27 @@ import "strings"
 // sample tells the two apart for certain, so unusual names are counted for a note and left out in strict mode.
 type nameFilter struct {
 	strict           bool
-	dropped, unusual int
+	dropped, unusual map[string]bool
+}
+
+func newNameFilter(strict bool) *nameFilter {
+	return &nameFilter{strict: strict, dropped: map[string]bool{}, unusual: map[string]bool{}}
 }
 
 func (f *nameFilter) keep(name string) bool {
 	switch {
 	case !namePattern.MatchString(name) || strings.ContainsAny(name, "0123456789"):
-		f.dropped++
+		f.dropped[name] = true
 
 		return false
 	case isCommonName(name):
 		return true
 	case f.strict:
-		f.dropped++
+		f.dropped[name] = true
 
 		return false
 	default:
-		f.unusual++
+		f.unusual[name] = true
 
 		return true
 	}
@@ -35,7 +39,7 @@ func isCommonName(name string) bool {
 		"status", "statuscode", "title", "detail", "details", "description", "reason", "type", "instance", "hint",
 		"path", "method", "timestamp", "time", "requestid", "traceid", "trace", "correlationid", "args", "params",
 		"field", "fields", "success", "ok", "result", "retry", "retryafter", "docs", "documentationurl", "helpurl",
-		"data", "items", "results", "records", "meta", "metadata", "pagination", "paging", "page", "total":
+		"data", "item", "items", "entity", "results", "records", "meta", "metadata", "pagination", "paging", "page", "total":
 		return true
 	default:
 		return false
@@ -43,14 +47,14 @@ func isCommonName(name string) bool {
 }
 
 // noteNames adds what the filter found in one sample.
-func (l *learner) noteNames(status int, names nameFilter) {
-	if names.dropped > 0 {
+func (l *learner) noteNames(status int, names *nameFilter) {
+	if len(names.dropped) > 0 {
 		l.notef("%d names in a %d sample can be data and were left out. Add them by hand if the host always sends them.",
-			names.dropped, status)
+			len(names.dropped), status)
 	}
 
-	if names.unusual > 0 {
+	if len(names.unusual) > 0 {
 		l.notef("%d names in a %d sample are unusual. Check that none is data, or use --strict to leave them out.",
-			names.unusual, status)
+			len(names.unusual), status)
 	}
 }

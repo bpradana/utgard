@@ -18,6 +18,12 @@ type learner struct {
 	profile utgard.HostProfile
 	notes   map[string]bool
 	strict  bool
+
+	// What the successful samples showed. learnEnvelope combines it.
+	names      *nameFilter
+	envelopes  [][]byte // Bodies with a list or a record below a name.
+	record     string   // The name that holds a single record.
+	bareRecord bool
 }
 
 // Profile combines samples. The notes name what was skipped or needs a manual check. They contain no captured text.
@@ -27,7 +33,7 @@ func Profile(samples []Sample, strict bool) (utgard.HostProfile, []string, error
 		return utgard.HostProfile{}, nil, errNoSamples
 	}
 
-	state := &learner{notes: map[string]bool{}, strict: strict}
+	state := &learner{notes: map[string]bool{}, strict: strict, names: newNameFilter(strict)}
 
 	// Successful samples set the common headers, so errors only need to add their own.
 	for _, sample := range samples {
@@ -35,6 +41,9 @@ func Profile(samples []Sample, strict bool) (utgard.HostProfile, []string, error
 			state.learnSuccess(sample)
 		}
 	}
+
+	state.learnEnvelope()
+	state.noteNames(http.StatusOK, state.names)
 
 	for _, sample := range samples {
 		if sample.status != http.StatusOK {
@@ -83,9 +92,9 @@ func (l *learner) learnError(sample Sample) {
 		contentType = "text/plain"
 	}
 
-	names := nameFilter{strict: l.strict, dropped: 0, unusual: 0}
+	names := newNameFilter(l.strict)
 
-	body, ok := replaceValues(sample.body, sample.status, isJSON, &names)
+	body, ok := replaceValues(sample.body, sample.status, isJSON, names)
 	if !ok {
 		l.notef("The %d sample has a JSON content type but no valid JSON body. It was skipped.", sample.status)
 

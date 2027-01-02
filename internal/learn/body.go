@@ -2,9 +2,9 @@ package learn
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -40,27 +40,48 @@ func (l *learner) learnBody(body []byte) {
 		l.profile.List = utgard.ListShape{Bare: true}
 		l.learnItem(typed)
 	case object:
-		l.learnObject(typed)
+		l.learnObject(typed, body)
 	}
 }
 
-func (l *learner) learnObject(body object) {
-	names := nameFilter{strict: l.strict, dropped: 0, unusual: 0}
-	defer func() { l.noteNames(http.StatusOK, names) }()
+// learnObject tells a list, a wrapped record and a plain record apart.
+func (l *learner) learnObject(body object, original []byte) {
+	data := listName(body, l.names)
+	items, _ := body[data].([]any) //nolint:errcheck // Without a list there are no items.
 
-	data := listName(body, &names)
+	// An empty array can be a detail of a wrapped record, such as "errors".
+	if len(items) == 0 {
+		record := recordName(body, l.names)
+		if record != "" {
+			l.record = cmp.Or(l.record, record)
+			l.envelopes = append(l.envelopes, original)
+			l.learnItem([]any{body[record]})
+
+			return
+		}
+	}
+
 	if data == "" {
+		_, hasID := body["id"]
+		l.bareRecord = l.bareRecord || hasID
 		l.learnItem([]any{body})
 
 		return
 	}
 
-	numbers := numberNames(body, &names)
+	l.envelopes = append(l.envelopes, original)
+	l.learnList(body, data)
+	l.learnItem(items)
+}
+
+func (l *learner) learnList(body object, data string) {
+	numbers := numberNames(body, l.names)
 	shape := utgard.ListShape{
 		Data:  data,
 		Page:  pick(numbers, "page", "currentpage", "pagenumber"),
 		Size:  pick(numbers, "pagesize", "perpage", "limit", "size"),
 		Total: pick(numbers, "total", "totalcount", "totalitems", "totalelements", "count"),
+		Pages: pick(numbers, "totalpages", "pagecount", "pages", "lastpage"),
 	}
 	shape.PageQuery = shape.Page[strings.LastIndexByte(shape.Page, '.')+1:]
 	shape.SizeQuery = shape.Size[strings.LastIndexByte(shape.Size, '.')+1:]
@@ -68,11 +89,6 @@ func (l *learner) learnObject(body object) {
 
 	if shape.Page != "" || shape.Size != "" {
 		l.notef("The page query parameters are guesses from the response names. Check them.")
-	}
-
-	items, ok := body[data].([]any)
-	if ok {
-		l.learnItem(items)
 	}
 }
 
