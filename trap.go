@@ -67,7 +67,7 @@ func (e *Engine) ownTraps(cfg Config, owned []route.Collection) ([]route.Collect
 func (e *Engine) serveTrap(w http.ResponseWriter, r *http.Request, owner ownedTrap) {
 	refused := e.enforce(r)
 	if refused != 0 {
-		e.write(w, r, e.failure(refused))
+		e.write(w, r, e.refused(refused))
 
 		return
 	}
@@ -87,6 +87,7 @@ func (e *Engine) serveTrap(w http.ResponseWriter, r *http.Request, owner ownedTr
 	}
 
 	e.writeHeaders(w, r, nil)
+	keepPrivate(w.Header())
 	owner.trap.Serve(tracked, r, TrapContext{
 		Client: client,
 		Key:    owner.key,
@@ -96,7 +97,7 @@ func (e *Engine) serveTrap(w http.ResponseWriter, r *http.Request, owner ownedTr
 			}
 		},
 		DecoyKey: e.trapKey,
-		Refuse:   func(status int) { e.write(tracked, r, e.failure(status)) },
+		Refuse:   func(status int) { e.write(tracked, r, e.refused(status)) },
 	})
 }
 

@@ -45,6 +45,7 @@ type response struct {
 	body     []byte
 	record   string // See observation.
 	nonsense bool
+	private  bool // A shared cache must not store it.
 }
 
 // Stats counts what the engine could not do.
@@ -137,7 +138,7 @@ func (e *Engine) Middleware(next http.Handler) http.Handler {
 
 		refused := e.inspect(r)
 		if refused != 0 {
-			e.write(w, r, e.failure(refused))
+			e.write(w, r, e.refused(refused))
 
 			return
 		}
@@ -290,10 +291,13 @@ func (e *Engine) respond(r *http.Request, current visit) (reply response) { //no
 		}
 	}()
 
-	refused := cmp.Or(e.enforce(r), current.refusal(r.Method, time.Now()))
+	enforced := e.enforce(r)
+
+	refused := cmp.Or(enforced, current.refusal(r.Method, time.Now()))
 	if refused != 0 {
 		reply = e.failure(refused)
 		reply.nonsense = current.match.Unknown
+		reply.private = enforced != 0
 
 		return reply
 	}
@@ -356,7 +360,7 @@ func (e *Engine) render(r *http.Request, current visit) (response, error) {
 
 	body, err := e.appendRecord(nil, kind, index, key)
 
-	return response{status: http.StatusOK, body: body, record: fmt.Sprint(kind, " ", index)}, err
+	return response{status: http.StatusOK, body: body, record: fmt.Sprint(kind, " ", index), private: key != ""}, err
 }
 
 func (e *Engine) issue(decoy uint16, index uint64) string {
@@ -371,6 +375,27 @@ func (e *Engine) failure(status int) response {
 	custom := e.errors[status]
 
 	return response{status: status, headers: custom.Headers, body: []byte(custom.Body)}
+}
+
+// refused answers a client that a Decision refuses.
+func (e *Engine) refused(status int) response {
+	reply := e.failure(status)
+	reply.private = true
+
+	return reply
+}
+
+// keepPrivate stops shared caches from storing a response, unless the profile already does. A cached refusal would
+// reach every visitor of a real route, and a cached key would reach visitors who never touched the decoy.
+func keepPrivate(header http.Header) {
+	current := strings.ToLower(header.Get("Cache-Control"))
+	for _, directive := range []string{"no-store", "no-cache", "private"} {
+		if strings.Contains(current, directive) {
+			return
+		}
+	}
+
+	header.Set("Cache-Control", "no-store")
 }
 
 // writeHeaders sets the headers that every owned path shares. Extra headers win.
@@ -389,6 +414,10 @@ func (e *Engine) write(w http.ResponseWriter, r *http.Request, reply response) {
 	e.writeHeaders(w, r, reply.headers)
 
 	header := w.Header()
+	if reply.private {
+		keepPrivate(header)
+	}
+
 	header.Set("Content-Length", strconv.Itoa(len(reply.body)))
 
 	if reply.status == http.StatusMethodNotAllowed && header.Get("Allow") == "" {

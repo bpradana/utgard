@@ -92,7 +92,9 @@ func getJSON(t *testing.T, handler http.Handler, path string) map[string]any {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 
-	if names := slices.Sorted(maps.Keys(recorder.Header())); strings.Join(names, " ") != "Content-Length Content-Type" {
+	// Records with a key add Cache-Control. TestCachesDoNotStoreKeysAndRefusals checks where it appears.
+	names := strings.Join(slices.Sorted(maps.Keys(recorder.Header())), " ")
+	if strings.TrimPrefix(names, "Cache-Control ") != "Content-Length Content-Type" {
 		t.Errorf("GET %s has the headers %v", path, names)
 	}
 
