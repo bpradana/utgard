@@ -11,7 +11,10 @@ import (
 	"github.com/bpradana/utgard"
 )
 
-const jsonUTF8 = "application/json; charset=utf-8"
+const (
+	jsonUTF8 = "application/json; charset=utf-8"
+	listKey  = "items"
+)
 
 func TestListShapes(t *testing.T) {
 	t.Parallel()
@@ -140,12 +143,12 @@ func TestProfileRejects(t *testing.T) {
 		"ID prefix":      {IDs: utgard.IDFormat{Style: utgard.PrefixedIDs, Prefixes: map[string]string{"users": "a/b"}}},
 		"media type":     {MediaTypes: []string{"text/html"}},
 		"bad media type": {MediaTypes: []string{"application/"}},
-		"bare envelope":  {List: utgard.ListShape{Bare: true, Data: "items"}},
+		"bare envelope":  {List: utgard.ListShape{Bare: true, Data: listKey}},
 		"no data name":   {List: utgard.ListShape{Total: "total"}},
-		"deep name":      {List: utgard.ListShape{Data: "items", Page: "a.b.c"}},
+		"deep name":      {List: utgard.ListShape{Data: listKey, Page: "a.b.c"}},
 		"nested data":    {List: utgard.ListShape{Data: "a.b"}},
-		"repeated name":  {List: utgard.ListShape{Data: "items", Page: "n", Total: "n"}},
-		"name and group": {List: utgard.ListShape{Data: "items", Page: "n", Total: "n.total"}},
+		"repeated name":  {List: utgard.ListShape{Data: listKey, Page: "n", Total: "n"}},
+		"name and group": {List: utgard.ListShape{Data: listKey, Page: "n", Total: "n.total"}},
 	} {
 		cfg := config()
 		cfg.Profile = profile
