@@ -39,8 +39,17 @@ func newRoot() *cobra.Command {
 	return root
 }
 
-// version is the module version of an installed build, or the commit of a local one.
+// release is the version of a packaged build. The release workflow sets it.
+//
+//nolint:gochecknoglobals // The linker can only set a package variable.
+var release string
+
+// version is the release, the module version of an installed build, or the commit of a local one.
 func version() string {
+	if release != "" {
+		return release
+	}
+
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "unknown"

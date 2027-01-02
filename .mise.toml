@@ -148,3 +148,14 @@ run = "go doc -all ."
 description = "Install the CLI from this checkout without a workspace"
 dir = "cmd/utgard"
 run = "GOWORK=off go install ."
+
+[tasks.pin]
+description = "Make every nested module use a published core version instead of this checkout"
+usage = 'arg "<version>" help="Published core version, such as v1.0.0"'
+run = '''
+set -eu
+export GOWORK=off
+for module in cmd/utgard experimental/*/ adapters/*/ $(dirname integrations/*/go.mod); do
+  (cd "$module" && go mod edit -dropreplace=github.com/bpradana/utgard -require="github.com/bpradana/utgard@{{ usage.version }}" && go mod tidy)
+done
+'''

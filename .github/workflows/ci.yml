@@ -11,13 +11,23 @@ jobs:
       - run: mise run check --quality
       - name: Compile module README examples
         run: |
-          for module in adapters/* integrations/*; do
+          for module in adapters/* integrations/* cmd/* experimental/*; do
             [[ -f "$module/go.mod" ]] || continue
             test -s "$module/LICENSE"
+            test -s "$module/README.md"
+            case "$module" in cmd/*|experimental/*) continue ;; esac
             example="$RUNNER_TEMP/example.go"
             awk '/^```go$/ { code=1; next } /^```$/ { code=0 } code' "$module/README.md" > "$example"
             (cd "$module" && GOWORK=off go vet "$example")
           done
+      - name: Compile the examples in the README and the guides
+        run: |
+          mkdir examples/docs
+          awk '/^```go$/ { getline; if ($0 ~ /^package /) { file = sprintf("examples/docs/%d/main.go", ++count);
+            system("mkdir -p examples/docs/" count) } } /^```$/ { file = "" } file { print > file }' README.md docs/*.md
+          test "$(ls examples/docs | wc -l)" -ge 5
+          GOWORK=off go vet ./examples/docs/...
+          rm -r examples/docs
       - run: mise run build
       - run: bin/utgard --version
       - run: GOWORK=off go test ./...
