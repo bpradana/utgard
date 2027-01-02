@@ -1,6 +1,8 @@
 package recordid_test
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -188,4 +190,62 @@ func secret(start byte) []byte {
 	}
 
 	return key
+}
+
+// UUIDs of v0.2.0 held 60 bits of a 64-bit seed, and the rest followed from the seed. One ID was then enough to
+// recognize Utgard. The same method must find nothing in IDs of v1.
+func TestOldSeedRecoveryFindsNothing(t *testing.T) {
+	t.Parallel()
+
+	const ids = 100_000
+
+	for seed := range uint64(1000) {
+		if old := oldUUID(seed * 0x9e3779b97f4a7c15); !holdsSeed(t, old) {
+			t.Fatalf("the method does not recognize %s of v0.2.0", old)
+		}
+	}
+
+	codec := newCodec(t, secret(0))
+
+	for index := range uint64(ids) {
+		id, err := codec.Encode(users, index)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if holdsSeed(t, id) {
+			t.Errorf("record %d has the recognizable ID %s", index, id)
+		}
+	}
+}
+
+// holdsSeed tries the 16 values of the 4 seed bits that an old UUID did not show.
+func holdsSeed(t *testing.T, id string) bool {
+	t.Helper()
+
+	text := strings.ReplaceAll(id, "-", "")
+
+	high, err := strconv.ParseUint(text[:16], 16, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for hidden := range uint64(16) {
+		if oldUUID(high>>16<<16|hidden<<12|high&0xfff) == id {
+			return true
+		}
+	}
+
+	return false
+}
+
+// oldUUID is the generator of v0.2.0.
+func oldUUID(seed uint64) string {
+	mixed := seed + 0x9e3779b97f4a7c15
+	mixed = (mixed ^ mixed>>30) * 0xbf58476d1ce4e5b9
+	mixed = (mixed ^ mixed>>27) * 0x94d049bb133111eb
+	mixed ^= mixed >> 31
+
+	return fmt.Sprintf("%08x-%04x-4%03x-%04x-%012x", seed>>32, seed>>16&0xffff, seed&0xfff,
+		0x8000|mixed>>48&0x3fff, mixed&0xffffffffffff)
 }
