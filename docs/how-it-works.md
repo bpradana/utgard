@@ -25,7 +25,7 @@ The records do not exist anywhere. Utgard calculates them from your secret when 
 
 ## Keys
 
-A decoy with `Issues: true` shows a **decoy key** on each record. It looks like an ordinary API key, such as `xgr_live_1KU2G3zjtClQDDnOp0YenY`, and it contains its own origin in encrypted form: which decoy, which record and which 30 days. When a key comes back, Utgard knows exactly where it leaked.
+A decoy with `Issues: true` shows a **decoy key** on each record. It looks like an ordinary API key, such as `xgr_live_1KU2G3…`, and it contains its own origin in encrypted form: which decoy, which record and which 30 days. When a key comes back, Utgard knows exactly where it leaked.
 
 A decoy with `Requires: 1` is **locked**. It answers 401 until a visitor sends a key from decoy 1. This gives the visitor a reason to use the key.
 

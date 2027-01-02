@@ -66,7 +66,7 @@ curl http://127.0.0.1:8081/api/admin/settings/YOUR-ID
 ```
 
 ```json
-{"id":"11c8fe73-…","name":"drivarias_zumealiar",…,"api_key":"xgr_live_1KU2G3zjtClQDDnOp0YenY"}
+{"id":"11c8fe73-…","name":"drivarias_zumealiar",…,"api_key":"xgr_live_1KU2G3…"}
 ```
 
 There is the bait. The list does not show it, just as a careful API would not.

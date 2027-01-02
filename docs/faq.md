@@ -15,7 +15,7 @@ We try to make that hard: no fixed names, IDs or headers, and no text that two d
 It notices anyone who uses a decoy, whether that is a person, a script or an agent. We make no claims about a particular tool. Utgard looks at what a client does and never at its `User-Agent`.
 
 **Does it slow my API down?**
-Hardly. A request without credentials adds no memory allocation. The measured numbers are in the [release check](release-check.md).
+Hardly. Checking a request takes well under a microsecond with `net/http`, Chi, Gin and Echo, and about one with Fiber. The measured numbers are in the [release check](release-check.md).
 
 **Is this legal?**
 Logging visits to your own service is common, but rules on personal data differ. An IP address can be personal data. Ask whoever handles privacy in your company.

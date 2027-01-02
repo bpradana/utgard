@@ -28,8 +28,6 @@ Someone finds a way into your API and starts looking around. They try `/api/admi
 
 Utgard adds fake routes like this to your Go service. Your users never see them, because nothing links to them. Anyone who finds one was looking for it.
 
-> In Norse myth, Utgard is a castle where nothing is what it seems. Thor himself was fooled.
-
 ## See it happen
 
 ```mermaid
@@ -136,7 +134,7 @@ Using a framework? There is an adapter for [Gin](adapters/gin/README.md), [Echo]
 - **Your app comes first.** Utgard answers only the paths you list. Every other request reaches your app once and unchanged, unless you turn on blocking.
 - **It fails quietly.** If Utgard breaks inside, your app still works. Slow alerts and a dead Redis never hold up a request.
 - **Fake keys open nothing real.** Your own sign-in still decides, and it has never heard of them.
-- **It adds almost no work.** An ordinary request without credentials costs no extra memory allocation. The core has one dependency.
+- **It adds almost no work.** With `net/http` and Chi, a request without credentials costs about 40 nanoseconds and no memory. The core has one dependency.
 - **It watches decoys, not people.** Events never contain bodies, queries or keys.
 
 ## Make it look like home
@@ -165,6 +163,14 @@ Two experimental extras can change at any time: [orgsim](experimental/orgsim/REA
 Utgard is an alarm, not a lock. Keep your sign-in, permissions and rate limits. It sees only visitors who touch a decoy, so silence does not prove that nobody is there. A visit alone can be a scanner or a curious colleague. A *used key* deserves your attention right away.
 
 **Status:** v1 is a release candidate. It has not had an outside security review yet. Start by only observing, and turn on [blocking](docs/blocking.md) when you trust what you see.
+
+## Why "Utgard"?
+
+In Norse myth, Thor once visited **Utgard**, the castle of a giant king. The king offered him some easy contests. Empty this drinking horn. Lift my cat. Wrestle my old nurse. The strongest of the gods failed at all three.
+
+The next morning the king told him the truth. The horn was connected to the sea. The cat was the serpent that circles the world. The old woman was Old Age, and nobody beats her. Thor raised his hammer, but the castle was gone. There was only an empty plain.
+
+That is this library: a place that looks real and keeps a visitor busy with things that are not what they seem, while you watch. The name means roughly "outer yard", the land outside the fence, and that is where your decoys stand. The logo tells the same story: a U with one solid wall, and one that is only an illusion.
 
 ## Learn more
 

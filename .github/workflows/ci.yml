@@ -38,7 +38,7 @@ jobs:
           go test -fuzz=FuzzMatch -fuzztime=10s ./internal/route
       - name: Fuzz orgsim
         working-directory: experimental/orgsim
-        run: GOWORK=off go test -fuzz=FuzzLoadScenario -fuzztime=10s .
+        run: GOWORK=off go test -fuzz=FuzzLoadScenario -fuzztime=10s -fuzzminimizetime=5x .
       - name: Fuzz arcade
         working-directory: experimental/arcade
         run: for target in FuzzToken FuzzMoves; do GOWORK=off go test -fuzz="$target" -fuzztime=10s .; done
