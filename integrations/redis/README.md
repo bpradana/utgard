@@ -1,71 +1,45 @@
 # Utgard for Redis
 
-Share journey links, honeytokens, decisions, alert quotas and investigations between replicas. Choose the roles your service needs.
+Share tracking and decisions between replicas. A key that leaks on one replica is then recognized on all of them, and a blocked client is blocked everywhere.
 
 ## Install
 
-Use Go 1.26 or later. Run this in your application's module.
+Use Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard@v0.2.0 github.com/bpradana/utgard/integrations/redis@v0.2.0
+go get github.com/bpradana/utgard/integrations/redis
 ```
 
 ## Example
-
-Use a host-owned client configured for short request deadlines. For example, start with a dedicated client and adjust these limits to your network and service budget. Enabling context timeouts lets the client apply earlier request deadlines to socket operations. Disable retries to avoid extending outages on the request path. Check dial, pool and socket delays under failure before rollout.
 
 ```go
 package monitoring
 
 import (
-	"time"
-
 	"github.com/bpradana/utgard"
-	"github.com/bpradana/utgard/alerts"
 	shared "github.com/bpradana/utgard/integrations/redis"
 	"github.com/redis/go-redis/v9"
 )
 
-func NewClient(addr string) *redis.Client {
-	return redis.NewClient(&redis.Options{
-		Addr: addr,
-		ContextTimeoutEnabled: true,
-		MaxRetries: -1,
-		DialTimeout: 50*time.Millisecond,
-		ReadTimeout: 75*time.Millisecond,
-		WriteTimeout: 75*time.Millisecond,
-		PoolTimeout: 25*time.Millisecond,
+func Share(cfg *utgard.Config, client redis.UniversalClient) {
+	cfg.Store = shared.New(shared.Config{
+		Client: client,
+		Prefix: "shop:decoys:", // Optional. Default "utgard:".
 	})
-}
-
-func Shared(client redis.UniversalClient, cfg *alerts.Config) []utgard.Option {
-	store := shared.Store{Client: client}
-	cfg.Store = store
-	return []utgard.Option{
-		utgard.WithLinkStore(store),
-		utgard.WithDecisionStore(store),
-		utgard.WithHoneytokenStore(store),
-		utgard.WithInvestigationStore(store),
-	}
 }
 ```
 
-Call this before `alerts.New`, append the returned options to your engine options and call `utgard.New(opts...)`. Each line is independent.
+Every replica needs the same `Secret` and the same `Prefix`. Otherwise it shares nothing, and there is no error. Close the client after the engine.
 
-| Setting | Shared data |
-|---|---|
-| `cfg.Store` | Alert counters, cooldowns and destination quotas |
-| `WithLinkStore` | Short links and reusable journeys |
-| `WithHoneytokenStore` | Token origins |
-| `WithDecisionStore` | Temporary decisions |
-| `WithInvestigationStore` | Activity lists and rolling windows, including feedback |
+## When Redis fails
 
-The first token issuer wins. Lists are trimmed per client with expiry refreshed on append. Window updates retry transaction conflicts up to four times. Reads don't extend retention. Use separate Redis instances if decisions need independent capacity. Set Redis memory and eviction policies separately. Local global history caps do not bound Redis.
+Requests never wait for Redis. When it is slow or down, each replica continues with its own tracking, `Engine.Stats().Degraded` is true, and the engine tries again after 5 seconds. What a replica learned meanwhile is not copied to Redis later.
 
-Use a dedicated deployment namespace or isolated database. State keys depend on base path and identity or token. Service and environment scope alert counters, with quotas shared by destination.
+## What is stored
 
-Verify by starting a journey on one replica and reading the same identity's summary on another. If it is missing, check identity resolution and `history_failed`. Local fallback does not merge records on recovery. [Plan for outages](../../docs/operations/multiple-replicas.md).
+- Names are hashes, so Redis holds no client address and no key. Values are decisions, hashes and the origin of a decoy key.
+- Sets have at most 16 members, and every entry expires: most after 72 hours or less, those about decoy keys after 60 days, and decisions when they end.
+- The number of entries grows with the number of visitors. Set a memory limit and an eviction policy such as `volatile-lru`.
+- The Redis user needs `EVAL`, `EVALSHA`, `SCARD`, `SADD`, `PEXPIRE`, `SET` and `GET` for the prefix.
 
-The application owns the Redis client. Close it after the engine and alert worker have stopped using it.
-
-[Utgard](../../README.md) · [Documentation](../../docs/README.md) · [MIT license](LICENSE)
+[Utgard](../../README.md) · [MIT license](LICENSE)

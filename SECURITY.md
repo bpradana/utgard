@@ -8,8 +8,11 @@ Include the affected revision, expected behavior, observed impact and a minimal 
 
 ## Protect real traffic
 
-Keep authorization, authentication and perimeter limits in place. Reserve unused paths and review trusted scenario files and Go extensions. Use dedicated random secrets, fictional company data and only email domains you own or the default invalid domain.
+- Keep your own sign-in, permissions and rate limits. Utgard is an alarm and protects nothing by itself.
+- Never give a permission to a decoy key. Your application should not know these keys at all.
+- Treat the secret like a password. Whoever has it can recognize every decoy and every decoy key.
+- Use only invented data in your own record sources.
+- Trust a forwarded address only when your own proxy sets it. This matters most with `Decide`, which can block clients.
+- Protect logs and metrics. They contain client addresses and show which routes are decoys.
 
-Use opaque client IDs. Treat forwarded headers as untrusted unless your own proxy verifies them. Protect logs and investigation records. Honeytoken checks and temporary decisions can affect every request covered by middleware. Never grant permissions to a synthetic credential.
-
-[Review the deployment checklist](docs/production.md) before enabling a service.
+Go through the [production checklist](docs/production.md) before you enable Utgard for real traffic.

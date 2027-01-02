@@ -1,0 +1,151 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "infrastructure"
+  },
+  "spec": {
+    "resources": {
+      "services": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "online",
+              "maintenance",
+              "archived"
+            ]
+          },
+          "region": {
+            "generator": "enum",
+            "values": [
+              "ap-southeast-3",
+              "eu-west-1",
+              "us-east-2"
+            ],
+            "entity": "service"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "name": {
+            "generator": "faker.app_name",
+            "entity": "project"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          }
+        },
+        "entity": "service",
+        "dated": [
+          "archived"
+        ]
+      },
+      "instances": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "running",
+              "stopped",
+              "retired"
+            ]
+          },
+          "region": {
+            "generator": "enum",
+            "values": [
+              "ap-southeast-3",
+              "eu-west-1",
+              "us-east-2"
+            ],
+            "entity": "service"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "infrastructure_instances",
+        "dated": [
+          "retired"
+        ]
+      },
+      "regions": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "available",
+              "degraded"
+            ]
+          },
+          "region": {
+            "generator": "enum",
+            "values": [
+              "ap-southeast-3",
+              "eu-west-1",
+              "us-east-2"
+            ],
+            "entity": "service"
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "service_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "infrastructure_regions"
+      }
+    }
+  }
+}

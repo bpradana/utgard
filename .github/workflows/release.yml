@@ -6,10 +6,12 @@ on:
       - 'v*'
       - 'adapters/*/v*'
       - 'integrations/*/v*'
+      - 'cmd/utgard/v*'
+      - 'experimental/*/v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag such as v0.1.0 or adapters/fiberv3/v0.1.0
+        description: Existing tag such as v1.0.0 or adapters/fiberv3/v1.0.0
         type: string
         required: true
 
@@ -38,10 +40,14 @@ jobs:
           module=.
           if [[ "$TAG" == */* ]]; then
             module="${TAG%/*}"
-            [[ "$module" =~ ^(adapters|integrations)/[a-z][a-z0-9_-]*$ ]] || exit 1
+            [[ "$module" =~ ^((adapters|integrations|experimental)/[a-z][a-z0-9_-]*|cmd/utgard)$ ]] || exit 1
           fi
           if [[ ! "$version" =~ ^v[01]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$ ]]; then
             echo "Invalid version. These Go module paths support v0 and v1." >&2
+            exit 1
+          fi
+          if [[ "$module" == experimental/* && "$version" != v0.* ]]; then
+            echo "Experimental modules stay at v0." >&2
             exit 1
           fi
           if [[ "$version" == *-* && "${version#*-}" =~ (^|\.)0[0-9]+(\.|$) ]]; then
@@ -57,12 +63,18 @@ jobs:
         id: commit
         env:
           MODULE: ${{ steps.tag.outputs.module }}
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           path=github.com/bpradana/utgard
           if [[ "$MODULE" != . ]]; then path="$path/$MODULE"; fi
           test -s "$MODULE/README.md"
           test -s "$MODULE/LICENSE"
           grep -Fx "module $path" "$MODULE/go.mod"
+          # Go ignores the replace directives of a dependency, and "go install" rejects them.
+          if grep -Eq '^replace|^[[:space:]].* => ' "$MODULE/go.mod"; then
+            echo "Remove the replace directives with: mise run pin $VERSION" >&2
+            exit 1
+          fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: jdx/mise-action@v3
       - name: Test and lint without local replacements
@@ -79,13 +91,13 @@ jobs:
           go test -mod=readonly -race ./...
           golangci-lint config verify
           golangci-lint run ./...
-      - name: Check all adapters, integrations and scenarios
+      - name: Check every module
         if: steps.tag.outputs.module == '.'
         run: mise run check --quality
 
   package:
     needs: verify
-    if: needs.verify.outputs.module == '.'
+    if: needs.verify.outputs.module == 'cmd/utgard'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -109,9 +121,10 @@ jobs:
       - name: Prepare the release directory
         run: |
           mkdir -p "$RUNNER_TEMP/dist" "$RUNNER_TEMP/$NAME"
-          cp -R README.md SECURITY.md CHANGELOG.md docs examples schema "$RUNNER_TEMP/$NAME/"
-          if test -f LICENSE; then cp LICENSE "$RUNNER_TEMP/$NAME/"; fi
+          cp -R README.md SECURITY.md CHANGELOG.md docs "$RUNNER_TEMP/$NAME/"
+          cp LICENSE "$RUNNER_TEMP/$NAME/"
       - name: Build the CLI
+        working-directory: cmd/utgard
         env:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
@@ -119,8 +132,8 @@ jobs:
           CGO_ENABLED: '0'
         run: >-
           go build -mod=readonly -trimpath
-          -ldflags="-s -w -X main.releaseVersion=$VERSION"
-          -o "$RUNNER_TEMP/$NAME/" ./cmd/utgard
+          -ldflags="-s -w -X main.release=$VERSION"
+          -o "$RUNNER_TEMP/$NAME/" .
       - name: Generate the SPDX bill of materials
         run: >-
           syft scan "dir:$RUNNER_TEMP/$NAME" --source-name utgard --source-version "$VERSION"
@@ -139,8 +152,7 @@ jobs:
         run: |
           mkdir unpacked
           tar -C unpacked -xzf "dist/$NAME.tar.gz"
-          test "$(unpacked/$NAME/utgard version)" = "utgard $VERSION"
-          "unpacked/$NAME/utgard" preview --scenario messaging --seed release
+          test "$(unpacked/$NAME/utgard --version)" = "utgard version $VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ matrix.os }}-${{ matrix.arch }}
@@ -149,36 +161,42 @@ jobs:
 
   publish:
     needs: [verify, package]
+    # Only the command has packages. Every other module is published without them.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.package.result) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
       attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.verify.outputs.tag }}
+      MODULE: ${{ needs.verify.outputs.module }}
+      VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Check the tag and skip existing releases
         id: status
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.verify.outputs.tag }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$(git rev-parse HEAD)"
+          mkdir -p "$RUNNER_TEMP/dist"
           if gh release view "$TAG" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.status.outputs.exists != 'true'
+      - if: steps.status.outputs.exists != 'true' && env.MODULE == 'cmd/utgard'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           merge-multiple: true
           path: ${{ runner.temp }}/dist
       - name: Write checksums
-        if: steps.status.outputs.exists != 'true'
+        if: steps.status.outputs.exists != 'true' && env.MODULE == 'cmd/utgard'
         working-directory: ${{ runner.temp }}/dist
         run: sha256sum -- *.tar.gz *.zip *.spdx.json > SHA256SUMS
       - name: Sign the checksum manifest
-        if: steps.status.outputs.exists != 'true'
+        if: steps.status.outputs.exists != 'true' && env.MODULE == 'cmd/utgard'
         id: provenance
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
@@ -186,65 +204,32 @@ jobs:
       - name: Publish the GitHub release
         if: steps.status.outputs.exists != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.verify.outputs.version }}
           PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
           dist="$RUNNER_TEMP/dist"
-          notes="$RUNNER_TEMP/release-notes.md"
-
-          cp "$PROVENANCE" "$dist/SHA256SUMS.sigstore.jsonl"
-
-          awk -v heading="## $VERSION" '
-            /^## / { if (section) exit; section = $0 == heading; next }
-            section { print }
-          ' CHANGELOG.md > "$notes"
-
-          if [[ -s "$notes" ]]; then
-            notes_args=(--notes-file "$notes")
-          else
-            notes_args=(--generate-notes)
-          fi
+          notes="$RUNNER_TEMP/notes.md"
+          if [[ -n "$PROVENANCE" ]]; then cp "$PROVENANCE" "$dist/SHA256SUMS.sigstore.jsonl"; fi
 
           flags=()
-          if [[ "$VERSION" == *-* ]]; then flags=(--prerelease --latest=false); fi
-          gh release create "$VERSION" "${flags[@]}" "$dist"/* --verify-tag --title "$VERSION" "${notes_args[@]}"
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
 
-  publish-module:
-    needs: verify
-    if: needs.verify.outputs.module != '.'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.verify.outputs.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Publish notes for this module only
-        env:
-          TAG: ${{ needs.verify.outputs.tag }}
-          MODULE: ${{ needs.verify.outputs.module }}
-          VERSION: ${{ needs.verify.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "The release already exists. Leaving it unchanged."
-            exit 0
-          fi
-          notes="$RUNNER_TEMP/notes.md"
-          flags=(--latest=false)
-          match=(--match "$MODULE/v*")
-          if [[ "$VERSION" == *-* ]]; then
-            flags+=(--prerelease)
+          if [[ "$MODULE" == . ]]; then
+            title="$VERSION"
+            awk -v heading="## $VERSION" '
+              /^## / { if (section) exit; section = $0 == heading; next }
+              section { print }
+            ' CHANGELOG.md > "$notes"
+            test -s "$notes" || { echo "CHANGELOG.md has no section for $VERSION" >&2; exit 1; }
           else
-            match+=(--exclude "$MODULE/v*-*")
+            title="$MODULE $VERSION"
+            flags+=(--latest=false)
+            command=get
+            if [[ "$MODULE" == cmd/utgard ]]; then command=install; fi
+            printf '### Install\n\n    go %s github.com/bpradana/utgard/%s@%s\n\n### Changes\n\n' \
+              "$command" "$MODULE" "$VERSION" > "$notes"
+            previous=$(git describe --tags --abbrev=0 --match "$MODULE/v*" HEAD^ 2>/dev/null || true)
+            git log --no-merges --format='    %h %s' "${previous:+$previous..}HEAD" -- "$MODULE/" >> "$notes"
           fi
-          previous=$(git describe --tags --abbrev=0 "${match[@]}" HEAD^ 2>/dev/null || true)
-          range=HEAD
-          if [[ -n "$previous" ]]; then range="$previous..HEAD"; fi
-          printf '### Install\n\n    go get github.com/bpradana/utgard/%s@%s\n\n### Changes\n\n' "$MODULE" "$VERSION" > "$notes"
-          git log --no-merges --format='    %h %s' "$range" -- "$MODULE/" >> "$notes"
-          gh release create "$TAG" --verify-tag --title "$MODULE $VERSION" "${flags[@]}" --notes-file "$notes"
+
+          find "$dist" -type f -print0 |
+            xargs -0 gh release create "$TAG" --verify-tag --title "$title" "${flags[@]}" --notes-file "$notes"

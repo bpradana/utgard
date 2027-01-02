@@ -1,0 +1,56 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "backups"
+  },
+  "spec": {
+    "resources": {
+      "backups": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "completed",
+              "running",
+              "failed"
+            ]
+          },
+          "storage_class": {
+            "generator": "enum",
+            "values": [
+              "standard",
+              "archive"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "tar.gz",
+              "sql.gz"
+            ]
+          },
+          "encrypted": {
+            "generator": "enum",
+            "values": [
+              "true"
+            ],
+            "type": "json"
+          },
+          "source_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "backups_backups",
+        "dated": [
+          "completed",
+          "failed"
+        ]
+      }
+    }
+  }
+}

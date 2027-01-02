@@ -1,146 +1,85 @@
-// Package otel records Utgard spans, security events and metrics.
+// Package otel counts Utgard events with OpenTelemetry metrics.
 package otel
 
 import (
 	"context"
-	"net/http"
-	"strconv"
+	"fmt"
 
-	hp "github.com/bpradana/utgard"
+	"github.com/bpradana/utgard"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/metric/noop"
-	"go.opentelemetry.io/otel/trace"
 )
 
-// Config accepts application-owned providers.
-type Config struct {
-	TracerProvider trace.TracerProvider
-	MeterProvider  metric.MeterProvider
-}
+const scope = "github.com/bpradana/utgard/integrations/otel"
 
-// New records a span covering the generation interval and bounded metric dimensions.
-func New(cfg Config) hp.Observer {
-	if cfg.TracerProvider == nil {
-		cfg.TracerProvider = otel.GetTracerProvider()
+// New returns the observer for utgard.Config. A nil provider uses the global one. Attributes have few values,
+// because they never contain data of a visitor.
+func New(provider metric.MeterProvider) (utgard.Observer, error) {
+	meter := meterOf(provider)
+
+	requests, err := meter.Int64Counter("utgard.requests", metric.WithDescription("Requests that a decoy answered."))
+	if err != nil {
+		return nil, fmt.Errorf("create request counter: %w", err)
 	}
 
-	if cfg.MeterProvider == nil {
-		cfg.MeterProvider = otel.GetMeterProvider()
+	signals, err := meter.Int64Counter("utgard.signals", metric.WithDescription("Detections by signal."))
+	if err != nil {
+		return nil, fmt.Errorf("create signal counter: %w", err)
 	}
 
-	tracer := cfg.TracerProvider.Tracer("utgard")
-	meter := cfg.MeterProvider.Meter("utgard")
-	instruments := metrics{}
-	instruments.configure(meter)
-
-	return hp.ObserverFunc(func(ctx context.Context, event hp.Event) {
-		if event.Status == 0 {
-			instruments.aux.Add(ctx, 1, metric.WithAttributes(attribute.String("utgard.event", event.Kind)))
-			trace.SpanFromContext(ctx).AddEvent("utgard."+event.Kind, trace.WithTimestamp(event.Timestamp))
-
-			return
+	return utgard.ObserverFunc(func(ctx context.Context, event utgard.Event) {
+		if event.Signal != "" {
+			signals.Add(ctx, 1, metric.WithAttributes(attribute.String("utgard.signal", string(event.Signal))))
 		}
 
-		attrs := attributes(event)
-		_, span := tracer.Start(ctx, "utgard.request", trace.WithTimestamp(event.Timestamp), trace.WithAttributes(attrs...))
-		end := event.Timestamp.Add(event.Duration)
-		span.SetAttributes(attribute.String("utgard.journey.id", event.Journey),
-			attribute.String("utgard.journey.depth", strconv.FormatUint(event.Depth, 10)),
-			attribute.String("utgard.step", event.Step),
-			attribute.String("utgard.parent", event.Parent),
-			attribute.String("utgard.edge", event.Edge),
-			attribute.Bool("utgard.history.incomplete", event.Behavior.Incomplete),
-			attribute.Bool("utgard.history.truncated", event.Behavior.HistoryTruncated))
-		span.AddEvent("utgard."+event.Kind, trace.WithTimestamp(end))
-		span.End(trace.WithTimestamp(end))
-
-		labels := metric.WithAttributes(attrs...)
-		instruments.count.Add(ctx, 1, labels)
-
-		if event.Depth > 0 {
-			instruments.cont.Add(ctx, 1, labels)
+		if event.Decoy != 0 && (event.Signal == "" || event.Signal == utgard.SignalDecoyKeyUsed) {
+			requests.Add(ctx, 1, metric.WithAttributes(
+				attribute.Int("utgard.decoy", int(event.Decoy)),
+				attribute.Int("http.response.status_code", event.Status),
+			))
 		}
-
-		if event.Status >= http.StatusBadRequest {
-			instruments.reject.Add(ctx, 1, labels)
-		}
-
-		instruments.dur.Record(ctx, event.Duration.Seconds(), labels)
-		instruments.size.Record(ctx, int64(event.Bytes), labels)
-	})
+	}), nil
 }
 
-type metrics struct {
-	aux    metric.Int64Counter
-	count  metric.Int64Counter
-	cont   metric.Int64Counter
-	reject metric.Int64Counter
-	dur    metric.Float64Histogram
-	size   metric.Int64Histogram
+// RegisterStats exports the dropped events and the state of the shared store of engine. A nil provider uses the
+// global one.
+func RegisterStats(provider metric.MeterProvider, engine *utgard.Engine) error {
+	meter := meterOf(provider)
+
+	_, err := meter.Int64ObservableCounter("utgard.dropped_events",
+		metric.WithDescription("Events that never reached the observer."),
+		metric.WithInt64Callback(func(_ context.Context, result metric.Int64Observer) error {
+			result.Observe(int64(engine.Stats().DroppedEvents)) //nolint:gosec // A count of events fits.
+
+			return nil
+		}))
+	if err != nil {
+		return fmt.Errorf("create dropped event counter: %w", err)
+	}
+
+	_, err = meter.Int64ObservableGauge("utgard.store.degraded",
+		metric.WithDescription("1 while the shared store fails and tracking is local."),
+		metric.WithInt64Callback(func(_ context.Context, result metric.Int64Observer) error {
+			if engine.Stats().Degraded {
+				result.Observe(1)
+			} else {
+				result.Observe(0)
+			}
+
+			return nil
+		}))
+	if err != nil {
+		return fmt.Errorf("create store gauge: %w", err)
+	}
+
+	return nil
 }
 
-func (instruments *metrics) configure(meter metric.Meter) {
-	var err error
-
-	instruments.aux, err = meter.Int64Counter("utgard.auxiliary.events")
-	if err != nil {
-		otel.Handle(err)
-
-		instruments.aux = noop.Int64Counter{}
+func meterOf(provider metric.MeterProvider) metric.Meter {
+	if provider == nil {
+		provider = otel.GetMeterProvider()
 	}
 
-	instruments.count, err = meter.Int64Counter("utgard.requests")
-	if err != nil {
-		otel.Handle(err)
-
-		instruments.count = noop.Int64Counter{}
-	}
-
-	instruments.cont, err = meter.Int64Counter("utgard.continuations")
-	if err != nil {
-		otel.Handle(err)
-
-		instruments.cont = noop.Int64Counter{}
-	}
-
-	instruments.reject, err = meter.Int64Counter("utgard.rejections")
-	if err != nil {
-		otel.Handle(err)
-
-		instruments.reject = noop.Int64Counter{}
-	}
-
-	instruments.dur, err = meter.Float64Histogram("utgard.duration", metric.WithUnit("s"))
-	if err != nil {
-		otel.Handle(err)
-
-		instruments.dur = noop.Float64Histogram{}
-	}
-
-	instruments.size, err = meter.Int64Histogram("utgard.response.size", metric.WithUnit("By"))
-	if err != nil {
-		otel.Handle(err)
-
-		instruments.size = noop.Int64Histogram{}
-	}
-}
-
-func attributes(event hp.Event) []attribute.KeyValue {
-	method := event.Method
-	switch method {
-	case "GET", "HEAD", "POST", "PUT", "OPTIONS", "PATCH", "DELETE", "CONNECT", "TRACE":
-	default:
-		method = "_OTHER"
-	}
-
-	return []attribute.KeyValue{
-		attribute.String("utgard.event", event.Kind),
-		attribute.String("utgard.scenario", event.Scenario),
-		attribute.String("utgard.resource", event.Resource),
-		attribute.String("utgard.budget.reason", event.BudgetReason),
-		attribute.String("http.request.method", method),
-		attribute.Int("http.response.status_code", event.Status),
-	}
+	return provider.Meter(scope)
 }

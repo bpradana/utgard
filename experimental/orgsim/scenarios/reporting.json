@@ -1,0 +1,100 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "reporting"
+  },
+  "spec": {
+    "resources": {
+      "reports": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "published"
+            ]
+          },
+          "schedule": {
+            "generator": "enum",
+            "values": [
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "reporting_reports",
+        "dated": [
+          "published"
+        ]
+      },
+      "schedules": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "scheduled",
+              "paused"
+            ]
+          },
+          "schedule": {
+            "generator": "enum",
+            "values": [
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "reporting_schedules"
+      },
+      "runs": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "schedule": {
+            "generator": "enum",
+            "values": [
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "reporting_runs",
+        "dated": [
+          "completed",
+          "failed"
+        ]
+      }
+    }
+  }
+}

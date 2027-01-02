@@ -1,0 +1,113 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "inventory"
+  },
+  "spec": {
+    "resources": {
+      "depots": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "closed"
+            ]
+          },
+          "unit": {
+            "generator": "enum",
+            "values": [
+              "piece",
+              "box",
+              "crate"
+            ]
+          },
+          "city": {
+            "generator": "faker.city"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          }
+        },
+        "entity": "inventory_depots",
+        "dated": [
+          "closed"
+        ]
+      },
+      "stocks": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "available",
+              "reserved"
+            ]
+          },
+          "unit": {
+            "generator": "enum",
+            "values": [
+              "piece",
+              "box",
+              "crate"
+            ]
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          }
+        },
+        "entity": "inventory_stocks"
+      },
+      "batches": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "received",
+              "expired"
+            ]
+          },
+          "unit": {
+            "generator": "enum",
+            "values": [
+              "piece",
+              "box",
+              "crate"
+            ]
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          }
+        },
+        "entity": "inventory_batches",
+        "dated": [
+          "expired"
+        ]
+      }
+    }
+  }
+}

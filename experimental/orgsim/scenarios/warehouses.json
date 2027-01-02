@@ -1,0 +1,110 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "warehouses"
+  },
+  "spec": {
+    "resources": {
+      "warehouses": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "closed"
+            ]
+          },
+          "zone": {
+            "generator": "enum",
+            "values": [
+              "receiving",
+              "staging",
+              "dispatch"
+            ]
+          },
+          "city": {
+            "generator": "faker.city"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          }
+        },
+        "entity": "warehouses_warehouses",
+        "dated": [
+          "closed"
+        ]
+      },
+      "aisles": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "available",
+              "blocked"
+            ]
+          },
+          "zone": {
+            "generator": "enum",
+            "values": [
+              "receiving",
+              "staging",
+              "dispatch"
+            ]
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          }
+        },
+        "entity": "warehouses_aisles"
+      },
+      "bins": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "occupied",
+              "empty"
+            ]
+          },
+          "zone": {
+            "generator": "enum",
+            "values": [
+              "receiving",
+              "staging",
+              "dispatch"
+            ]
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          }
+        },
+        "entity": "warehouses_bins"
+      }
+    }
+  }
+}

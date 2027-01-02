@@ -1,0 +1,138 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "crm"
+  },
+  "spec": {
+    "resources": {
+      "leads": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "new",
+              "qualified",
+              "converted"
+            ]
+          },
+          "stage": {
+            "generator": "enum",
+            "values": [
+              "qualified",
+              "proposal",
+              "closed"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "crm_leads"
+      },
+      "accounts": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "prospect",
+              "customer"
+            ]
+          },
+          "stage": {
+            "generator": "enum",
+            "values": [
+              "qualified",
+              "proposal",
+              "closed"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "customer"
+      },
+      "opportunities": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "won",
+              "lost"
+            ]
+          },
+          "stage": {
+            "generator": "enum",
+            "values": [
+              "qualified",
+              "proposal",
+              "closed"
+            ]
+          },
+          "organization_id": {
+            "generator": "uuid",
+            "entity": "organization"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "crm_opportunities"
+      }
+    }
+  }
+}

@@ -7,13 +7,15 @@ pre-commit = "4.6.2"
 [tasks.default]
 run = "mise tasks"
 
+# Every task runs each module with GOWORK=off, as CI and users do, so a missing requirement in a go.mod fails here.
+# The modules use the core in this checkout through a replace directive.
+
 [tasks.workspace]
 description = "Initialize the ignored development workspace"
 run = '''
-if [ ! -e go.work ]; then
-  go work init . adapters/* $(dirname integrations/*/go.mod)
-  go work edit -replace github.com/bpradana/utgard@v0.2.0=.
-fi
+set -eu
+[ -e go.work ] || go work init
+go work use . cmd/utgard experimental/*/ adapters/*/ $(dirname integrations/*/go.mod)
 test "$(go env GOWORK)" = "$(pwd -P)/go.work" || { echo "Enable the repository workspace (unset GOWORK)"; exit 1; }
 '''
 
@@ -30,84 +32,91 @@ flag "--all"
 '''
 run = '''
 {% if usage.check %}
-golangci-lint fmt --diff ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint fmt --diff ./...
 {% else %}
-golangci-lint fmt ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint fmt ./...
 {% endif %}
 '''
 
 [tasks.vet]
 description = "Vet every workspace module"
-depends = ["workspace"]
-run = 'go vet ./... ./adapters/* $(dirname ./integrations/*/go.mod)'
+run = '''
+set -eu
+export GOWORK=off
+go vet ./...
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go vet ./...'
+'''
 
 [tasks.lint]
 description = "Run strict lint on every module. Use --fix for safe automatic corrections"
-depends = ["workspace"]
 usage = '''
 flag "--ci"
 flag "--fix"
 '''
 run = '''
 set -eu
+export GOWORK=off
 golangci-lint config verify
 {% if usage.fix %}
 {% if usage.ci %}
 echo "Use --fix only outside CI" >&2
 exit 2
 {% endif %}
-golangci-lint fmt ./... ./adapters/* $(dirname ./integrations/*/go.mod)
-golangci-lint run --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint fmt ./...
+golangci-lint run --allow-parallel-runners --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./...
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./...'
 {% endif %}
-golangci-lint run ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint run --allow-parallel-runners ./...
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners ./...'
 '''
 
 [tasks.test]
-description = "Test core, adapters and integrations"
-depends = ["workspace"]
+description = "Test every module"
 usage = '''
 flag "--race"
 flag "--coverage"
 '''
 run = '''
-go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+set -eu
+export GOWORK=off
+go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./...
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./...'
 '''
 
 [tasks.security]
 description = "Run gosec through golangci-lint or scan dependencies with --vuln"
-depends = ["workspace"]
 usage = '''
 flag "--vuln"
 '''
 run = '''
+set -eu
+export GOWORK=off
 {% if usage.vuln %}
-govulncheck ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+govulncheck ./...
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && govulncheck ./...'
 {% else %}
-golangci-lint run --enable-only gosec ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint run --allow-parallel-runners --enable-only gosec ./...
+ls cmd/utgard/go.mod experimental/*/go.mod adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --enable-only gosec ./...'
 {% endif %}
 '''
 
 [tasks.build]
 description = "Build the local CLI"
-run = "go build -trimpath -o bin/utgard ./cmd/utgard"
+dir = "cmd/utgard"
+run = "GOWORK=off go build -trimpath -o ../../bin/utgard ."
 
 [tasks.run]
-description = "Start a loopback-only preview"
-run = "go run ./cmd/utgard serve"
-
-[tasks.scenarios]
-description = "Validate and simulate every embedded scenario"
-run = '''
-set -eu
-go run ./cmd/utgard audit --all --strict --deep --seed ci
-go run ./cmd/utgard simulate --adaptive --preset enterprise --seed ci --steps 100
-go run ./cmd/utgard simulate --seed ci --all --steps 10000
-go run ./cmd/utgard simulate --catalog --seed ci --all --steps 10000
-'''
+description = "Run the net/http example on a local server"
+run = "GOWORK=off go run ./examples/nethttp"
 
 [tasks.bench]
-description = "Benchmark resource generation"
-run = "go test -run '^$' -bench . -benchmem ."
+description = "Benchmark core and the experimental modules"
+run = '''
+set -eu
+export GOWORK=off
+go test -run '^$' -bench . -benchmem ./...
+for module in experimental/*/; do (cd "$module" && go test -run '^$' -bench . -benchmem ./...); done
+'''
 
 [tasks.check]
 description = "Run checks, full quality checks or pre-commit"
@@ -125,7 +134,6 @@ mise run vet
 mise run lint
 {% if usage.quality %}
 mise run test --race --coverage
-mise run scenarios
 {% else %}
 mise run test
 {% endif %}
@@ -138,4 +146,16 @@ run = "go doc -all ."
 
 [tasks.install-cli]
 description = "Install the CLI from this checkout without a workspace"
-run = "GOWORK=off go install ./cmd/utgard"
+dir = "cmd/utgard"
+run = "GOWORK=off go install ."
+
+[tasks.pin]
+description = "Make every nested module use a published core version instead of this checkout"
+usage = 'arg "<version>" help="Published core version, such as v1.0.0"'
+run = '''
+set -eu
+export GOWORK=off
+for module in cmd/utgard experimental/*/ adapters/*/ $(dirname integrations/*/go.mod); do
+  (cd "$module" && go mod edit -dropreplace=github.com/bpradana/utgard -require="github.com/bpradana/utgard@{{ usage.version }}" && go mod tidy)
+done
+'''

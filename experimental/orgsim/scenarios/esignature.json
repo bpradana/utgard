@@ -1,0 +1,139 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "esignature"
+  },
+  "spec": {
+    "resources": {
+      "envelopes": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "sent",
+              "signed",
+              "expired"
+            ]
+          },
+          "workflow": {
+            "generator": "enum",
+            "values": [
+              "parallel",
+              "sequential"
+            ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "esignature_envelopes",
+        "dated": [
+          "sent",
+          "signed",
+          "expired"
+        ]
+      },
+      "signers": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "invited",
+              "signed"
+            ]
+          },
+          "workflow": {
+            "generator": "enum",
+            "entity": "esignature_envelopes",
+            "values": [
+              "parallel",
+              "sequential"
+            ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "esignature_signers",
+        "dated": [
+          "signed"
+        ]
+      },
+      "signatures": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "pending",
+              "signed"
+            ]
+          },
+          "workflow": {
+            "generator": "enum",
+            "entity": "esignature_envelopes",
+            "values": [
+              "parallel",
+              "sequential"
+            ]
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "esignature_signatures",
+        "dated": [
+          "signed"
+        ]
+      }
+    }
+  }
+}

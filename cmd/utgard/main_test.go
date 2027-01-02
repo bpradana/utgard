@@ -2,62 +2,64 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/bpradana/utgard"
 )
 
-func TestCLI(t *testing.T) {
+func TestLearnWritesAProfile(t *testing.T) {
 	t.Parallel()
 
-	for _, tt := range []struct {
-		args string
-		want string
-	}{
-		{"audit --all --strict --seed ci", "0 findings"},
-		{"organization --seed demo --json", `"emailDomain":"example.invalid"`},
-		{"init sample", `"name": "sample"`},
-		{"graph --preset enterprise", "organizations_companies -->|related| hr_employees"},
-		{"diagnostics --shape result --seed demo --json", `"shape":"result"`},
-		{"--help", "Available Commands:"},
-		{"help simulate", "--steps"},
-		{"version", "utgard " + version()},
-		{"--version", "utgard " + version()},
-		{"routes --continuation records --json", "/api/records/{ref}"},
-		{"validate ../../examples/custom --scenario library --json", `["library"]`},
-		{"simulate --scenario messaging --steps 2 --seed ci --json", `"steps":2`},
-		{"simulate --steps 3 --json", `"entry":"/api/v0/openapi.json"`},
-		{"simulate --catalog --scenario messaging --steps 3 --json", `"entry":"/api/messaging"`},
-		{"preview --scenario messaging --seed demo", `"conversations"`},
-		{"completion", "__start_utgard"},
-		{"completion zsh", "#compdef utgard"},
-	} {
-		t.Run(tt.args, func(t *testing.T) {
-			t.Parallel()
+	sample := filepath.Join(t.TempDir(), "missing.http")
 
-			var out bytes.Buffer
+	const response = "HTTP/1.1 404 Not Found\nContent-Type: text/plain\nX-Trace: 1\n\nno such page\n"
 
-			root := newRoot()
-			root.SetOut(&out)
-			root.SetArgs(strings.Fields(tt.args))
+	err := os.WriteFile(sample, []byte(response), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			err := root.Execute()
-			if err != nil || !strings.Contains(out.String(), tt.want) {
-				t.Fatalf("unexpected output %q, error %v", out.String()[:min(150, out.Len())], err)
-			}
-		})
+	var output, notes bytes.Buffer
+
+	root := newRoot()
+	root.SetArgs([]string{"learn", sample})
+	root.SetOut(&output)
+	root.SetErr(&notes)
+
+	err = root.Execute()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var profile utgard.HostProfile
+
+	err = json.Unmarshal(output.Bytes(), &profile)
+	if err != nil || profile.Errors[404].Body != "Not Found\n" {
+		t.Errorf("unexpected profile %s, %v", &output, err)
+	}
+
+	if !strings.Contains(notes.String(), "X-Trace") {
+		t.Errorf("unexpected notes %q", &notes)
 	}
 }
 
-func TestInvalidCLI(t *testing.T) {
+func TestRunRejects(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range []string{
-		"init", "list extra", "unknown", "completion invalid",
-		"serve --seed demo", "simulate --steps 0", "routes --unknown",
-	} {
-		err := run(strings.Fields(args))
+	for _, args := range [][]string{{"serve"}, {"learn"}, {"learn", "missing.http"}} {
+		root := newRoot()
+		root.SetArgs(args)
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+
+		err := root.Execute()
 		if err == nil {
-			t.Error(args)
+			t.Errorf("%q was accepted", args)
 		}
 	}
 }

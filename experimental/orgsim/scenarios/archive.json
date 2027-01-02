@@ -1,0 +1,101 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "archive"
+  },
+  "spec": {
+    "resources": {
+      "archives": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "archived",
+              "pending"
+            ]
+          },
+          "storage": {
+            "generator": "enum",
+            "values": [
+              "cold",
+              "nearline",
+              "warm"
+            ]
+          },
+          "source_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "archive_archives",
+        "dated": [
+          "archived"
+        ]
+      },
+      "snapshots": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "completed",
+              "running"
+            ]
+          },
+          "storage": {
+            "generator": "enum",
+            "values": [
+              "cold",
+              "nearline",
+              "warm"
+            ]
+          },
+          "source_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "archive_snapshots",
+        "dated": [
+          "completed"
+        ]
+      },
+      "manifests": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "signed",
+              "pending"
+            ]
+          },
+          "storage": {
+            "generator": "enum",
+            "values": [
+              "cold",
+              "nearline",
+              "warm"
+            ]
+          },
+          "source_id": {
+            "generator": "uuid",
+            "entity": "service"
+          }
+        },
+        "entity": "archive_manifests",
+        "dated": [
+          "signed"
+        ]
+      }
+    }
+  }
+}

@@ -1,41 +1,50 @@
 # Utgard for OpenTelemetry
 
-Attach decoy spans and measurements to your existing telemetry pipeline.
+Count decoy requests and detections with your meter provider.
 
 ## Install
 
-Use Go 1.26 or later. Run this in your application's module.
+Use Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/integrations/otel@v0.2.0
+go get github.com/bpradana/utgard/integrations/otel
 ```
 
 ## Example
-
-Supply the providers your service already exports through.
 
 ```go
 package monitoring
 
 import (
 	"github.com/bpradana/utgard"
-	observer "github.com/bpradana/utgard/integrations/otel"
+	adapter "github.com/bpradana/utgard/integrations/otel"
 	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/trace"
 )
 
-func Telemetry(traces trace.TracerProvider, meters metric.MeterProvider) utgard.Option {
-	return utgard.WithObserver(observer.New(observer.Config{
-		TracerProvider: traces,
-		MeterProvider:  meters,
-	}))
+func NewEngine(cfg utgard.Config, provider metric.MeterProvider) (*utgard.Engine, error) {
+	observer, err := adapter.New(provider)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg.Observer = observer
+
+	engine, err := utgard.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	return engine, adapter.RegisterStats(provider, engine)
 }
 ```
 
-Add the returned option to the engine. Make a request inside an existing trace. Find the child span `utgard.request` with event `utgard.discovery`. Journey ID and depth are span attributes. Metrics use bounded dimensions such as outcome, method and resource.
+| Metric | Attributes | Meaning |
+|---|---|---|
+| `utgard.requests` | `utgard.decoy`, `http.response.status_code` | Requests that a decoy answered |
+| `utgard.signals` | `utgard.signal` | Detections |
+| `utgard.dropped_events` | | Events that never reached the observer |
+| `utgard.store.degraded` | | 1 while the shared store fails |
 
-Check `utgard.requests`, `utgard.continuations`, `utgard.rejections`, `utgard.duration` and `utgard.response.size`. Missing data often means the global providers used for nil fields have no exporter.
+A nil provider uses the global one. There are no spans: events are delivered after the request, so they have no trace to join.
 
-For a new OTLP metrics provider, call `observer.NewMeterProvider(ctx, "grpc", endpoint, false, headers, resource)` with a host and port. The HTTP option is `"http"`. Check the error, pass the provider above and call its Shutdown with a deadline when the service stops. Configure trace export separately.
-
-[Utgard](../../README.md) · [Documentation](../../docs/README.md) · [MIT license](LICENSE)
+[Utgard](../../README.md) · [MIT license](LICENSE)

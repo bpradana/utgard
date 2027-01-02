@@ -2,55 +2,65 @@ package zerolog_test
 
 import (
 	"bytes"
-	"io"
-	"strings"
+	"encoding/json"
 	"testing"
+	"time"
 
-	subject "github.com/bpradana/utgard/integrations/zerolog"
-
-	hp "github.com/bpradana/utgard"
 	"github.com/rs/zerolog"
+
+	"github.com/bpradana/utgard"
+	adapter "github.com/bpradana/utgard/integrations/zerolog"
 )
 
 func TestLog(t *testing.T) {
 	t.Parallel()
 
-	var buf bytes.Buffer
-	subject.New(zerolog.New(&buf)).Observe(
-		t.Context(),
-		hp.Event{Kind: "render_failed", UserAgent: "private", ClientID: "private", ClientRef: "opaque"},
-	)
+	var output bytes.Buffer
 
-	if !strings.Contains(buf.String(), "opaque") ||
-		strings.Contains(buf.String(), "private") ||
-		!strings.Contains(buf.String(), `"level":"error"`) {
-		t.Fatal(buf.String())
+	observer := adapter.New(zerolog.New(&output))
+	seen := time.Date(2026, 3, 1, 9, 30, 0, 0, time.UTC)
+
+	for _, event := range []utgard.Event{
+		{Time: seen, Decoy: 1, Kind: "settings", Method: "GET", Status: 200, Client: "192.0.2.7"},
+		{Time: seen, Signal: utgard.SignalBurst, Decoy: 1, Client: "line\nbreak"},
+		{
+			Time: seen, Signal: utgard.SignalDecoyKeyUsed, Critical: true, Method: "GET", Operation: "1.7.3",
+			Key: utgard.KeyOrigin{Decoy: 1, Window: 7, Record: 3},
+		},
+	} {
+		observer.Observe(t.Context(), event)
+	}
+
+	want := []map[string]any{
+		{"level": "info", "signal": "", "critical": false, "client": "192.0.2.7", "status": 200.0, "key_origin": nil},
+		{"level": "warn", "signal": "burst", "critical": false, "client": "line\nbreak", "key_origin": nil},
+		{"level": "error", "signal": "decoy_key_used", "critical": true, "key_origin": "1.7.3", "operation": "1.7.3"},
+	}
+
+	decoder := json.NewDecoder(&output)
+
+	for _, fields := range want {
+		var got map[string]any
+
+		err := decoder.Decode(&got)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		assertFields(t, got, fields)
+	}
+
+	if decoder.More() {
+		t.Error("more than one line for an event")
 	}
 }
 
-func BenchmarkObserve(b *testing.B) {
-	l := subject.New(zerolog.New(io.Discard))
+func assertFields(t *testing.T, got, want map[string]any) {
+	t.Helper()
 
-	b.ReportAllocs()
-
-	for b.Loop() {
-		l.Observe(b.Context(), hp.Event{Kind: "discovery"})
-	}
-}
-
-func TestStorageFailures(t *testing.T) {
-	t.Parallel()
-
-	var buf bytes.Buffer
-
-	logger := subject.New(zerolog.New(&buf).Level(zerolog.ErrorLevel))
-
-	for _, kind := range []string{"link_store_failed", "token_store_failed", "history_failed"} {
-		buf.Reset()
-		logger.Observe(t.Context(), hp.Event{Kind: kind})
-
-		if !strings.Contains(buf.String(), kind) {
-			t.Fatal(kind)
+	for name, value := range want {
+		if got[name] != value {
+			t.Errorf("%s = %v, want %v in %v", name, got[name], value, got)
 		}
 	}
 }

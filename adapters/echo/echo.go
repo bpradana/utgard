@@ -1,31 +1,24 @@
-// Package echo connects Utgard to echo.
+// Package echo connects Utgard to Echo.
 package echo
 
 import (
-	"strings"
+	"net/http"
 
-	hp "github.com/bpradana/utgard"
+	"github.com/bpradana/utgard"
 	"github.com/labstack/echo/v5"
 )
 
-// New returns middleware that forwards unrelated requests.
-func New(e *hp.Engine) echo.MiddlewareFunc {
+// New returns middleware for echo.Echo.Use. Put it before middleware that writes responses or checks credentials.
+func New(engine *utgard.Engine) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			if e.Serve(c.Response(), c.Request()) {
-				return nil
-			}
+			var failure error
 
-			return next(c)
+			host := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { failure = next(c) })
+
+			engine.Middleware(host).ServeHTTP(c.Response(), c.Request())
+
+			return failure
 		}
-	}
-}
-
-// Register mounts individual routes as an alternative to middleware.
-func Register(r *echo.Echo, e *hp.Engine) {
-	for _, p := range e.Routes() {
-		p = strings.ReplaceAll(p, "{ref}", ":ref")
-		h := New(e)(func(c *echo.Context) error { return c.NoContent(404) })
-		r.Any(p, h)
 	}
 }

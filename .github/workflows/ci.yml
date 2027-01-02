@@ -11,19 +11,38 @@ jobs:
       - run: mise run check --quality
       - name: Compile module README examples
         run: |
-          for module in . adapters/* integrations/*; do
+          for module in adapters/* integrations/* cmd/* experimental/*; do
             [[ -f "$module/go.mod" ]] || continue
             test -s "$module/LICENSE"
+            test -s "$module/README.md"
+            case "$module" in cmd/*|experimental/*) continue ;; esac
             example="$RUNNER_TEMP/example.go"
             awk '/^```go$/ { code=1; next } /^```$/ { code=0 } code' "$module/README.md" > "$example"
-            go test "$example"
+            (cd "$module" && GOWORK=off go vet "$example")
           done
+      - name: Compile the examples in the README and the guides
+        run: |
+          mkdir examples/docs
+          awk '/^```go$/ { getline; if ($0 ~ /^package /) { file = sprintf("examples/docs/%d/main.go", ++count);
+            system("mkdir -p examples/docs/" count) } } /^```$/ { file = "" } file { print > file }' README.md docs/*.md
+          test "$(ls examples/docs | wc -l)" -ge 5
+          GOWORK=off go vet ./examples/docs/...
+          rm -r examples/docs
       - run: mise run build
-      - run: bin/utgard simulate --dir examples/custom --scenario library --seed ci --steps 100
+      - run: bin/utgard --version
       - run: GOWORK=off go test ./...
-      - run: go test -fuzz=FuzzReference -fuzztime=10s .
-      - run: go test -fuzz=FuzzScenario -fuzztime=10s .
       - run: |
-          GOBIN="$RUNNER_TEMP/bin" GOWORK=off go install ./cmd/utgard
-          "$RUNNER_TEMP/bin/utgard" version
-          "$RUNNER_TEMP/bin/utgard" preview --scenario messaging --seed demo
+          for package in recordid decoykey; do go test -fuzz=FuzzDecode -fuzztime=10s "./internal/$package"; done
+          go test -fuzz=FuzzFormats -fuzztime=10s ./internal/recordid
+          go test -fuzz=FuzzProfile -fuzztime=10s ./internal/learn
+          go test -fuzz=FuzzMatch -fuzztime=10s ./internal/route
+      - name: Fuzz orgsim
+        working-directory: experimental/orgsim
+        run: GOWORK=off go test -fuzz=FuzzLoadScenario -fuzztime=10s -fuzzminimizetime=5x .
+      - name: Fuzz arcade
+        working-directory: experimental/arcade
+        run: for target in FuzzToken FuzzMoves; do GOWORK=off go test -fuzz="$target" -fuzztime=10s .; done
+      - name: Core works without the optional modules
+        run: |
+          rm -rf experimental cmd adapters integrations
+          GOWORK=off go test ./...

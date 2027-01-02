@@ -1,0 +1,112 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "notifications"
+  },
+  "spec": {
+    "resources": {
+      "topics": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "enabled",
+              "paused"
+            ]
+          },
+          "channel": {
+            "generator": "enum",
+            "values": [
+              "email",
+              "push",
+              "inbox"
+            ]
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          }
+        },
+        "entity": "notifications_topics"
+      },
+      "subscriptions": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "subscribed",
+              "revoked"
+            ]
+          },
+          "channel": {
+            "generator": "enum",
+            "values": [
+              "email",
+              "push",
+              "inbox"
+            ]
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          }
+        },
+        "entity": "notifications_subscriptions",
+        "dated": [
+          "revoked"
+        ]
+      },
+      "deliveries": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "queued",
+              "sent",
+              "failed"
+            ]
+          },
+          "channel": {
+            "generator": "enum",
+            "values": [
+              "email",
+              "push",
+              "inbox"
+            ]
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          }
+        },
+        "entity": "notifications_deliveries",
+        "dated": [
+          "sent",
+          "failed"
+        ]
+      }
+    }
+  }
+}

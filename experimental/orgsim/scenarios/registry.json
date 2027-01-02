@@ -1,0 +1,159 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "registry"
+  },
+  "spec": {
+    "resources": {
+      "packages": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "published",
+              "retired"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "oci",
+              "npm",
+              "binary"
+            ]
+          },
+          "name": {
+            "generator": "faker.app_name"
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "registry_packages",
+        "dated": [
+          "published",
+          "retired"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      },
+      "versions": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "released"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "entity": "registry_packages",
+            "values": [
+              "oci",
+              "npm",
+              "binary"
+            ]
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "registry_versions",
+        "dated": [
+          "released"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      },
+      "releases": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "staged",
+              "released"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "entity": "registry_packages",
+            "values": [
+              "oci",
+              "npm",
+              "binary"
+            ]
+          },
+          "build_id": {
+            "generator": "uuid",
+            "entity": "build"
+          },
+          "project_id": {
+            "generator": "uuid",
+            "entity": "project"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
+          },
+          "repository_id": {
+            "generator": "uuid",
+            "entity": "repository"
+          },
+          "commit_id": {
+            "generator": "uuid",
+            "entity": "commit"
+          }
+        },
+        "entity": "registry_releases",
+        "dated": [
+          "released"
+        ],
+        "groups": {
+          "project": 8,
+          "repository": 4
+        }
+      }
+    }
+  }
+}

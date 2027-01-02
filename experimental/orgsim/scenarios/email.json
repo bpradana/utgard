@@ -1,0 +1,111 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "email"
+  },
+  "spec": {
+    "resources": {
+      "inboxes": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "enabled",
+              "disabled"
+            ]
+          },
+          "folder": {
+            "generator": "enum",
+            "values": [
+              "inbox",
+              "sent",
+              "drafts"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "address": {
+            "generator": "employee.email",
+            "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          }
+        },
+        "entity": "email_inboxes"
+      },
+      "threads": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "open",
+              "archived"
+            ]
+          },
+          "folder": {
+            "generator": "enum",
+            "values": [
+              "inbox",
+              "sent",
+              "drafts"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          }
+        },
+        "entity": "email_threads",
+        "dated": [
+          "archived"
+        ]
+      },
+      "drafts": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "scheduled"
+            ]
+          },
+          "folder": {
+            "generator": "enum",
+            "values": [
+              "inbox",
+              "sent",
+              "drafts"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "conversation_id": {
+            "generator": "uuid",
+            "entity": "messaging_conversations"
+          }
+        },
+        "entity": "email_drafts"
+      }
+    }
+  }
+}

@@ -6,8 +6,7 @@ require github.com/gofiber/fiber/v2 v2.52.16
 
 require (
 	github.com/andybalholm/brotli v1.2.7 // indirect
-	github.com/bpradana/utgard v0.2.0
-	github.com/brianvoe/gofakeit/v7 v7.20.8 // indirect
+	github.com/bpradana/utgard v0.0.0
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/mattn/go-colorable v0.1.13 // indirect
@@ -15,9 +14,9 @@ require (
 	github.com/mattn/go-runewidth v0.0.16 // indirect
 	github.com/rivo/uniseg v0.2.0 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
-	github.com/valyala/fasthttp v1.51.0 // indirect
-	github.com/valyala/tcplisten v1.0.0 // indirect
-	go.yaml.in/yaml/v3 v3.0.4 // indirect
-	golang.org/x/sys v0.28.0 // indirect
+	github.com/valyala/fasthttp v1.70.0 // indirect
+	golang.org/x/sys v0.41.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
+
+replace github.com/bpradana/utgard => ../..

@@ -25,55 +25,58 @@ linters:
     depguard:
       rules:
         core:
-          files: [ "$all", "!**/adapters/**", "!**/integrations/**", "!**/cmd/**" ]
-          allow: [ $gostd, github.com/bpradana/utgard, github.com/brianvoe/gofakeit, go.yaml.in/yaml, golang.org/x/time ]
+          files: [ "$all", "!**/adapters/**", "!**/integrations/**", "!**/cmd/**", "!**/experimental/**" ]
+          allow: [ $gostd, github.com/bpradana/utgard, golang.org/x/time ]
+          deny:
+            - { pkg: github.com/bpradana/utgard/adapters, desc: "core must not import adapters" }
+            - { pkg: github.com/bpradana/utgard/integrations, desc: "core must not import integrations" }
+            - { pkg: github.com/bpradana/utgard/cmd, desc: "core must not import commands" }
+            - { pkg: github.com/bpradana/utgard/experimental, desc: "core must not import experimental code" }
         cli:
           files: [ "**/cmd/**" ]
-          allow: [ $gostd, github.com/bpradana/utgard, github.com/spf13/cobra, go.yaml.in/yaml ]
+          allow: [ $gostd, github.com/bpradana/utgard, github.com/spf13/cobra ]
+        experimental:
+          files: [ "**/experimental/**" ]
+          allow: [ $gostd, github.com/bpradana/utgard, github.com/brianvoe/gofakeit, go.yaml.in/yaml, golang.org/x/time ]
         adapters:
           files: [ "**/adapters/**" ]
           allow: [ $gostd, github.com/bpradana/utgard, github.com/gin-gonic/gin, github.com/go-chi/chi, github.com/gofiber/fiber, github.com/labstack/echo ]
         integrations:
           files: [ "**/integrations/**" ]
           allow: [ $gostd, github.com/bpradana/utgard, github.com/redis/go-redis, github.com/alicebob/miniredis, github.com/prometheus, go.opentelemetry.io/otel, go.uber.org/zap, github.com/rs/zerolog ]
+    # Nested modules use the core in this checkout until a v1 core is published.
+    gomoddirectives: { replace-local: true }
     varnamelen:
       min-name-length: 2
       ignore-type-assert-ok: true
       ignore-map-index-ok: true
-      ignore-decls: [ "t testing.T", "b testing.B", "t testing.TB", "e *Engine", "s state", "r Request", "w http.ResponseWriter", "r *http.Request" ]
+      ignore-decls: [ "t testing.T", "b testing.B", "t testing.TB", "e *Engine", "s state", "p *Piece", "p Piece", "r Request", "w http.ResponseWriter", "r *http.Request", "c *gin.Context", "c *echo.Context", "c *fiber.Ctx", "c fiber.Ctx" ]
     goconst:
       min-len: 4
       min-occurrences: 4
       match-constant: true
       ignore-tests: false
     ireturn:
-      allow: [ anon, error, empty, stdlib, generic, 'utgard\.Observer$', 'alerts\.Store$', 'utgard\.Option$' ]
+      allow: [ anon, error, empty, stdlib, generic, 'utgard\.Observer$', 'metric\.Meter$' ]
     mnd:
       checks: [ operation, condition, return ]
     exhaustruct_v5:
       allow-empty: true
       # Partial values are valid for options, external APIs and sparse event records.
       ignore-patterns:
-        - '.*(cobra\.Command|fstest\.MapFile|http\.(Client|Server)|prometheus\.(CounterOpts|GaugeOpts|HistogramOpts))$'
-        - '.*\.(Config|Options|Engine|Policy|Alert|Event|Evidence|Behavior|Metadata|Request|Response|Decision|HistoryLimits|Organization|Workforce|Business|Communications|Activity|AuditReport|ClientSummary|Record|Interest|Journey|state|interval|bucket|memoryState|recoveringStore|settings|visit|window|options|pending)$'
+        - '.*(cobra\.Command|fstest\.MapFile|http\.(Client|Server|Transport)|prometheus\.(CounterOpts|GaugeOpts|HistogramOpts))$'
+        - '.*\.(Config|Options|Engine|Policy|Alert|Event|Evidence|Behavior|Metadata|Request|Response|Decision|HistoryLimits|Organization|Workforce|Business|Communications|Activity|AuditReport|ClientSummary|Record|Interest|Journey|state|interval|bucket|memoryState|recoveringStore|settings|visit|window|options|pending|Decoy|HostProfile|Match|Source|tableSource|Key|KeyOrigin|ErrorResponse|ListShape|IDFormat|Format|Collection|Sample|learner|Queue|recorder|enforcer|detector|fallbackStore|response|observation|Memory|trackedWriter|Host|request|reply|writer|body|ListenConfig|Arcade|Game|Piece|instructions|TrapContext|limiter|site)$'
     nolintlint:
       require-explanation: true
       require-specific: true
   exclusions:
     warn-unused: true
     rules:
-      # testing.AllocsPerRun explicitly forbids concurrent tests.
-      - path: "^utgard_test[.]go$"
-        text: "Function TestPassthrough "
-        linters: [paralleltest]
-      - path: '^cmd/utgard/main\.go$'
-        text: 'releaseVersion'
-        linters: [gochecknoglobals]
       # Internal tests exercise package-private state and invariants.
-      - path: '^(behavior|constants|evidence_regression|faker|hardening|intelligence|journeys|operator|protections|release|runtime_headers|timeline_connected|utgard|workforce|world_consistency|alerts/alerts|cmd/utgard/(main|serve)|integrations/telegram/telegram)_test\.go$'
+      - path: '^(experimental/orgsim/.*|experimental/arcade/token|cmd/utgard/main|integrations/telegram/[a-z]+)_test\.go$'
         linters: [ testpackage ]
       # Established external and persisted wire keys keep their original spelling.
-      - path: '^(integrations/telegram/telegram|investigation|utgard|window|links|navigation|credentials|scenario|defense|integrations/redis/store)\.go$'
+      - path: '^integrations/telegram/telegram\.go$'
         linters: [ tagliatelle ]
 formatters:
   enable: [ gofumpt, goimports ]

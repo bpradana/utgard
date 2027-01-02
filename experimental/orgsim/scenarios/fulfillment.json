@@ -1,0 +1,166 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "fulfillment"
+  },
+  "spec": {
+    "resources": {
+      "orders": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "pending",
+              "fulfilled",
+              "cancelled"
+            ]
+          },
+          "shipping": {
+            "generator": "enum",
+            "values": [
+              "standard",
+              "express",
+              "pickup"
+            ],
+            "entity": "order"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "order",
+        "dated": [
+          "fulfilled",
+          "cancelled"
+        ]
+      },
+      "parcels": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "packed",
+              "dispatched",
+              "cancelled"
+            ]
+          },
+          "shipping": {
+            "generator": "enum",
+            "values": [
+              "standard",
+              "express",
+              "pickup"
+            ],
+            "entity": "order"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "parcel",
+        "dated": [
+          "dispatched"
+        ]
+      },
+      "deliveries": {
+        "fields": {
+          "reference": {
+            "generator": "reference"
+          },
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "dispatched",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "shipping": {
+            "generator": "enum",
+            "values": [
+              "standard",
+              "express",
+              "pickup"
+            ],
+            "entity": "order"
+          },
+          "customer_id": {
+            "generator": "uuid",
+            "entity": "customer"
+          },
+          "order_id": {
+            "generator": "uuid",
+            "entity": "order"
+          },
+          "parcel_id": {
+            "generator": "uuid",
+            "entity": "parcel"
+          },
+          "supplier": {
+            "generator": "business.partner",
+            "entity": "supplier"
+          },
+          "product_id": {
+            "generator": "uuid",
+            "entity": "marketplace_products"
+          },
+          "contract_id": {
+            "generator": "uuid",
+            "entity": "contract"
+          }
+        },
+        "entity": "fulfillment_deliveries",
+        "dated": [
+          "dispatched",
+          "delivered"
+        ]
+      }
+    }
+  }
+}

@@ -1,40 +1,50 @@
 package echo_test
 
 import (
-	"strings"
+	"net/http"
 	"testing"
 
-	subject "github.com/bpradana/utgard/adapters/echo"
-
-	hp "github.com/bpradana/utgard"
-	"github.com/bpradana/utgard/testkit"
+	adapter "github.com/bpradana/utgard/adapters/echo"
+	"github.com/bpradana/utgard/internal/adaptertest"
 	"github.com/labstack/echo/v5"
 )
 
 func TestAdapter(t *testing.T) {
 	t.Parallel()
-
-	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	r := echo.New()
-	r.Use(subject.New(decoy))
-	r.GET("/real", func(c *echo.Context) error { return c.NoContent(204) })
-	testkit.HTTP(t, r)
+	adaptertest.Run(t, start)
 }
 
-func TestRegistered(t *testing.T) {
-	t.Parallel()
+func start(t *testing.T, host *adaptertest.Host) string {
+	t.Helper()
 
-	decoy, err := hp.New(hp.WithDefaultRoutes(), hp.WithSecret(strings.Repeat("x", 32)))
-	if err != nil {
-		t.Fatal(err)
+	router := echo.New()
+	router.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Response().Header().Set(adaptertest.HostHeader, "1")
+
+			return next(c)
+		}
+	})
+	router.Use(adapter.New(host.Engine))
+
+	reached := func(handler echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			host.Reached()
+
+			return handler(c)
+		}
 	}
 
-	r := echo.New()
-	subject.Register(r, decoy)
-	r.GET("/real", func(c *echo.Context) error { return c.NoContent(204) })
-	testkit.HTTP(t, r)
+	router.GET(adaptertest.RealPath, reached(func(c *echo.Context) error { return c.String(http.StatusOK, "real") }))
+	router.GET(adaptertest.ChildPath, reached(func(c *echo.Context) error { return c.String(http.StatusOK, "child") }))
+	router.GET(adaptertest.FailingPath, reached(func(*echo.Context) error {
+		return echo.NewHTTPError(http.StatusTeapot, "failed")
+	}))
+	router.POST(adaptertest.RealPath, reached(func(c *echo.Context) error {
+		adaptertest.Echo(c.Response(), c.Request())
+
+		return nil
+	}))
+
+	return adaptertest.Serve(t, router)
 }

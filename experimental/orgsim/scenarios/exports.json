@@ -1,0 +1,108 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "exports"
+  },
+  "spec": {
+    "resources": {
+      "exports": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "queued",
+              "completed",
+              "failed"
+            ]
+          },
+          "format": {
+            "entity": "exports_exports",
+            "generator": "enum",
+            "values": [
+              "csv",
+              "json",
+              "xml"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "exports_exports",
+        "dated": [
+          "completed",
+          "failed"
+        ]
+      },
+      "jobs": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "format": {
+            "entity": "exports_exports",
+            "generator": "enum",
+            "values": [
+              "csv",
+              "json",
+              "xml"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "exports_jobs",
+        "dated": [
+          "completed",
+          "failed"
+        ]
+      },
+      "files": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "available",
+              "expired"
+            ]
+          },
+          "format": {
+            "entity": "exports_exports",
+            "generator": "enum",
+            "values": [
+              "csv",
+              "json",
+              "xml"
+            ]
+          },
+          "dataset_id": {
+            "generator": "uuid",
+            "entity": "analytics_datasets"
+          }
+        },
+        "entity": "exports_files",
+        "dated": [
+          "expired"
+        ]
+      }
+    }
+  }
+}

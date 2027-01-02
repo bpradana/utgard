@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../schema/scenario.schema.json
+apiVersion: utgard/v1
+kind: Scenario
+metadata:
+  name: museum
+  description: Fictional collection catalog
+spec:
+  resources:
+    collections:
+      entity: museum_collections
+      fields:
+        code: {generator: reference, prefix: "COL-"}
+        theme: {generator: enum, values: [textiles, ceramics, prints]}
+        curator_id: {generator: uuid, entity: employee}
+
+    objects:
+      entity: museum_objects
+      groups: {museum_collections: 20}
+      fields:
+        accession: {generator: reference, prefix: "OBJ-"}
+        condition: {generator: enum, values: [stable, fragile, unknown]}
+        collection_id: {generator: uuid, entity: museum_collections}
+
+    inspections:
+      fields:
+        object_id: {generator: uuid, entity: museum_objects}
+        inspector: {generator: faker.name, entity: employee}
+        created_at: {generator: timestamp}

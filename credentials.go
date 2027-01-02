@@ -1,132 +1,115 @@
 package utgard
 
 import (
-	"context"
 	"encoding/base64"
-	"encoding/json"
+	"fmt"
+	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
+
+	"github.com/bpradana/utgard/internal/decoykey"
+	"github.com/bpradana/utgard/internal/subkey"
 )
 
-// WithCredentialQueryParams replaces the default api_key parameter.
-func WithCredentialQueryParams(names ...string) Option {
-	return func(e *Engine) { e.queries = slices.Clone(names) }
-}
+const (
+	maxCredentialLength = 512
+	maxQueryLength      = 8192
+)
 
-type tokenOrigin struct {
-	Journey  string    `json:"Journey"`
-	Scenario string    `json:"Scenario"`
-	Route    string    `json:"Route"`
-	Client   string    `json:"Client"`
-	Issued   time.Time `json:"Issued"`
-}
-
-func (e *Engine) candidates(metadata Metadata) []string {
-	var values []string
-
-	add := func(v string) {
-		if len(v) == 22 && len(values) < 16 && !slices.Contains(values, v) {
-			values = append(values, v)
-		}
-	}
-
-	if metadata.Header != nil {
-		for _, name := range e.credentials {
-			addHeader(metadata.Header(name), add)
-		}
-	}
-
-	e.addQuery(metadata.RawQuery, add)
-
-	return values
-}
-
-func (e *Engine) checkCredentials(ctx context.Context, metadata Metadata, id string) Action {
-	if len(e.tokens) == 0 {
-		return ""
-	}
-
-	sub, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
-	defer cancel()
-
-	for _, token := range e.candidates(metadata) {
-		raw, err := e.origins.Lookup(sub, e.stateKey("token", token))
-		if err != nil {
-			e.observe(ctx, Event{Kind: "token_store_failed", Timestamp: e.now().UTC()})
-
-			break
-		}
-
-		var origin tokenOrigin
-		if raw == "" || json.Unmarshal([]byte(raw), &origin) != nil || origin.Journey == "" {
-			continue
-		}
-
-		v := e.credentialEvent(id, origin)
-		e.track(ctx, &v)
-		e.observe(ctx, v)
-
-		return e.react(ctx, v)
-	}
-
-	return ""
-}
-
-func addHeader(raw string, add func(string)) {
-	const maxHeaderBytes = 4096
-	if len(raw) > maxHeaderBytes {
-		return
-	}
-
-	raw = strings.TrimSpace(raw)
-	scheme, value, ok := strings.Cut(raw, " ")
-	value = strings.TrimSpace(value)
-
-	switch {
-	case !ok:
-		add(raw)
-	case strings.EqualFold(scheme, "Bearer"), strings.EqualFold(scheme, "Token"):
-		add(value)
-	case strings.EqualFold(scheme, "Basic"):
-		b, err := base64.StdEncoding.DecodeString(value)
-		if err == nil {
-			user, password, ok := strings.Cut(string(b), ":")
+// findKey returns the first decoy key in the request. It allocates nothing when the request has no credentials.
+func (e *Engine) findKey(r *http.Request) (decoykey.Key, bool) {
+	for _, name := range [...]string{"Authorization", "X-Api-Key", "Api-Key"} {
+		for _, value := range r.Header[name] {
+			key, ok := e.parseCredential(value)
 			if ok {
-				add(user)
-				add(password)
+				return key, true
 			}
 		}
 	}
+
+	return e.findQueryKey(r.URL.RawQuery)
 }
 
-func (e *Engine) addQuery(raw string, add func(string)) {
-	if len(raw) == 0 || len(raw) > 8192 || len(e.queries) == 0 {
-		return
+func (e *Engine) findQueryKey(raw string) (decoykey.Key, bool) {
+	if raw == "" || len(e.profile.KeyQuery) == 0 || len(raw) > maxQueryLength {
+		return decoykey.Key{}, false
 	}
 
-	query, err := url.ParseQuery(raw)
-	if err != nil && len(query) == 0 {
-		return
-	}
+	// Malformed pairs are dropped. The valid ones are still worth checking.
+	values, _ := url.ParseQuery(raw) //nolint:errcheck // See above.
 
-	for _, name := range e.queries {
-		for _, value := range query[name] {
-			add(value)
+	for _, name := range e.profile.KeyQuery {
+		for _, value := range values[name] {
+			key, ok := e.parseCredential(value)
+			if ok {
+				return key, true
+			}
 		}
 	}
+
+	return decoykey.Key{}, false
 }
 
-func (e *Engine) credentialEvent(id string, origin tokenOrigin) Event {
-	return Event{
-		Kind:        eventTokenUsed,
-		Timestamp:   e.now().UTC(),
-		ClientID:    id,
-		OriginRef:   origin.Client,
-		Journey:     origin.Journey,
-		Scenario:    origin.Scenario,
-		Route:       origin.Route,
-		CrossClient: id != "" && origin.Client != "" && origin.Client != e.ClientRef(id),
+// parseCredential accepts a bare key, a key after any scheme, and a key as the Basic user name or password.
+func (e *Engine) parseCredential(value string) (decoykey.Key, bool) {
+	if len(value) > maxCredentialLength {
+		return decoykey.Key{}, false
 	}
+
+	scheme, token, found := strings.Cut(strings.TrimSpace(value), " ")
+	if !found {
+		return e.parseKey(scheme)
+	}
+
+	if !strings.EqualFold(scheme, "Basic") {
+		return e.parseKey(strings.TrimSpace(token))
+	}
+
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(token))
+	if err != nil {
+		return decoykey.Key{}, false
+	}
+
+	user, password, _ := strings.Cut(string(decoded), ":")
+
+	key, ok := e.parseKey(user)
+	if ok {
+		return key, true
+	}
+
+	return e.parseKey(password)
+}
+
+// parseKey ignores the prefix, so a key survives a rotation, a profile change and a visitor who trims it. A key from a
+// future window was never issued. Allow one window for replicas with different clocks.
+func (e *Engine) parseKey(text string) (decoykey.Key, bool) {
+	if len(text) < decoykey.Length {
+		return decoykey.Key{}, false
+	}
+
+	key, ok := e.keys.Decode(text[len(text)-decoykey.Length:])
+	if !ok || key.Window > decoykey.Window(time.Now())+1 {
+		return decoykey.Key{}, false
+	}
+
+	return key, true
+}
+
+// defaultKeyPrefix returns three consonants chosen by the secret and a common suffix. Three consonants cannot form the
+// two-letter prefixes that real vendors use.
+func defaultKeyPrefix(secret []byte) (string, error) {
+	const letters = "bcdfghjklmnpqrstvwxyz"
+
+	seed, err := subkey.Derive(secret, "utgard/v1/key-prefix")
+	if err != nil {
+		return "", fmt.Errorf("decoy key prefix: %w", err)
+	}
+
+	var prefix strings.Builder
+	for _, value := range seed[:3] {
+		prefix.WriteByte(letters[int(value)%len(letters)])
+	}
+
+	return prefix.String() + "_live_", nil
 }

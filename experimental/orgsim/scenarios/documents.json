@@ -1,0 +1,148 @@
+{
+  "apiVersion": "utgard/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "name": "documents"
+  },
+  "spec": {
+    "resources": {
+      "folders": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "shared",
+              "private"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "pdf",
+              "docx",
+              "odt"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "documents_folders"
+      },
+      "documents": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "draft",
+              "published",
+              "archived"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "pdf",
+              "docx",
+              "odt"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "document",
+        "dated": [
+          "published",
+          "archived"
+        ]
+      },
+      "revisions": {
+        "fields": {
+          "created_at": {
+            "generator": "timestamp"
+          },
+          "status": {
+            "generator": "enum",
+            "values": [
+              "pending",
+              "approved"
+            ]
+          },
+          "format": {
+            "generator": "enum",
+            "values": [
+              "pdf",
+              "docx",
+              "odt"
+            ]
+          },
+          "employee_id": {
+            "generator": "uuid",
+            "entity": "employee"
+          },
+          "owner": {
+            "generator": "faker.name",
+            "entity": "employee"
+          },
+          "version": {
+            "generator": "faker.app_version",
+            "entity": "build"
+          },
+          "office": {
+            "generator": "office.name",
+            "entity": "employee"
+          },
+          "document_id": {
+            "generator": "uuid",
+            "entity": "document"
+          },
+          "approver_id": {
+            "generator": "employee.manager",
+            "entity": "employee"
+          }
+        },
+        "entity": "documents_revisions",
+        "dated": [
+          "approved"
+        ]
+      }
+    }
+  }
+}

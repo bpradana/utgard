@@ -1,10 +1,2 @@
-github.com/bpradana/utgard v0.2.0 h1:MelpiA8XVYz66Dbzaexc0iynoCm8N2BBo5MHehAjXPk=
-github.com/bpradana/utgard v0.2.0/go.mod h1:A4ifb+7mc6uGkxs8txpeFfMoXHkCGlCuUmevXPeSdqM=
-github.com/brianvoe/gofakeit/v7 v7.20.8 h1:8C+CpPrHBT4i7qWDUhOwPn/B5bDo/Cf7zF++knwib9s=
-github.com/brianvoe/gofakeit/v7 v7.20.8/go.mod h1:QXuPeBw164PJCzCUZVmgpgHJ3Llj49jSLVkKPMtxtxA=
-go.yaml.in/yaml/v3 v3.0.4 h1:tfq32ie2Jv2UxXFdLJdh3jXuOzWiL1fo0bu/FbuKpbc=
-go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
 golang.org/x/time v0.15.0 h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=
 golang.org/x/time v0.15.0/go.mod h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno=
-gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
-gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=

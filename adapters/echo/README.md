@@ -1,23 +1,22 @@
 # Utgard for Echo v5
 
-Use Echo v5 middleware to serve fictional records on selected paths. In this example, Utgard handles `/api/legacy` and the continuation prefix `/api/v0/resources/`. Your application handles `/health` and other routes.
+Serve decoy routes from a Echo v5 application. Every other request goes to your own handlers.
 
 ## Install
 
-Use Go 1.26 or later. Run this in your application's module.
+Use Go 1.26 or later.
 
 ```sh
-go get github.com/bpradana/utgard/adapters/echo@v0.2.0
+go get github.com/bpradana/utgard/adapters/echo
 ```
 
 ## Example
-
-Save this as `main.go`.
 
 ```go
 package main
 
 import (
+	"encoding/hex"
 	"log"
 	"os"
 
@@ -27,37 +26,42 @@ import (
 )
 
 func main() {
-	engine, err := utgard.New(
-		utgard.WithSecret(os.Getenv("UTGARD_SECRET")),
-		utgard.WithRoutes("legacy"),
-		utgard.WithScenarios("messaging"),
-	)
+	secret, err := hex.DecodeString(os.Getenv("UTGARD_SECRET"))
 	if err != nil {
 		log.Fatal(err)
 	}
-	app := echo.New()
-	app.Use(adapter.New(engine))
-	app.GET("/health", func(c *echo.Context) error { return c.NoContent(204) })
-	log.Fatal(app.Start("127.0.0.1:8081"))
+
+	engine, err := utgard.New(utgard.Config{
+		Secret: secret,
+		Decoys: []utgard.Decoy{
+			{Path: "/api/admin/settings", Kind: "settings", ID: 1, Issues: true},
+			{Path: "/api/admin/services", Kind: "services", ID: 2, Requires: 1},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	router := echo.New()
+	router.Use(adapter.New(engine))
+	router.GET("/health", func(c *echo.Context) error { return c.NoContent(204) })
+
+	log.Fatal(router.Start("127.0.0.1:8081"))
 }
 ```
 
-Echo v5 passes a pointer to echo.Context. Check any earlier middleware that redirects unknown paths.
-
-Run `UTGARD_SECRET="$(openssl rand -hex 32)" go run .`. From another terminal check the following, then stop with Ctrl-C.
+Run it with `UTGARD_SECRET="$(openssl rand -hex 32)" go run .` and try these requests:
 
 ```sh
-base=http://127.0.0.1:8081
-curl -i "$base/api/legacy"            # 200 with a conversation
-curl -i "$base/health"                # 204 from Echo v5
-curl -i -X POST "$base/api/legacy"    # 405
-curl -i "$base/api/v0/resources/bad"  # 404
+curl -i http://127.0.0.1:8081/api/admin/settings  # 200, fictional settings
+curl -i http://127.0.0.1:8081/api/admin/services  # 401, needs a key from a setting
+curl -i http://127.0.0.1:8081/health              # 204, your handler
 ```
 
-## Mounting in an existing service
+## Good to know
 
-Reserve unused paths and supply a dedicated secret generated from at least 32 random bytes. Add `utgard.WithObserver(utgard.Slog(slog.Default()))` to the engine options to log visits with `log/slog`. Keep continuation URLs out of access logs.
+- Call `Use` with the adapter before your sign-in and logging middleware. Otherwise your sign-in answers first, and decoy keys on real routes stay unnoticed.
+- Errors of your handlers go to the Echo error handler as usual.
+- Behind a proxy, set `Config.Identify`. Without it every visitor has the address of the proxy.
 
-Use middleware for application-wide honeytoken checks and temporary responses. For route-only handling, replace the `Use` call with `adapter.Register(app, engine)`. Only requests reaching registered routes will be checked. Review [middleware order](../../docs/adapters/README.md).
-
-[Utgard](../../README.md) · [Documentation](../../docs/README.md) · [MIT license](LICENSE)
+[Utgard](../../README.md) · [MIT license](LICENSE)
