@@ -61,6 +61,14 @@ Visitors see new names and keys, and active blocks are forgotten. [The full list
 
 ## Problems
 
+**`go get` says "found, but does not contain package".**
+This happens when `GOPRIVATE` or `GONOPROXY` is set, which is common in companies, and the Utgard core is already on your machine. Go then looks for the adapter inside the core and stops. Download the adapter first, and then add it:
+
+```sh
+go mod download github.com/bpradana/utgard/adapters/gin@v1.0.0-rc.2
+go get github.com/bpradana/utgard/adapters/gin@v1.0.0-rc.2
+```
+
 **An example does not compile.**
 Name the version: `go get github.com/bpradana/utgard@v1.0.0-rc.2`. Go does not pick a release candidate by itself. All Utgard modules in your `go.mod` must come from the same release. [Modules and versions](configuration.md#modules-and-versions)
 

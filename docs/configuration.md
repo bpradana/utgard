@@ -88,4 +88,4 @@ Install only what you use, and name the version.
 
 "Needs Go" is the oldest version that works. We develop and test with Go 1.27. Use modules from the same release together.
 
-Name the version in `go get`, because Go does not pick a release candidate by itself.
+Name the version in `go get`, because Go does not pick a release candidate by itself. If `go get` does not find an adapter or integration, see the [questions](faq.md).

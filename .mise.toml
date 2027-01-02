@@ -165,6 +165,8 @@ description = "Build the README examples in empty directories with the published
 run = '''
 set -eu
 export GOWORK=off
+# With GOPRIVATE set, Go does not find a nested module when the core is already in its cache. See docs/faq.md.
+export GOENV=off GOPRIVATE= GONOPROXY=
 root=$(pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

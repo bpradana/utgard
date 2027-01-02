@@ -177,3 +177,6 @@ Why things are the way they are. "The brief" is the original plan for v1.
 - **Fields need a record name.** A list with `code` beside a record without it would look odd, so `New` refuses that.
 - **Learned envelopes.** Values are generic, as in errors. `success` and `ok` become `true`, because a successful answer that says `false`
   gives the decoy away. Names that vary per request or page are left out.
+- **`go get` and `GOPRIVATE`.** With `GOPRIVATE` or `GONOPROXY` set, Go first asks only its cache. A cached core without a cached adapter
+  then ends the search with "does not contain package". Every repository with nested modules can show this. We explain it instead of
+  merging the modules, because that would give every host the dependencies of all frameworks.
