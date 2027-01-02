@@ -7,6 +7,9 @@ pre-commit = "4.6.2"
 [tasks.default]
 run = "mise tasks"
 
+# Until v1 milestone M5, every task runs each module with GOWORK=off. Adapters and integrations
+# then use the published v0.2.0 core instead of the v1 core in this checkout.
+
 [tasks.workspace]
 description = "Initialize the ignored development workspace"
 run = '''
@@ -30,84 +33,95 @@ flag "--all"
 '''
 run = '''
 {% if usage.check %}
-golangci-lint fmt --diff ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint fmt --diff ./...
 {% else %}
-golangci-lint fmt ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint fmt ./...
 {% endif %}
 '''
 
 [tasks.vet]
 description = "Vet every workspace module"
-depends = ["workspace"]
-run = 'go vet ./... ./adapters/* $(dirname ./integrations/*/go.mod)'
+run = '''
+set -eu
+export GOWORK=off
+go vet ./...
+ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go vet ./...'
+'''
 
 [tasks.lint]
 description = "Run strict lint on every module. Use --fix for safe automatic corrections"
-depends = ["workspace"]
 usage = '''
 flag "--ci"
 flag "--fix"
 '''
 run = '''
 set -eu
+export GOWORK=off
 golangci-lint config verify
 {% if usage.fix %}
 {% if usage.ci %}
 echo "Use --fix only outside CI" >&2
 exit 2
 {% endif %}
-golangci-lint fmt ./... ./adapters/* $(dirname ./integrations/*/go.mod)
-golangci-lint run --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint fmt ./...
+golangci-lint run --allow-parallel-runners --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./...
+ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --fix --enable-only wsl_v5,whitespace,misspell,tagalign ./...'
 {% endif %}
-golangci-lint run ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint run --allow-parallel-runners ./...
+ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners ./...'
 '''
 
 [tasks.test]
 description = "Test core, adapters and integrations"
-depends = ["workspace"]
 usage = '''
 flag "--race"
 flag "--coverage"
 '''
 run = '''
-go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+set -eu
+export GOWORK=off
+go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./...
+ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && go test {% if usage.race %}-race{% endif %} {% if usage.coverage %}-coverprofile=coverage.out{% endif %} ./...'
 '''
 
 [tasks.security]
 description = "Run gosec through golangci-lint or scan dependencies with --vuln"
-depends = ["workspace"]
 usage = '''
 flag "--vuln"
 '''
 run = '''
+set -eu
+export GOWORK=off
 {% if usage.vuln %}
-govulncheck ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+govulncheck ./...
+ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && govulncheck ./...'
 {% else %}
-golangci-lint run --enable-only gosec ./... ./adapters/* $(dirname ./integrations/*/go.mod)
+golangci-lint run --allow-parallel-runners --enable-only gosec ./...
+ls adapters/*/go.mod integrations/*/go.mod | xargs -n1 dirname | xargs -P4 -I{} sh -c 'cd {} && golangci-lint run --allow-parallel-runners --enable-only gosec ./...'
 {% endif %}
 '''
 
 [tasks.build]
 description = "Build the local CLI"
-run = "go build -trimpath -o bin/utgard ./cmd/utgard"
+run = "go build -trimpath -o bin/utgard ./internal/legacy/cmd/utgard"
 
 [tasks.run]
 description = "Start a loopback-only preview"
-run = "go run ./cmd/utgard serve"
+run = "go run ./internal/legacy/cmd/utgard serve"
 
 [tasks.scenarios]
 description = "Validate and simulate every embedded scenario"
 run = '''
 set -eu
-go run ./cmd/utgard audit --all --strict --deep --seed ci
-go run ./cmd/utgard simulate --adaptive --preset enterprise --seed ci --steps 100
-go run ./cmd/utgard simulate --seed ci --all --steps 10000
-go run ./cmd/utgard simulate --catalog --seed ci --all --steps 10000
+go run ./internal/legacy/cmd/utgard audit --all --strict --deep --seed ci
+go run ./internal/legacy/cmd/utgard simulate --adaptive --preset enterprise --seed ci --steps 100
+go run ./internal/legacy/cmd/utgard simulate --seed ci --all --steps 10000
+go run ./internal/legacy/cmd/utgard simulate --catalog --seed ci --all --steps 10000
 '''
 
 [tasks.bench]
 description = "Benchmark resource generation"
-run = "go test -run '^$' -bench . -benchmem ."
+run = "go test -run '^$' -bench . -benchmem ./..."
 
 [tasks.check]
 description = "Run checks, full quality checks or pre-commit"
@@ -138,4 +152,4 @@ run = "go doc -all ."
 
 [tasks.install-cli]
 description = "Install the CLI from this checkout without a workspace"
-run = "GOWORK=off go install ./cmd/utgard"
+run = "GOWORK=off go install ./internal/legacy/cmd/utgard"

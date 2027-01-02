@@ -25,7 +25,16 @@ linters:
     depguard:
       rules:
         core:
-          files: [ "$all", "!**/adapters/**", "!**/integrations/**", "!**/cmd/**" ]
+          files: [ "$all", "!**/adapters/**", "!**/integrations/**", "!**/internal/legacy/**" ]
+          allow: [ $gostd, github.com/bpradana/utgard, golang.org/x/time ]
+          deny:
+            - { pkg: github.com/bpradana/utgard/internal/legacy, desc: "legacy is deleted in M4" }
+            - { pkg: github.com/bpradana/utgard/adapters, desc: "core must not import adapters" }
+            - { pkg: github.com/bpradana/utgard/integrations, desc: "core must not import integrations" }
+            - { pkg: github.com/bpradana/utgard/cmd, desc: "core must not import commands" }
+            - { pkg: github.com/bpradana/utgard/experimental, desc: "core must not import experimental code" }
+        legacy:
+          files: [ "**/internal/legacy/**", "!**/cmd/**" ]
           allow: [ $gostd, github.com/bpradana/utgard, github.com/brianvoe/gofakeit, go.yaml.in/yaml, golang.org/x/time ]
         cli:
           files: [ "**/cmd/**" ]
@@ -47,7 +56,7 @@ linters:
       match-constant: true
       ignore-tests: false
     ireturn:
-      allow: [ anon, error, empty, stdlib, generic, 'utgard\.Observer$', 'alerts\.Store$', 'utgard\.Option$' ]
+      allow: [ anon, error, empty, stdlib, generic, '(utgard|legacy)\.Observer$', 'alerts\.Store$', '(utgard|legacy)\.Option$' ]
     mnd:
       checks: [ operation, condition, return ]
     exhaustruct_v5:
@@ -63,17 +72,17 @@ linters:
     warn-unused: true
     rules:
       # testing.AllocsPerRun explicitly forbids concurrent tests.
-      - path: "^utgard_test[.]go$"
+      - path: "^internal/legacy/utgard_test[.]go$"
         text: "Function TestPassthrough "
         linters: [paralleltest]
-      - path: '^cmd/utgard/main\.go$'
+      - path: '^internal/legacy/cmd/utgard/main\.go$'
         text: 'releaseVersion'
         linters: [gochecknoglobals]
       # Internal tests exercise package-private state and invariants.
-      - path: '^(behavior|constants|evidence_regression|faker|hardening|intelligence|journeys|operator|protections|release|runtime_headers|timeline_connected|utgard|workforce|world_consistency|alerts/alerts|cmd/utgard/(main|serve)|integrations/telegram/telegram)_test\.go$'
+      - path: '^(internal/legacy/(behavior|constants|evidence_regression|faker|hardening|intelligence|journeys|operator|protections|release|runtime_headers|timeline_connected|utgard|workforce|world_consistency|alerts/alerts|cmd/utgard/(main|serve))|integrations/telegram/telegram)_test\.go$'
         linters: [ testpackage ]
       # Established external and persisted wire keys keep their original spelling.
-      - path: '^(integrations/telegram/telegram|investigation|utgard|window|links|navigation|credentials|scenario|defense|integrations/redis/store)\.go$'
+      - path: '^(integrations/(telegram/telegram|redis/store)|internal/legacy/(investigation|utgard|window|links|navigation|credentials|scenario|defense))\.go$'
         linters: [ tagliatelle ]
 formatters:
   enable: [ gofumpt, goimports ]

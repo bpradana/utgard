@@ -18,7 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	hp "github.com/bpradana/utgard"
+	hp "github.com/bpradana/utgard/internal/legacy"
 )
 
 // releaseVersion is set by the binary release build. Go install supplies module metadata.

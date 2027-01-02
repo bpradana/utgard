@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	hp "github.com/bpradana/utgard"
+	hp "github.com/bpradana/utgard/internal/legacy"
 )
 
 // Policy controls thresholds and fixed cooldowns.

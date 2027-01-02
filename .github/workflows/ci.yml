@@ -11,19 +11,22 @@ jobs:
       - run: mise run check --quality
       - name: Compile module README examples
         run: |
-          for module in . adapters/* integrations/*; do
+          for module in adapters/* integrations/*; do
             [[ -f "$module/go.mod" ]] || continue
             test -s "$module/LICENSE"
             example="$RUNNER_TEMP/example.go"
             awk '/^```go$/ { code=1; next } /^```$/ { code=0 } code' "$module/README.md" > "$example"
-            go test "$example"
+            copy="$RUNNER_TEMP/$module"
+            mkdir -p "$(dirname "$copy")"
+            cp -R "$module" "$copy"
+            (cd "$copy" && GOWORK=off go get github.com/bpradana/utgard@v0.2.0 && GOWORK=off go vet "$example")
           done
       - run: mise run build
-      - run: bin/utgard simulate --dir examples/custom --scenario library --seed ci --steps 100
+      - run: bin/utgard simulate --dir internal/legacy/examples/custom --scenario library --seed ci --steps 100
       - run: GOWORK=off go test ./...
-      - run: go test -fuzz=FuzzReference -fuzztime=10s .
-      - run: go test -fuzz=FuzzScenario -fuzztime=10s .
+      - run: go test -fuzz=FuzzReference -fuzztime=10s ./internal/legacy
+      - run: go test -fuzz=FuzzScenario -fuzztime=10s ./internal/legacy
       - run: |
-          GOBIN="$RUNNER_TEMP/bin" GOWORK=off go install ./cmd/utgard
+          GOBIN="$RUNNER_TEMP/bin" GOWORK=off go install ./internal/legacy/cmd/utgard
           "$RUNNER_TEMP/bin/utgard" version
           "$RUNNER_TEMP/bin/utgard" preview --scenario messaging --seed demo

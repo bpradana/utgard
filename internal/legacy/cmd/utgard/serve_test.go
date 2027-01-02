@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	hp "github.com/bpradana/utgard"
+	hp "github.com/bpradana/utgard/internal/legacy"
 )
 
 func TestObservation(t *testing.T) {

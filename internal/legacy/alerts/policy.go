@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	hp "github.com/bpradana/utgard"
+	hp "github.com/bpradana/utgard/internal/legacy"
 )
 
 // Severity orders investigation priorities from Info through Critical.

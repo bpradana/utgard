@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/bpradana/utgard"
+	utgard "github.com/bpradana/utgard/internal/legacy"
 )
 
 func main() {

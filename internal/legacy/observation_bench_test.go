@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	hp "github.com/bpradana/utgard"
-	"github.com/bpradana/utgard/alerts"
+	hp "github.com/bpradana/utgard/internal/legacy"
+	"github.com/bpradana/utgard/internal/legacy/alerts"
 )
 
 // Keep the same identified visitor and a warm history throughout each sample.

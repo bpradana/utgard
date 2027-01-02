@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/bpradana/utgard/internal/vary"
+	"github.com/bpradana/utgard/internal/legacy/internal/vary"
 )
 
 // Record contains the synthetic fields and same-origin links passed to renderers.

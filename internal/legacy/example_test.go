@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bpradana/utgard"
-	"github.com/bpradana/utgard/testkit"
+	utgard "github.com/bpradana/utgard/internal/legacy"
+	"github.com/bpradana/utgard/internal/legacy/testkit"
 )
 
 func ExampleNew() {

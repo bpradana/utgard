@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	hp "github.com/bpradana/utgard"
+	hp "github.com/bpradana/utgard/internal/legacy"
 )
 
 // Check verifies default decoy routes and a caller-provided /real endpoint returning 204.

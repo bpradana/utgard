@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	hp "github.com/bpradana/utgard"
+	hp "github.com/bpradana/utgard/internal/legacy"
 )
 
 type fake struct {
