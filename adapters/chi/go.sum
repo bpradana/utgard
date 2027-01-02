@@ -1,3 +1,5 @@
+github.com/bpradana/utgard v1.0.0-rc.1 h1:Nm538jzJiGwGUdg25gqWYlKSqzJkhNv5iCemhu9VSQE=
+github.com/bpradana/utgard v1.0.0-rc.1/go.mod h1:9x9nrlC3IZCW7MNxmPzB2USMwbEYF8ad7r93R9/+U44=
 github.com/go-chi/chi/v5 v5.5.0 h1:xdKQ1dJmVJsmgahrXSKhUx8NyVPzpwdlyrrQFpMPJgg=
 github.com/go-chi/chi/v5 v5.5.0/go.mod h1:d1IG7GtKPSjPyBP365PH8sAGVHk3qfB/IhjFNRH1wWM=
 golang.org/x/time v0.15.0 h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=
