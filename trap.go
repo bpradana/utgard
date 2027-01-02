@@ -16,7 +16,8 @@ var errTrapPaths = errors.New("trap must own at least one path")
 type Trap interface {
 	// Paths returns the literal paths to own. The engine reads it once.
 	Paths() []string
-	// Serve answers a request to one of the paths. If it panics before writing, the visitor gets the normal 404.
+	// Serve answers a request to one of the paths. The Content-Type and the headers of the host profile are already
+	// set. If it panics before writing, the visitor gets the normal 404.
 	Serve(w http.ResponseWriter, r *http.Request, trap TrapContext)
 }
 
@@ -30,6 +31,9 @@ type TrapContext struct {
 	Report func(Signal)
 	// DecoyKey returns the current key of a decoy, or false for an unknown ID.
 	DecoyKey func(decoy uint16) (string, bool)
+	// Refuse answers with the error page of the host profile: 401, 403, 404, 405 or 429. Set an Allow header before a
+	// 405 when the path does not accept GET.
+	Refuse func(status int)
 }
 
 type ownedTrap struct {
@@ -82,6 +86,7 @@ func (e *Engine) serveTrap(w http.ResponseWriter, r *http.Request, owner ownedTr
 		e.report(r, visit{key: key, hasKey: true}, response{})
 	}
 
+	e.writeHeaders(w, r, nil)
 	owner.trap.Serve(tracked, r, TrapContext{
 		Client: client,
 		Key:    owner.key,
@@ -91,6 +96,7 @@ func (e *Engine) serveTrap(w http.ResponseWriter, r *http.Request, owner ownedTr
 			}
 		},
 		DecoyKey: e.trapKey,
+		Refuse:   func(status int) { e.write(tracked, r, e.failure(status)) },
 	})
 }
 

@@ -71,6 +71,35 @@ func TestTrapIssuesAKey(t *testing.T) {
 	})
 }
 
+func TestTrapAnswersLikeTheHost(t *testing.T) {
+	t.Parallel()
+
+	cfg := trapConfig(func(w http.ResponseWriter, r *http.Request, trap utgard.TrapContext) {
+		if r.Method == http.MethodPost {
+			reply(t, w, "{}")
+
+			return
+		}
+
+		w.Header().Set("Allow", http.MethodPost)
+		trap.Refuse(http.StatusMethodNotAllowed)
+	})
+	cfg.Profile.Headers = map[string]string{"X-Api-Version": "7"}
+	cfg.Profile.Errors = map[int]utgard.ErrorResponse{http.StatusMethodNotAllowed: {Body: `{"page":"host"}`}}
+	handler := newEngine(t, cfg).Middleware(unreachable(t))
+
+	answered := do(handler, http.MethodPost, trapPath, nil)
+	if answered.Header().Get("X-Api-Version") != "7" || answered.Header().Get("Content-Type") != "application/json" {
+		t.Errorf("trap headers %v", answered.Header())
+	}
+
+	refused := do(handler, http.MethodGet, trapPath, nil)
+	if refused.Code != http.StatusMethodNotAllowed || refused.Body.String() != `{"page":"host"}` ||
+		refused.Header().Get("X-Api-Version") != "7" || refused.Header().Get("Allow") != http.MethodPost {
+		t.Errorf("refusal %d %q %v", refused.Code, refused.Body, refused.Header())
+	}
+}
+
 func TestTrapFailures(t *testing.T) {
 	t.Parallel()
 

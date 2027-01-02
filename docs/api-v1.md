@@ -1,7 +1,7 @@
 # Proposed v1 public API
 
 Status: approved by the owner on 2027-01-02. The owner also approved the M2 changes to
-`ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`. M3 added `Event.Operation`. Everything below exists now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
+`ErrorResponse`, `ListShape.Bare`, `Casing` and `IDStyle`. M3 added `Event.Operation`. M6 added `TrapContext.Refuse`. Everything below exists now. `New` has no placeholder fields, so an unfinished option cannot be set by mistake.
 
 ```go
 package utgard
@@ -169,6 +169,7 @@ type TrapContext struct {
 	Key      []byte                    // Derived for this trap only.
 	Report   func(Signal)              // Sends trap_started or trap_won.
 	DecoyKey func(uint16) (string, bool) // Issues the key of a decoy, false for an unknown ID.
+	Refuse   func(status int)            // Answers with an error page of the host profile.
 }
 
 func New(cfg Config) (*Engine, error)

@@ -373,19 +373,25 @@ func (e *Engine) failure(status int) response {
 	return response{status: status, headers: custom.Headers, body: []byte(custom.Body)}
 }
 
-func (e *Engine) write(w http.ResponseWriter, r *http.Request, reply response) {
+// writeHeaders sets the headers that every owned path shares. Extra headers win.
+func (e *Engine) writeHeaders(w http.ResponseWriter, r *http.Request, extra map[string]string) {
 	header := w.Header()
 	header.Set("Content-Type", e.profile.mediaType(r.Header.Get("Accept")))
 
-	for _, extra := range []map[string]string{e.profile.Headers, reply.headers} {
-		for name, value := range extra {
+	for _, headers := range []map[string]string{e.profile.Headers, extra} {
+		for name, value := range headers {
 			header.Set(name, value)
 		}
 	}
+}
 
+func (e *Engine) write(w http.ResponseWriter, r *http.Request, reply response) {
+	e.writeHeaders(w, r, reply.headers)
+
+	header := w.Header()
 	header.Set("Content-Length", strconv.Itoa(len(reply.body)))
 
-	if reply.status == http.StatusMethodNotAllowed {
+	if reply.status == http.StatusMethodNotAllowed && header.Get("Allow") == "" {
 		header.Set("Allow", "GET, HEAD")
 	}
 
